@@ -17,9 +17,9 @@ if (list) {
   for (const id of ids) {
     const li = document.createElement('li');
     const a = document.createElement('a');
-    a.href = `/giu/${id}`; a.textContent = id;
+    a.href = `/hold/${id}`; a.textContent = id;
     li.append(a);
     list.append(li);
-    fetch(`/giu/${id}?lap=json`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) li.append(` · ${label[d.state] ?? d.state} · ${d.result.items.length} món tại ${d.result.branch}`); });
+    fetch(`/hold/${id}?lap=json`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) li.append(` · ${label[d.state] ?? d.state} · ${d.result.items.length} món tại ${d.result.branch}`); });
   }
 }

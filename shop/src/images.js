@@ -1,4 +1,4 @@
-// Product pictures. If a real photo exists in shop/public/img/sp/ (CODE-color.webp, .jpg or .png) it is used;
+// Product pictures. If a real photo exists in shop/public/img/products/ (CODE-color.webp, .jpg or .png) it is used;
 // otherwise a flat SVG drawing in the right shape and color is generated, so the demo works without photos.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,12 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { COLORS, CATEGORIES } from './catalog-data.js';
 import { PRODUCT } from './catalog.js';
 
-const PHOTO_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'img', 'sp');
+const PHOTO_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'img', 'products');
 const EXT = ['webp', 'jpg', 'png'];
 
 export function imageUrl(productCode, color) {
-  for (const ext of EXT) if (fs.existsSync(path.join(PHOTO_DIR, `${productCode}-${color}.${ext}`))) return `/img/sp/${productCode}-${color}.${ext}`;
-  return `/img/ve/${productCode}-${color}.svg`;
+  for (const ext of EXT) if (fs.existsSync(path.join(PHOTO_DIR, `${productCode}-${color}.${ext}`))) return `/img/products/${productCode}-${color}.${ext}`;
+  return `/img/drawn/${productCode}-${color}.svg`;
 }
 
 const SHAPES = {
@@ -27,13 +27,13 @@ const SHAPES = {
   accessory: 'M70 100 Q120 40 170 100 L180 200 Q120 230 60 200 Z',
 };
 const ACCESSORY_SHAPES = {
-  'that-lung': 'M30 110 L210 110 L210 138 L30 138 Z M150 104 L182 104 L182 144 L150 144 Z',
-  tui: 'M62 96 L178 96 L190 220 L50 220 Z M90 96 Q120 40 150 96',
-  mu: 'M70 120 Q120 50 170 120 L200 140 Q120 160 40 140 Z',
-  tat: 'M96 40 L136 40 L136 170 Q170 180 168 206 L110 210 Q92 206 96 180 Z',
-  khan: 'M50 60 L190 60 L190 200 L50 200 Z M50 60 L190 200',
-  kinh: 'M46 120 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0 M134 120 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0 M106 116 Q120 104 134 116',
-  'giay-da': 'M40 170 Q60 120 120 130 L180 150 Q206 160 200 186 L44 190 Z',
+  'belt': 'M30 110 L210 110 L210 138 L30 138 Z M150 104 L182 104 L182 144 L150 144 Z',
+  bag: 'M62 96 L178 96 L190 220 L50 220 Z M90 96 Q120 40 150 96',
+  hat: 'M70 120 Q120 50 170 120 L200 140 Q120 160 40 140 Z',
+  socks: 'M96 40 L136 40 L136 170 Q170 180 168 206 L110 210 Q92 206 96 180 Z',
+  scarf: 'M50 60 L190 60 L190 200 L50 200 Z M50 60 L190 200',
+  sunglasses: 'M46 120 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0 M134 120 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0 M106 116 Q120 104 134 116',
+  'leather-shoes': 'M40 170 Q60 120 120 130 L180 150 Q206 160 200 186 L44 190 Z',
   sandal: 'M48 180 L196 180 L196 192 L48 192 Z M80 180 L110 130 M120 180 L150 130 M150 130 L170 180',
 };
 
@@ -45,7 +45,7 @@ export function productSvg(productCode, color) {
   const d = cat.slot === 'accessory' ? (ACCESSORY_SHAPES[accTag] ?? SHAPES.accessory) : SHAPES[cat.shape];
   const fill = COLORS[color].hex;
   const line = COLORS[color].light > 60 ? 'rgba(40,40,40,.35)' : 'rgba(255,255,255,.25)';
-  const strokeOnly = ['kinh', 'sandal'].includes(accTag);
+  const strokeOnly = ['sunglasses', 'sandal'].includes(accTag);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 260" role="img" aria-label="${p.name}">
 <rect width="240" height="260" fill="#efe9de"/>
 <path d="${d}" fill="${strokeOnly ? 'none' : fill}" stroke="${strokeOnly ? fill : line}" stroke-width="${strokeOnly ? 9 : 2}" stroke-linejoin="round" stroke-linecap="round"/>

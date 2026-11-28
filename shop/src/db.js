@@ -54,22 +54,22 @@ function seededQty(text) {
 // Stock chosen on purpose so the demo stories and edge cases always work.
 export const STOCK_OVERRIDES = {
   // Story A, Quan 3, size M: two complete outfits under 900.000d, plus darker trousers to swap.
-  'SM01-be-M@Q3': 3, 'QK01-be-M@Q3': 2, 'QK01-xanh-reu-M@Q3': 2, 'QK01-xam-dam-M@Q3': 2, 'QK01-xanh-navy-M@Q3': 2, 'PK01-nau-F@Q3': 4,
-  'PL01-kem-M@Q3': 1, 'QT01-xam-nhat-M@Q3': 2, 'QT01-xam-dam-M@Q3': 2, 'QT01-den-M@Q3': 1, 'PK01-den-F@Q3': 3,
-  'DM01-trang-M@Q3': 2, 'PK03-be-F@Q3': 2, 'AK01-kem-M@Q3': 2, 'CV01-be-M@Q3': 2, 'CV01-xanh-reu-M@Q3': 1, 'CV01-den-M@Q3': 2,
-  'DM03-kem-M@Q3': 1, 'SM02-trang-M@Q3': 2, 'SM02-trang-L@Q3': 2,
+  'SM01-beige-M@Q3': 3, 'QK01-beige-M@Q3': 2, 'QK01-olive-M@Q3': 2, 'QK01-charcoal-M@Q3': 2, 'QK01-navy-M@Q3': 2, 'PK01-brown-F@Q3': 4,
+  'PL01-cream-M@Q3': 1, 'QT01-light-gray-M@Q3': 2, 'QT01-charcoal-M@Q3': 2, 'QT01-black-M@Q3': 1, 'PK01-black-F@Q3': 3,
+  'DM01-white-M@Q3': 2, 'PK03-beige-F@Q3': 2, 'AK01-cream-M@Q3': 2, 'CV01-beige-M@Q3': 2, 'CV01-olive-M@Q3': 1, 'CV01-black-M@Q3': 2,
+  'DM03-cream-M@Q3': 1, 'SM02-white-M@Q3': 2, 'SM02-white-L@Q3': 2,
   // Out of size in Quan 3 (alternatives must be suggested), but present elsewhere.
-  'SM01-trang-M@Q3': 0, 'SM01-trang-M@Q1': 2, 'SM01-xanh-nhat-M@Q3': 2,
+  'SM01-white-M@Q3': 0, 'SM01-white-M@Q1': 2, 'SM01-light-blue-M@Q3': 2,
   // Owner question: M sold out in Quan 3 but available in other branches.
-  'AT01-den-M@Q3': 0, 'AT01-den-M@Q1': 3, 'AT01-den-M@TD': 2, 'CV03-kem-M@Q3': 0, 'CV03-kem-M@TD': 2,
+  'AT01-black-M@Q3': 0, 'AT01-black-M@Q1': 3, 'AT01-black-M@TD': 2, 'CV03-cream-M@Q3': 0, 'CV03-cream-M@TD': 2,
   // The last one: exactly one left, for the two-customers race.
-  'QT01-den-L@Q3': 1,
+  'QT01-black-L@Q3': 1,
 };
 
 export const DEMO_CUSTOMERS = [
-  { id: 'khach-lan', name: 'Chị Lan (demo)', phone: '0900000001', role: 'customer' },
-  { id: 'khach-minh', name: 'Anh Minh (demo)', phone: '0900000002', role: 'customer' },
-  { id: 'chu-shop', name: 'Chủ shop (demo)', phone: '0900000009', role: 'owner' },
+  { id: 'customer-lan', name: 'Chị Lan (demo)', phone: '0900000001', role: 'customer' },
+  { id: 'customer-minh', name: 'Anh Minh (demo)', phone: '0900000002', role: 'customer' },
+  { id: 'owner', name: 'Chủ shop (demo)', phone: '0900000009', role: 'owner' },
 ];
 
 export function openDb(dbPath, { now = Date.now() } = {}) {
@@ -104,8 +104,8 @@ function seed(db, now) {
   for (const c of DEMO_CUSTOMERS) addCustomer.run(c.id, c.name, c.phone, c.role);
   const day = 86400000;
   const addOrder = db.prepare('INSERT INTO orders (id, customer_id, delivered_at, items) VALUES (?, ?, ?, ?)');
-  addOrder.run('DH-LAN-01', 'khach-lan', now - 6 * day, JSON.stringify(['SM02-trang-M', 'QK01-be-M']));
-  addOrder.run('DH-LAN-02', 'khach-lan', now - 45 * day, JSON.stringify(['AT01-den-M']));
-  addOrder.run('DH-MINH-01', 'khach-minh', now - 3 * day, JSON.stringify(['PL01-xanh-navy-L']));
+  addOrder.run('ORDER-LAN-01', 'customer-lan', now - 6 * day, JSON.stringify(['SM02-white-M', 'QK01-beige-M']));
+  addOrder.run('ORDER-LAN-02', 'customer-lan', now - 45 * day, JSON.stringify(['AT01-black-M']));
+  addOrder.run('ORDER-MINH-01', 'customer-minh', now - 3 * day, JSON.stringify(['PL01-navy-L']));
   db.exec('COMMIT');
 }

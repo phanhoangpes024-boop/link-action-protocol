@@ -81,6 +81,7 @@
   "$defs": {
     "profile": { "type": "string", "pattern": "^(render|publish|device|x-[a-z0-9-]+)$" },
     "risk": { "enum": ["R0", "R1", "R2", "R3"] },
+    "paramName": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "Section 3.4: English, lowercase ASCII, words joined by underscores." },
     "param": {
       "type": "object",
       "required": ["type"],
@@ -88,7 +89,7 @@
         "type": { "enum": ["string", "integer", "number", "boolean", "date", "time", "enum", "code", "list", "text"] },
         "required": { "type": "boolean" },
         "description": { "type": "string" },
-        "enum": { "type": "array", "minItems": 1 },
+        "enum": { "type": "array", "minItems": 1, "items": { "type": ["string", "number", "integer", "boolean"], "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$" }, "description": "Section 3.4: codes are ASCII, English words where they are words." },
         "default": {},
         "minimum": { "type": "number" },
         "maximum": { "type": "number" },
@@ -108,15 +109,15 @@
     "fragment": {
       "type": "object",
       "properties": {
-        "keys": { "type": "object", "additionalProperties": { "$ref": "#/$defs/param" } },
+        "keys": { "type": "object", "propertyNames": { "$ref": "#/$defs/paramName" }, "additionalProperties": { "$ref": "#/$defs/param" } },
         "prefill": {
           "type": "object",
           "properties": {
-            "name": { "type": "string" },
-            "phone": { "type": "string" },
-            "email": { "type": "string" },
-            "address": { "type": "string" },
-            "note": { "type": "string" }
+            "name": { "const": "name" },
+            "phone": { "const": "phone" },
+            "email": { "const": "email" },
+            "address": { "const": "address" },
+            "note": { "const": "note" }
           },
           "additionalProperties": false
         },
@@ -136,7 +137,7 @@
         "profile": { "$ref": "#/$defs/profile" },
         "summary": { "type": "string", "minLength": 5 },
         "url_template": { "type": "string", "minLength": 1 },
-        "params": { "type": "object", "additionalProperties": { "$ref": "#/$defs/param" } },
+        "params": { "type": "object", "propertyNames": { "$ref": "#/$defs/paramName" }, "additionalProperties": { "$ref": "#/$defs/param" } },
         "fragment": { "$ref": "#/$defs/fragment" },
         "resolve": {
           "type": "object",

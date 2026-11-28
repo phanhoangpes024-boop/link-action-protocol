@@ -42,6 +42,11 @@ Discovery: `/.well-known/lap.json`, `/llms.txt`, `/data/catalog.json` (variants 
 `/data/branches.json`, `/data/tee-pricing.json`, and schema.org `potentialAction` on product pages. All of them
 are generated from `src/catalog-data.js` and `src/lap.js`, so they never disagree (INV-9).
 
+Every name an agent sees is English (spec 3.4): paths, parameters (`items`, `branch`, `budget`, `qty`, ...) and codes
+(`white`, `wedding`). Text for people stays Vietnamese. Inside, the code keeps short internal names; `public/js/lib/wire.js`
+is the one table that translates between them, for the server and the browser. The agent guide at the top of the home
+page (also the start of `/llms.txt`) is enough on its own to write every link.
+
 There is no payment, no R3 action and no `execute` action in this version.
 
 ## Run it
@@ -60,14 +65,14 @@ npm test              # includes the shop tests and a real Chrome test when Chro
 | `SHOP_DB_PATH` | SQLite file (default `shop/data/shop.db`, created and seeded on first start) |
 | `SHOP_IP_HEADER` | Client IP header set by your reverse proxy, for rate limits |
 
-Demo accounts are one-click sign-ins on `/tai-khoan`: two customers and one shop owner. Remove them before
+Demo accounts are one-click sign-ins on `/account`: two customers and one shop owner. Remove them before
 running a real shop.
 
 ## Make it your shop
 
 1. Edit `src/catalog-data.js`: shop name, branches, products, colors, size charts, pairing notes, tee prices.
-2. Put product photos in `public/img/sp/` named `CODE-color.webp` (or `.jpg`, `.png`), for example
-   `SM01-be.webp`. Products without a photo get a generated drawing.
+2. Put product photos in `public/img/products/` named `CODE-color.webp` (or `.jpg`, `.png`), for example
+   `SM01-beige.webp`. Products without a photo get a generated drawing.
 3. Replace the demo stock seed in `src/db.js` with your real stock, or connect it to your inventory system.
 4. Replace the demo sign-in with your real customer accounts before taking real orders.
 5. Submit your shop to the LAP directory at https://linkactionprotocol.com/submit.

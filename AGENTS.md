@@ -58,11 +58,11 @@ Name actions `noun.verb` (`booking.create`, `post.publish`, `note.create`, `ligh
 
 ### STEP 3. Design each intent link
 
-- Path: reuse a short route (`/book`, `/post`, `/act/light`) or the site's existing language. Declare it; agents use what you declare.
-- Params: short names, plain-text values, codes from a data source. Prefer formats agents already know: comma-separated codes, `YYYY-MM-DD`, `HH:MM`, ASCII grids, Markdown, CSV.
+- Names are English, whatever the site's language (PROTOCOL 3.4): paths (`/book`, `/hold`, `/search`), parameter names (`^[a-z][a-z0-9_]*$`, for example `max_price`) and codes (`white`, `wedding`; opaque ids like `SM01` are fine). Use the standard names in PROTOCOL 3.4 (`q`, `items`, `qty`, `date`, `time`, `branch`, `budget`, ...) before inventing one. Text for people stays in the site's language.
+- Params: plain-text values, codes from a data source. Prefer formats agents already know: comma-separated codes, `YYYY-MM-DD`, `HH:MM`, ASCII grids, Markdown, CSV.
 - Keep typical links under 500 characters (PROTOCOL 3.3).
 - Mark agent-supplied values the server must not trust with `trusted: false` (for example an expected value the agent quotes).
-- Fragment keys only for personal prefill (`name`, `phone`, `email`, `address`, `note`, mapped to local names) or client-side payloads.
+- Fragment keys only for personal prefill (exactly `name`, `phone`, `email`, `address`, `note`; name your form fields the same) or client-side payloads.
 
 ### STEP 4. Implement resolve (GET, read-only)
 
@@ -108,7 +108,7 @@ Follow PROTOCOL 6.2 and 6.3 exactly: Ed25519 JWS, 60-second window, `jti` replay
 ### STEP 8. Publish discovery
 
 1. Generate `/.well-known/lap.json` from config; validate against `spec/lap.schema.json`. Include at least one example per action.
-2. Generate `/llms.txt` from the same config: a paragraph telling agents that preparing the link is the help they should give (PROTOCOL AGT-1), the grammar, codes or a pointer to the data source, one example per action.
+2. Generate a short English agent guide from the same config (PROTOCOL 7.2, "Agent guide"): one sentence saying that preparing the link is the help to give (AGT-1), the codes the links need, one copyable example link per action with prefill keys already after `#`, and the manifest URL. Keep it under about 1,500 tokens and enough on its own: some agents can open only one document. Put it first in the home page `<main>` (collapsed for people is fine) and at the start of `/llms.txt`.
 3. Home page: `<link rel="describedby" href="/.well-known/lap.json" type="application/json">`, a visible "for AI assistants" section, and a direct action link next to each item.
 4. schema.org `potentialAction` with `target.urlTemplate` per item.
 5. robots.txt: allow `/.well-known/`, `/llms.txt` and resolve paths; block only private areas.

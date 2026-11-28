@@ -2,9 +2,9 @@
 // (tee.quote resolution and quote.request commit), so both always agree.
 // `pricing` is the object served at /data/tee-pricing.json.
 
-export const POSITIONS = { 'nguc-trai': 'Ngực trái', 'nguc-giua': 'Giữa ngực', 'giua': 'Giữa thân' };
-export const PRINT_SIZES = { nho: 'Nhỏ', vua: 'Vừa', lon: 'Lớn' };
-export const DEFAULT_DESIGN = { nen: 'den', chu: 'trang', truoc: '12A3', vt: 'nguc-trai', co: 'nho', sau: '08', cosau: 'lon' };
+export const POSITIONS = { 'left-chest': 'Ngực trái', 'center-chest': 'Giữa ngực', 'center': 'Giữa thân' };
+export const PRINT_SIZES = { small: 'Nhỏ', medium: 'Vừa', large: 'Lớn' };
+export const DEFAULT_DESIGN = { nen: 'black', chu: 'white', truoc: '12A3', vt: 'left-chest', co: 'small', sau: '08', cosau: 'large' };
 
 /** Read a design from URLSearchParams (query or fragment). Unknown values fall back with an issue (INV-5). */
 export function parseDesign(params, pricing) {
@@ -56,7 +56,7 @@ export function quoteFor(design, qty, pricing) {
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const FONT_SIZE = { nho: 15, vua: 24, lon: 40 };
+const FONT_SIZE = { small: 15, medium: 24, large: 40 };
 
 /** SVG drawing of one side of the tee. `palette` maps color codes to hex. */
 export function teeSvg(design, side, palette, { title = '' } = {}) {
@@ -66,7 +66,7 @@ export function teeSvg(design, side, palette, { title = '' } = {}) {
   let text = '';
   if (side === 'front' && design.truoc) {
     const fs = FONT_SIZE[design.co];
-    const [x, y, anchor] = design.vt === 'nguc-trai' ? [186, 104, 'middle'] : design.vt === 'nguc-giua' ? [150, 112, 'middle'] : [150, 168, 'middle'];
+    const [x, y, anchor] = design.vt === 'left-chest' ? [186, 104, 'middle'] : design.vt === 'center-chest' ? [150, 112, 'middle'] : [150, 168, 'middle'];
     text = `<text x="${x}" y="${y}" fill="${ink}" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="${fs}" text-anchor="${anchor}">${esc(design.truoc)}</text>`;
   }
   if (side === 'back' && design.sau) {

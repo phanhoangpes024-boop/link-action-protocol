@@ -6,12 +6,12 @@
 // The same applies to waists for trousers and skirts.
 
 export const MEASURES = {
-  'nguc-phang': { label: 'Ngang ngực áo đặt phẳng', dim: 'chest', kind: 'garment-flat' },
-  'vong-nguc-ao': { label: 'Vòng ngực áo', dim: 'chest', kind: 'garment-round' },
-  'vong-nguc-nguoi': { label: 'Vòng ngực cơ thể', dim: 'chest', kind: 'body' },
-  'eo-phang': { label: 'Ngang eo quần đặt phẳng', dim: 'waist', kind: 'garment-flat' },
-  'vong-eo-quan': { label: 'Vòng eo quần', dim: 'waist', kind: 'garment-round' },
-  'vong-eo-nguoi': { label: 'Vòng eo cơ thể', dim: 'waist', kind: 'body' },
+  'chest-flat': { label: 'Ngang ngực áo đặt phẳng', dim: 'chest', kind: 'garment-flat' },
+  'chest-garment': { label: 'Vòng ngực áo', dim: 'chest', kind: 'garment-round' },
+  'chest-body': { label: 'Vòng ngực cơ thể', dim: 'chest', kind: 'body' },
+  'waist-flat': { label: 'Ngang eo quần đặt phẳng', dim: 'waist', kind: 'garment-flat' },
+  'waist-garment': { label: 'Vòng eo quần', dim: 'waist', kind: 'garment-round' },
+  'waist-body': { label: 'Vòng eo cơ thể', dim: 'waist', kind: 'body' },
 };
 
 /**

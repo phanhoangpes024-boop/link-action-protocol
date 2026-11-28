@@ -33,7 +33,7 @@
         "time": { "type": "time", "format": "HH:MM", "description": "Start time; absent means the first free slot that day." }
       },
       "fragment": {
-        "prefill": { "name": "full_name", "phone": "tel", "note": "note" },
+        "prefill": { "name": "name", "phone": "phone", "note": "note" },
         "consent_required": true,
         "max_length": 400
       },
@@ -42,7 +42,7 @@
       "receipt": { "url_template": "https://clinic.example/r/{id}", "json": true },
       "examples": [
         { "utterance": "Book me a check-up on Saturday at 9", "url": "https://clinic.example/book?service=CHECKUP&date=2026-11-28&time=09:00" },
-        { "utterance": "Book a dental cleaning tomorrow, my name is Lan", "url": "https://clinic.example/book?service=DENTAL&date=2026-11-27#full_name=Lan" }
+        { "utterance": "Book a dental cleaning tomorrow, my name is Lan", "url": "https://clinic.example/book?service=DENTAL&date=2026-11-27#name=Lan" }
       ]
     },
     {

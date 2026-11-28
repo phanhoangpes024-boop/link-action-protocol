@@ -47,10 +47,10 @@ test('An agent that knows only the origin prepares a valid hold for an outdoor w
   const mon = best.items.map((v) => v.code).join(',');
 
   // 4. Check it with outfit.view, then prepare hold.create from the templates.
-  const view = await fetchJson(expand(action('outfit.view').url_template, { mon, co: owned, cn: branch, ngansach: budget }) + '&lap=json');
+  const view = await fetchJson(expand(action('outfit.view').url_template, { items: mon, owned, branch, budget }) + '&lap=json');
   assert.equal(view.status, 'ready', JSON.stringify(view.issues));
   assert.equal(view.understood.total, best.total);
-  const holdUrl = expand(action('hold.create').url_template, { mon, cn: branch });
+  const holdUrl = expand(action('hold.create').url_template, { items: mon, branch });
   const hold = await fetchJson(holdUrl);
   assert.equal(hold.status, 'ready', JSON.stringify(hold.issues));
   assert.equal(hold.action, 'hold.create');

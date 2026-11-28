@@ -7,7 +7,7 @@ authors:
   - family-names: Phan
     given-names: Hoang
     alias: phanhoangpes024-boop
-version: "1.0.0-draft.2"
+version: "1.0.0-draft.3"
 date-released: 2026-11-28
 url: "https://linkactionprotocol.com"
 repository-code: "https://github.com/phanhoangpes024-boop/link-action-protocol"

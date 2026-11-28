@@ -21,7 +21,7 @@ export function availability(db, nowFn) {
 }
 
 /**
- * Parse a list like "SM01-be-M,QK01-xanh-reu-M:1". Duplicate codes are summed. Returns items and issues.
+ * Parse a list like "SM01-beige-M,QK01-olive-M:1". Duplicate codes are summed. Returns items and issues.
  * Never throws (INV-5).
  */
 export function parseItems(raw, { link, path, params, avail }) {
@@ -48,7 +48,7 @@ export function parseItems(raw, { link, path, params, avail }) {
         label: describeVariant(v),
         url: link(path, { ...params, mon: tokens.map((t, j) => j === index ? v.code + (qty > 1 ? ':' + qty : '') : t).join(',') }),
       }));
-      if (!suggestions.length) suggestions.push({ label: 'Tra mã trong danh mục', url: link('/tim') });
+      if (!suggestions.length) suggestions.push({ label: 'Tra mã trong danh mục', url: link('/search') });
       issue = { code: 'unknown_code', message: 'Không tìm thấy mã biến thể.', suggestions };
     } else if (extra.length || (qtyRaw !== undefined && !/^[1-3]$/.test(qtyRaw))) {
       issue = { code: 'out_of_range', message: 'Mỗi món giữ từ 1 đến 3 cái.' };
@@ -90,10 +90,10 @@ export function versionOf(items, branch) {
  * Returns { items, branch, total, version, issues, ready }.
  */
 export function evaluateHold({ mon, cn, gio }, avail, link, nowMs) {
-  const { items, issues, partial, requested, replaceIn } = parseItems(mon, { link, path: '/giu', params: { cn, gio }, avail });
+  const { items, issues, partial, requested, replaceIn } = parseItems(mon, { link, path: '/hold', params: { cn, gio }, avail });
   const branch = BRANCH[String(cn ?? '').toUpperCase()] ? String(cn).toUpperCase() : null;
-  if (!mon) issues.push({ code: 'missing_param', param: 'mon', message: 'Chưa có món nào để giữ.', suggestions: [{ label: 'Tìm đồ', url: link('/tim') }] });
-  if (!branch) issues.push({ code: cn ? 'unknown_code' : 'missing_param', param: 'cn', value: cn || undefined, message: 'Chọn chi nhánh để giữ đồ.', suggestions: Object.values(BRANCH).map((b) => ({ label: `Giữ tại ${b.name}`, url: link('/giu', { mon, cn: b.code, gio }) })) });
+  if (!mon) issues.push({ code: 'missing_param', param: 'mon', message: 'Chưa có món nào để giữ.', suggestions: [{ label: 'Tìm đồ', url: link('/search') }] });
+  if (!branch) issues.push({ code: cn ? 'unknown_code' : 'missing_param', param: 'cn', value: cn || undefined, message: 'Chọn chi nhánh để giữ đồ.', suggestions: Object.values(BRANCH).map((b) => ({ label: `Giữ tại ${b.name}`, url: link('/hold', { mon, cn: b.code, gio }) })) });
   checkHoldQuantity(items, issues);
   let fitting = null;
   if (gio) {
@@ -114,7 +114,7 @@ export function evaluateHold({ mon, cn, gio }, avail, link, nowMs) {
           message: `${describeVariant(i.variant)} ${n ? `cần ${i.qty}, còn ${n}` : 'vừa hết'} tại ${BRANCH[branch].name}. Chưa giữ món nào, mời bạn chọn lại.`,
           suggestions: alts.map((a) => ({
             label: `Thay bằng ${describeVariant(a.variant)} (${a.diff})`,
-            url: link('/giu', { mon: replaceIn(i, a.variant.code), cn: a.branch, gio }),
+            url: link('/hold', { mon: replaceIn(i, a.variant.code), cn: a.branch, gio }),
           })),
         });
       }
@@ -135,10 +135,10 @@ export function commitHold(db, avail, { mon, cn, gio, seenVersion, name, phone }
     if (!ev.ready) { db.exec('ROLLBACK'); return { status: 409, ev }; }
     if (seenVersion !== ev.version) {
       db.exec('ROLLBACK');
-      ev.issues.push({ code: 'changed', message: 'Giá hoặc món đã thay đổi so với lúc bạn xem. Mời xem lại.', suggestions: [{ label: 'Xem lại bản giữ đồ', url: link('/giu', { mon, cn, gio }) }] });
+      ev.issues.push({ code: 'changed', message: 'Giá hoặc món đã thay đổi so với lúc bạn xem. Mời xem lại.', suggestions: [{ label: 'Xem lại bản giữ đồ', url: link('/hold', { mon, cn, gio }) }] });
       return { status: 409, ev };
     }
-    const id = newId('GIU');
+    const id = newId('HOLD');
     const expires = nowMs + SHOP.holdHours * 3600000;
     db.prepare('INSERT INTO holds (id, branch, status, created_at, expires_at, fitting_at, name, phone, total) VALUES (?,?,?,?,?,?,?,?,?)')
       .run(id, ev.branch, 'active', nowMs, expires, ev.fitting, name, phone, ev.total);

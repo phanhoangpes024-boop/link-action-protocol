@@ -4,7 +4,8 @@
 // - Each form gets one idempotency key, so a double click or a retry never creates two records (INV-6).
 // - On 409 (changed, sold out) the page shows what happened and the links to fix it; nothing was held.
 
-const PREFILL = { ten: 'ten', sdt: 'sdt', ghi_chu: 'ghi_chu', name: 'ten', phone: 'sdt', note: 'ghi_chu' };
+// Canonical prefill keys (spec 8): the form fields use the same names.
+const PREFILL = { name: 'name', phone: 'phone', note: 'note' };
 
 function prefillFromFragment(form) {
   if (!location.hash || location.hash.length < 2) return;
@@ -45,7 +46,7 @@ for (const form of document.querySelectorAll('form[data-kind]')) {
   const kind = form.dataset.kind;
   if (kind === 'logout') continue;
   if (kind === 'hold' || kind === 'quote') prefillFromFragment(form);
-  const idem = form.elements.namedItem('idem');
+  const idem = form.elements.namedItem('idempotency_key');
   if (idem) idem.value = newKey();
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -55,7 +56,7 @@ for (const form of document.querySelectorAll('form[data-kind]')) {
     button.textContent = 'Đang gửi...';
     try {
       const data = Object.fromEntries(new FormData(form));
-      const r = await fetch(form.action, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Idempotency-Key': data.idem }, body: JSON.stringify(data) });
+      const r = await fetch(form.action, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Idempotency-Key': data.idempotency_key }, body: JSON.stringify(data) });
       const body = await r.json().catch(() => ({}));
       if (r.ok && body.receipt_url) { location.assign(body.receipt_url); return; }
       showError(form, body);

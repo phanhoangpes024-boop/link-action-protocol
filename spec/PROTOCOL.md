@@ -2,7 +2,7 @@
 
 ```yaml
 title: Link Action Protocol (LAP)
-version: 1.0.0-draft.2
+version: 1.0.0-draft.3
 status: draft
 date: 2026-11-27
 license: CC BY 4.0
@@ -78,7 +78,7 @@ https://{provider}{path}?{query params}#{fragment params}
 
 - The action endpoint and query parameters are defined by the action's `url_template` (RFC 6570, typically level 3 form-style query `{?a,b,c}`).
 - Fragment parameters use `application/x-www-form-urlencoded` syntax: `#k1=v1&k2=v2`.
-- Paths and parameter names are chosen by the Provider and declared in the manifest. They MAY be in any language. Agents MUST use the declared names.
+- Paths and parameter names are chosen by the Provider within the rules of Section 3.4 and declared in the manifest. Agents MUST use the declared names.
 
 ### 3.2 Encoding (agent side and provider side)
 
@@ -96,6 +96,49 @@ https://{provider}{path}?{query params}#{fragment params}
 | above 6,000 | MUST NOT be required. Provide a draft mechanism (paste box or agent upload) instead. |
 
 Design principle: choose a dense text format that agents already know (Markdown, CSV, Mermaid, ABC notation, ASCII grids, comma-separated codes) rather than verbose JSON.
+
+### 3.4 Names
+
+Paths, parameter names, fragment keys and codes are an interface for agents, not text for people. Agents are trained mostly on English and guess English names correctly far more often, so these names are English whatever the language of the site.
+
+- Parameter names and fragment keys MUST match `^[a-z][a-z0-9_]*$`: lowercase English words joined by underscores (`max_price`, `front_text`).
+- Enumerated values and codes MUST be ASCII (`[A-Za-z0-9._:-]`). A value that is a word MUST be a lowercase English word, words joined by hyphens (`white`, `light-blue`, `wedding`). Opaque identifiers (`SM01`, `Q3`) are allowed.
+- Paths SHOULD be English words (`/book`, `/search`, `/hold`).
+- Where a name in the table below fits, Providers MUST use it rather than invent another. The same name MUST keep the same meaning across all actions of a Provider.
+- Text for people stays in the site's language: labels, messages, summaries and item names. A `meaning` map MAY give localized labels for codes.
+- Providers SHOULD normalize case and surrounding spaces in codes, and MUST answer a name they do not declare with an issue naming the declared one (INV-5), never with a silent default.
+
+Standard names:
+
+| Name | Meaning | Format |
+|---|---|---|
+| `q` | Free-text query | text |
+| `category` | Category code | code |
+| `item` | One item code (product, variant, service, room, slot) | code |
+| `items` | Several item codes | list, optional `:qty` per code |
+| `qty` | Quantity | integer |
+| `product` | Product code when distinct from a variant | code |
+| `color`, `size` | Variant attributes | code |
+| `branch` | One of the Provider's own locations | code |
+| `location` | A place in general | text or code |
+| `date` | Calendar date | `YYYY-MM-DD` |
+| `time` | Local time, or local date and time | `HH:MM` or `YYYY-MM-DDTHH:MM` |
+| `start`, `end` | Range bounds | date or date-time |
+| `duration` | Length of time | minutes, or ISO 8601 duration |
+| `people` | Number of people | integer |
+| `occasion` | Purpose or event | code |
+| `budget` | Total amount the Principal wants to stay under | integer, minor units declared by `provider.currency` |
+| `max_price`, `min_price` | Price bounds per item | integer |
+| `expected_total` | Amount the agent expects (`trusted: false`) | integer |
+| `owned` | Things the Principal already has | list of codes |
+| `id` | Receipt or record identifier | text |
+| `order` | Order identifier | text |
+| `title`, `text`, `tags` | Content for publish actions | text, text, list |
+| `lang` | Language | BCP 47 tag |
+| `name`, `phone`, `email`, `address`, `note` | Prefill, fragment only (INV-2, Section 8) | text |
+| `lap` | Reserved (Appendix A) | `json` |
+
+Commit bodies use `seen_version` and `idempotency_key` (or the `Idempotency-Key` header) for the values in Section 5.3.
 
 ## 4. Action model
 
@@ -320,9 +363,15 @@ Delegation can only narrow authority, never widen it. Delegations MUST be logged
 - MUST allow discovery surfaces (`/.well-known/`, `/llms.txt`, resolve URLs) to be fetched by user-initiated agent fetchers. Blocking training crawlers is the Provider's choice; blocking user-initiated fetchers breaks the protocol.
 - MUST NOT use `/.well-known/agent-card.json` for this protocol (that path belongs to A2A).
 
-#### Product catalogs
+#### Agent guide
 
-A Provider publishing a product catalog MUST identify its catalog and inventory sources in the manifest (one source may serve both). It MUST publish an image field for each product and identify the applicable image for each visually distinct variant. A published image URL MUST be an absolute HTTP(S) URL that a user-initiated GET can retrieve directly as image content. When no applicable image exists, the field MUST explicitly represent that absence (for example an empty list or null). Machine search results SHOULD include the applicable image or an explicit reference to the corresponding catalog entry.
+Some agent platforms let an agent open only one document, or only URLs that appeared in content it already read, and many agents read only the start of a page. So the first thing an agent reads should be enough.
+
+- A Provider SHOULD publish a short plain-text agent guide, in English, generated from the manifest (INV-9). It SHOULD be the first content of `<main>` on the home page (it MAY be collapsed for people; the text stays in the HTML) and the start of `/llms.txt`.
+- The guide MUST be self-sufficient for the actions it lists: an agent that reads only the guide can write a correct Intent Link for each of them, without the manifest or a data source.
+- Content: one sentence on what to do (prepare the link; the Principal confirms), the codes those links need, one copyable example link per action with any prefill keys already shown after `#`, and the manifest URL.
+- Size: target under about 1,500 tokens. When the codes do not fit, list each category with a resolve link (`lap=json`) that returns its codes, instead of every code.
+- Media declared in data sources (for example product images) MUST be absolute HTTP(S) URLs that a plain GET returns; a missing image is stated as absent, not omitted.
 
 ### 7.3 Registry (optional)
 
@@ -368,7 +417,7 @@ Param object: `type` (`string`, `integer`, `number`, `boolean`, `date`, `time`, 
 
 `list` format: values joined by `,`. Each value follows the param's `pattern` when one is declared.
 
-Prefill (inside `fragment`): canonical keys `name`, `phone`, `email`, `address`, `note`, mapped to the Provider's local keys: `{"prefill": {"name": "full_name", "phone": "tel"}, "consent_required": true}`. Prefill keys MUST be read client-side only.
+Prefill (inside `fragment`): the fragment keys are the canonical names `name`, `phone`, `email`, `address`, `note` themselves, declared as `{"prefill": {"name": "name", "phone": "phone"}, "consent_required": true}`. Draft 2 allowed mapping them to local keys; from draft 3 every Provider uses the canonical names, so an agent learns them once (Section 3.4). Prefill keys MUST be read client-side only.
 
 ## 9. Profiles
 
@@ -408,8 +457,7 @@ Rules for AI agents that use this protocol.
 - **AGT-9** After a commit, use the receipt URL to report status when asked.
 - **AGT-10** Presentation: one line summarizing the prepared action, the link, and one line stating that the Principal confirms on the page. Offer prefill once if the action supports it and you have not asked yet.
 
-- **AGT-11 Source fidelity.** Agents MUST preserve the distinction between known and unknown values. Product names and IDs come from the declared catalog, prices from provider product or pricing data, SKU, size and color from the selected variant, and availability from inventory for that variant and location. Action links come from declared templates or provider-supplied links for those actions. Missing, inaccessible or ambiguous values MUST remain unknown or be clarified. A product ID MUST NOT stand in for a variant SKU unless the provider declares that relationship.
-- **AGT-12 Product images.** To show a product, agents MUST use a provider-declared image applicable to the selected product and color. Agents MUST NOT guess a filename, generate a substitute, or silently use another color. Clients with image support SHOULD display the declared image alongside the product. When inline display is unavailable, provide the declared image link, or the product page if the image is missing or known to be inaccessible. Only claim retrieval or display when observed.
+- **AGT-11 Known and unknown.** Codes, values, links and media come only from the Provider: manifest, agent guide, data sources and responses. A value that is missing, unreadable or ambiguous stays unknown or is asked about; never fill it with a guess. To show media (for example a product photo), use only the URL the Provider declared for that exact item, and say whether it was actually displayed.
 
 Reference reply:
 
@@ -465,7 +513,8 @@ Want me to prefill your name and phone?
 - **C-17** (L3, delegation) A delegation that widens actions, loosens a constraint, outlives its parent, is signed by the wrong key, or exceeds 3 links produces no effect.
 - **C-18** (signed receipts) The receipt signature verifies against `keys.jwks` and covers every field except `signature`.
 
-- **C-19** (product catalogs) Discover the catalog from the manifest. Check that each product declares its images or their absence, verify each distinct published image URL with a GET and an image decoder, and verify that color-filtered results identify the matching catalog image or entry. For agent clients, exercise missing images, unavailable inventory and a renderer without inline image support. Unknown data stays unknown and the fallback follows AGT-12.
+- **C-19** (names) Every parameter name and fragment key matches Section 3.4, every enumerated value is ASCII, prefill uses the canonical keys, and every name that appears in links, forms and resolutions is a declared one.
+- **C-20** (agent guide) The guide is generated from the manifest, lists one example link per listed action, each example resolves without side effects, and the guide stays within its size target.
 
 ## 13. Versioning and extension
 
@@ -491,7 +540,8 @@ Want me to prefill your name and phone?
 | `/.well-known/lap.json` | Manifest location |
 | query parameter `lap` | `lap=json` requests a machine-readable resolution or receipt |
 | media type `application/vnd.lap+json` | Accept header alternative to `lap=json` |
-| fragment canonical keys `name`, `phone`, `email`, `address`, `note` | Prefill semantics (Providers map them to local keys) |
+| fragment keys `name`, `phone`, `email`, `address`, `note` | Prefill, used as is (Section 8) |
+| standard parameter names | Section 3.4 |
 | DNS TXT `_lap.{domain}` | Registry domain verification |
 
 ## Appendix B. Issue codes

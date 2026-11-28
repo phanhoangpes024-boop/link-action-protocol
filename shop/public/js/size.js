@@ -5,7 +5,7 @@ import { compareSize, MEASURES } from './lib/size.js';
 const data = JSON.parse(document.getElementById('size-data').textContent);
 const form = document.getElementById('size-form');
 const out = document.getElementById('size-result');
-const typeEl = document.getElementById('loai');
+const typeEl = document.getElementById('measure');
 const cmEl = document.getElementById('cm');
 
 function el(tag, text, cls) { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; }
@@ -30,13 +30,13 @@ function render() {
   out.append(table);
 }
 
-// Read the fragment (#loai=nguc-phang&cm=52) so a shared link reopens the same comparison.
+// Read the fragment (#measure=chest-flat&cm=52) so a shared link reopens the same comparison.
 const h = new URLSearchParams(location.hash.slice(1));
-if (MEASURES[h.get('loai')] && [...typeEl.options].some((o) => o.value === h.get('loai'))) typeEl.value = h.get('loai');
+if (MEASURES[h.get('measure')] && [...typeEl.options].some((o) => o.value === h.get('measure'))) typeEl.value = h.get('measure');
 if (h.get('cm')) { cmEl.value = h.get('cm'); render(); }
 
 form.addEventListener('submit', (ev) => {
   ev.preventDefault();
-  history.replaceState(null, '', `${location.pathname}${location.search}#loai=${encodeURIComponent(typeEl.value)}&cm=${encodeURIComponent(cmEl.value)}`);
+  history.replaceState(null, '', `${location.pathname}${location.search}#measure=${encodeURIComponent(typeEl.value)}&cm=${encodeURIComponent(cmEl.value)}`);
   render();
 });

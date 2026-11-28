@@ -27,7 +27,7 @@ function reasonFor(v, others, owned) {
  */
 export function evaluateOutfit({ mon, co, cn, ngansach }, avail, link) {
   const missingItems = !mon?.trim();
-  const { items, issues, partial, requested, replaceIn } = parseItems(missingItems ? undefined : mon, { link, path: '/bo', params: { co, cn, ngansach }, avail });
+  const { items, issues, partial, requested, replaceIn } = parseItems(missingItems ? undefined : mon, { link, path: '/outfit', params: { co, cn, ngansach }, avail });
   checkHoldQuantity(items, issues);
   const owned = String(co ?? '').split(',').map((s) => s.trim()).filter((s) => OWNED_ITEMS[s]);
   for (const s of String(co ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
@@ -43,7 +43,7 @@ export function evaluateOutfit({ mon, co, cn, ngansach }, avail, link) {
     const others = items.filter((x) => x !== i).map((x) => x.variant);
     const swaps = darkerColors(i.variant).map((c) => {
       const code = variantCode(i.variant.product, c, i.variant.size);
-      return { label: `${colorName(c)}`, color: c, url: link('/bo', { ...base, mon: replaceIn(i, code) }) };
+      return { label: `${colorName(c)}`, color: c, url: link('/outfit', { ...base, mon: replaceIn(i, code) }) };
     });
     const stock = Object.fromEntries(BRANCHES.map((b) => [b.code, avail(i.variant.code, b.code)]));
     return { ...i, reason: reasonFor(i.variant, others, owned), swaps, stock };
@@ -57,10 +57,10 @@ export function evaluateOutfit({ mon, co, cn, ngansach }, avail, link) {
       issues.push({
         code: 'unavailable', param: 'mon', value: l.variant.code,
         message: `${describeVariant(l.variant)} không còn đủ tại ${BRANCH[branch].name}.`,
-        suggestions: alts.map((a) => ({ label: `${describeVariant(a.variant)} (${a.diff})`, url: link('/bo', { ...base, mon: replaceIn(l, a.variant.code), cn: a.branch }) })),
+        suggestions: alts.map((a) => ({ label: `${describeVariant(a.variant)} (${a.diff})`, url: link('/outfit', { ...base, mon: replaceIn(l, a.variant.code), cn: a.branch }) })),
       });
     }
-    if (fullAt.length) issues.push({ code: 'unavailable', param: 'cn', value: branch, message: `Chi nhánh còn đủ cả bộ: ${fullAt.map((c) => BRANCH[c].name).join(', ')}.`, suggestions: fullAt.map((c) => ({ label: `Xem tại ${BRANCH[c].name}`, url: link('/bo', { ...base, cn: c }) })) });
+    if (fullAt.length) issues.push({ code: 'unavailable', param: 'cn', value: branch, message: `Chi nhánh còn đủ cả bộ: ${fullAt.map((c) => BRANCH[c].name).join(', ')}.`, suggestions: fullAt.map((c) => ({ label: `Xem tại ${BRANCH[c].name}`, url: link('/outfit', { ...base, cn: c }) })) });
   }
   if (!partial && budget && total > budget) {
     // Suggest the cheapest swap in the same slot that brings the set under budget.
@@ -73,25 +73,25 @@ export function evaluateOutfit({ mon, co, cn, ngansach }, avail, link) {
         const v = VARIANT[variantCode(p.code, color, l.variant.size)];
         if (total - l.variant.price * l.qty + v.price * l.qty > budget) continue;
         if (branch && avail(v.code, branch) < l.qty) continue;
-        sugg.push({ label: `Đổi ${PRODUCT[l.variant.product].name.toLowerCase()} sang ${describeVariant(v)} (${money(v.price)})`, url: link('/bo', { ...base, mon: replaceIn(l, v.code) }) });
+        sugg.push({ label: `Đổi ${PRODUCT[l.variant.product].name.toLowerCase()} sang ${describeVariant(v)} (${money(v.price)})`, url: link('/outfit', { ...base, mon: replaceIn(l, v.code) }) });
         break;
       }
     }
-    sugg.push({ label: 'Phối lại trong ngân sách', url: link('/phoi', { co, cn: branch || cn, ngansach: budget }) });
+    sugg.push({ label: 'Phối lại trong ngân sách', url: link('/stylist', { co, cn: branch || cn, ngansach: budget }) });
     issues.push({ code: 'out_of_range', param: 'ngansach', value: String(budget), message: `Cả bộ ${money(total)}, vượt ngân sách ${money(budget)} là ${money(total - budget)}.`, suggestions: sugg.slice(0, 3) });
   }
   if (missingItems) issues.unshift({
     code: 'missing_param', param: 'mon', message: 'Link này chưa có danh sách món để kiểm tra.',
     suggestions: [
-      { label: 'Xem ví dụ một bộ đồ', url: link('/bo', outfitExample) },
-      { label: 'Tự chọn bộ để phối', url: link('/phoi') },
+      { label: 'Xem ví dụ một bộ đồ', url: link('/outfit', outfitExample) },
+      { label: 'Tự chọn bộ để phối', url: link('/stylist') },
     ],
   });
   if (!branch && !partial && items.length && !fullAt.length) issues.push({ code: 'unavailable', param: 'cn', message: 'Chưa có chi nhánh còn đủ cả bộ.' });
   const ready = issues.length === 0 && items.length > 0;
   return {
     items: lines, missingItems, partial, requested, owned, branch, budget, total, fullAt, issues, ready,
-    holdUrl: ready && fullAt.length ? link('/giu', { mon, cn: branch || fullAt[0] }) : null,
+    holdUrl: ready && fullAt.length ? link('/hold', { mon, cn: branch || fullAt[0] }) : null,
   };
 }
 
@@ -99,18 +99,18 @@ export function evaluateOutfit({ mon, co, cn, ngansach }, avail, link) {
  * In-shop stylist: suggest up to `limit` complete sets for an occasion, under a budget, all in stock at a
  * branch in the given size. Deterministic, rule based, from catalog data only.
  */
-export function suggestOutfits({ dip = 'dam-cuoi', co = '', cn = 'Q3', ngansach = 0, size = 'M', kieu = '' }, avail, { limit = 2 } = {}) {
+export function suggestOutfits({ dip = 'wedding', co = '', cn = 'Q3', ngansach = 0, size = 'M', kieu = '' }, avail, { limit = 2 } = {}) {
   const owned = String(co).split(',').filter((s) => OWNED_ITEMS[s]);
   const budget = Number(String(ngansach).replace(/[^\d]/g, '')) || Infinity;
-  const fits = (p) => p.occasions.includes(dip) && (!owned.length || owned.some((o) => p.pairs.includes(o)) || p.cat === 'phu-kien');
+  const fits = (p) => p.occasions.includes(dip) && (!owned.length || owned.some((o) => p.pairs.includes(o)) || p.cat === 'accessory');
   const pick = (slot) => PRODUCTS.filter((p) => CATEGORIES[p.cat].slot === slot && fits(p));
   const inStock = (p, color, s) => {
     const v = VARIANT[variantCode(p.code, color, s)];
     return v && avail(v.code, cn) > 0 ? v : null;
   };
   const sets = [];
-  const wantDress = kieu === 'dam';
-  const wantTwoPiece = kieu === 'roi';
+  const wantDress = kieu === 'dress';
+  const wantTwoPiece = kieu === 'separates';
   if (!wantDress) {
     for (const top of pick('top')) for (const bottom of pick('bottom')) {
       if (!sizesOf(top).includes(size) || !sizesOf(bottom).includes(size)) continue;
@@ -131,7 +131,7 @@ export function suggestOutfits({ dip = 'dam-cuoi', co = '', cn = 'Q3', ngansach 
       for (const c of dress.colors) {
         const d = inStock(dress, c, size);
         if (!d) continue;
-        const bags = PRODUCTS.filter((p) => p.tags.includes('tui') && p.occasions.includes(dip));
+        const bags = PRODUCTS.filter((p) => p.tags.includes('bag') && p.occasions.includes(dip));
         let best = null;
         for (const bag of bags) for (const bc of bag.colors) {
           const b = inStock(bag, bc, 'F');

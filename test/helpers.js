@@ -11,10 +11,10 @@ export function goodManifest(origin, over = {}) {
       summary: 'Prepare a booking for the user to confirm.',
       url_template: origin + '/book{?slot}',
       params: { slot: { type: 'code', required: true } },
-      fragment: { prefill: { name: 'full_name', phone: 'tel' }, consent_required: true },
+      fragment: { prefill: { name: 'name', phone: 'phone' }, consent_required: true },
       commit: { consent: 'interactive', idempotency: true },
       receipt: { url_template: origin + '/r/{id}' },
-      examples: [{ utterance: 'Book slot A', url: origin + '/book?slot=A#full_name=Lan&tel=0912345678' }],
+      examples: [{ utterance: 'Book slot A', url: origin + '/book?slot=A#name=Lan&phone=0912345678' }],
     }],
     ...over,
   };

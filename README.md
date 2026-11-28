@@ -114,7 +114,7 @@ The site runs on `http://localhost:8790`. Set `ADMIN_PASSWORD` to enable the rev
 
 ## Status and contributing
 
-LAP is a **draft** (1.0.0-draft.2). The core is stable enough to build on; optional features (undo, delegated grants, signed receipts) are new. Issues and pull requests are welcome: real-world adoption stories, conformance tests, client libraries and translations help most.
+LAP is a **draft** (1.0.0-draft.3). The core is stable enough to build on; optional features (undo, delegated grants, signed receipts) are new. Issues and pull requests are welcome: real-world adoption stories, conformance tests, client libraries and translations help most.
 
 ## Author and license
 
