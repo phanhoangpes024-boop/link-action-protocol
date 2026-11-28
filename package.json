@@ -26,7 +26,8 @@
     "start": "node --disable-warning=ExperimentalWarning site/src/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "shop": "node --disable-warning=ExperimentalWarning shop/src/index.js",
-    "shop:dev": "node --disable-warning=ExperimentalWarning --watch-path=shop/src shop/src/index.js"
+    "shop:dev": "node --disable-warning=ExperimentalWarning --watch-path=shop/src shop/src/index.js",
+    "bench": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning bench/run.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -35,6 +36,7 @@
     "hono": "^4.6.0"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "puppeteer-core": "^24.43.1"
   }
 }

@@ -84,6 +84,8 @@ Give [`AGENTS.md`](AGENTS.md) to your AI coding assistant (Claude Code, Cursor, 
 | [`AGENTS.md`](AGENTS.md) | Step-by-step guide for AI coding assistants |
 | [`site/`](site/) | The LAP directory at linkactionprotocol.com: lists LAP-enabled sites, checks them, and is itself a LAP provider. Bilingual (Vietnamese and English) |
 | [`shop/`](shop/) | **nếp.**, a free open-source fashion shop that AI assistants can use: outfits, size comparison, whole-set holds, group tee design and quotes. Download it and make it your own shop |
+| [`bench/`](bench/) | A benchmark: can assistants write correct links, and what must they read first? Five reading conditions, scored against the shop's own logic |
+| [`docs/`](docs/) | Technical report draft and launch posts |
 | [`test/`](test/) | Tests for the schemas, the conformance checker and the directory |
 
 ## Where the ideas come from
