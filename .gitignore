@@ -4,3 +4,4 @@ site/data/
 .claude/
 *.log
 .DS_Store
+shop/data/

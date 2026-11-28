@@ -139,6 +139,7 @@ The LAP directory in `site/` is itself a LAP provider (`directory.search` read a
 | Server-rendered pages, escaping | `site/src/render.js` |
 | Automated conformance checker for submitted sites | `site/src/checker.js`, `site/src/safefetch.js` |
 | Proof-of-work challenge for anonymous commits | `site/src/captcha.js` |
+| A full commerce provider: search, outfits, render actions, all-or-nothing holds, receipts with undo, signed-in actions | `shop/` (see `shop/README.md`) |
 | Tests (GET has no side effects, INV-9 consistency, schemas) | `test/` |
 
 ## 4. Done checklist
