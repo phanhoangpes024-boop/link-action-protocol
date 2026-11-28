@@ -3,6 +3,7 @@
 // Every view takes ctx = { lang, here }: the interface language and the current path with query (for the switcher).
 import { SITE, CATEGORIES, CATEGORY } from './catalog.js';
 import { LANGS, LOCALE, TIMEZONE, t, actionName } from './i18n.js';
+import { DEMOS, ASSISTANTS } from './demos.js';
 
 export const e = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** Only https links (or internal paths) may go into an href attribute. */
@@ -232,6 +233,12 @@ export function submitPage(ctx, { url = '' }) {
 
 export function showcasePage(ctx, { sites }) {
   const { lang } = ctx;
+  const demoCards = DEMOS.map((d) => `<a class="demo-card" href="/showcase/${e(d.slug)}">
+    <span class="eyebrow">${e(t(lang, 'demo.label'))}</span>
+    <strong>${e(d.name[lang])}</strong>
+    <span>${e(d.tagline[lang])}</span>
+    <span class="demo-card-go">${e(t(lang, 'showcase.openDemo'))} ${icon('arrow')}</span>
+  </a>`).join('');
   const body = `
 <section class="hero hero-sm">
   <div class="wrap">
@@ -241,9 +248,74 @@ export function showcasePage(ctx, { sites }) {
   </div>
 </section>
 <section class="wrap list">
-  ${sites.length ? `<div class="grid">${sites.map((s) => siteCard(lang, s)).join('')}</div>` : `<div class="empty"><p class="big">${e(t(lang, 'showcase.soon'))}</p></div>`}
+  <h2>${e(t(lang, 'showcase.demos'))}</h2>
+  <div class="demo-cards">${demoCards}</div>
+  ${sites.length ? `<h2>${e(t(lang, 'showcase.listed'))}</h2><div class="grid">${sites.map((s) => siteCard(lang, s)).join('')}</div>` : ''}
 </section>`;
-  return layout(ctx, { title: `${t(lang, 'showcase.title')} · ${SITE.name}`, body, active: '/showcase' });
+  return layout(ctx, { title: `${t(lang, 'showcase.title')} · ${SITE.name}`, body, active: '/showcase', head: '<link rel="stylesheet" href="/css/showcase.css">' });
+}
+
+/** One demo app: what it is, an animated walkthrough, ready-made prompts with copy and open buttons. */
+export function demoPage(ctx, d) {
+  const { lang } = ctx;
+  const p = d.phone;
+  // The phone: a chat screen that slides away to the shop's page, then a receipt. Pure CSS animation (demo.css).
+  const phone = `<div class="phone" aria-hidden="true"><div class="phone-screen">
+    <div class="ph-chat">
+      <div class="ph-head">${e(t(lang, 'demo.ai'))}</div>
+      <div class="ph-msg ph-user"><small>${e(t(lang, 'demo.you'))}</small>${e(p.ask[lang])}</div>
+      <div class="ph-typing"><i></i><i></i><i></i></div>
+      <div class="ph-msg ph-ai"><small>${e(t(lang, 'demo.ai'))}</small>${e(p.reply[lang])}<span class="ph-link">${e(p.link)}<span class="ph-tap ph-tap1"></span></span></div>
+    </div>
+    <div class="ph-shop">
+      <div class="ph-shop-head"><b>nếp<em>.</em></b><span>shop.linkactionprotocol.com</span></div>
+      <p class="ph-title">${e(p.title[lang])}</p>
+      <div class="ph-items">${p.images.map((src) => `<img src="${e(src)}" alt="" width="64" height="64">`).join('')}</div>
+      <p class="ph-total">${e(p.total[lang])}</p>
+      <span class="ph-btn">${e(p.button[lang])}<span class="ph-tap ph-tap2"></span></span>
+      <div class="ph-receipt"><span class="ph-check">✓</span><strong>${e(p.done[lang])}</strong><span>${e(p.receipt[lang])}</span></div>
+    </div>
+  </div></div>`;
+  const steps = d.steps.map((s, i) => `<li class="dst dst${i + 1}"><span>${i + 1}</span>${e(s[lang])}</li>`).join('');
+  const prompts = d.prompts.map((x, i) => {
+    const text = x.prompt[lang];
+    return `<article class="prompt-card">
+    <h3>${e(x.title[lang])}</h3>
+    <p class="prompt-text" id="prompt-${i}">${e(text)}</p>
+    <div class="prompt-actions">
+      <button type="button" class="btn small" data-copy="prompt-${i}" data-done="${e(t(lang, 'demo.copied'))}">${e(t(lang, 'demo.copy'))}</button>
+      ${ASSISTANTS.map((a) => `<a class="btn small ghost" href="${safeHref(a.url(text))}" target="_blank" rel="noopener noreferrer">${e(t(lang, 'demo.openIn', { name: a.name }))}</a>`).join('')}
+    </div>
+    <p class="prompt-expect"><b>${e(t(lang, 'demo.expect'))}:</b> ${e(x.expect[lang])}</p>
+  </article>`;
+  }).join('');
+  const body = `
+<section class="hero hero-sm demo-hero">
+  <div class="wrap">
+    <p class="eyebrow"><a href="/showcase">${e(t(lang, 'showcase.title'))}</a> / ${e(t(lang, 'demo.label'))}</p>
+    <h1>${e(d.name[lang])}</h1>
+    <p class="lead">${e(d.lead[lang])}</p>
+    <p class="demo-ctas"><a class="btn" href="${safeHref(d.origin)}" target="_blank" rel="noopener">${e(t(lang, 'demo.open'))} ${icon('arrow')}</a> <a class="btn ghost" href="${e(d.directory)}">${e(t(lang, 'demo.directory'))}</a></p>
+  </div>
+</section>
+<section class="wrap">
+  <h2>${e(t(lang, 'demo.howTitle'))}</h2>
+  <div class="stage">${phone}<div><ol class="demo-steps">${steps}</ol><p class="muted small">${e(t(lang, 'demo.howNote'))}</p></div></div>
+</section>
+<section class="wrap">
+  <h2>${e(t(lang, 'demo.tryTitle'))}</h2>
+  <p class="lead">${e(t(lang, 'demo.tryLead'))}</p>
+  <div class="prompts">${prompts}</div>
+</section>
+<section class="wrap demo-notes">
+  <h2>${e(t(lang, 'demo.notesTitle'))}</h2>
+  <ul>${['demo.note1', 'demo.note2', 'demo.note3'].map((k) => `<li>${e(t(lang, k))}</li>`).join('')}</ul>
+  <h2>${e(t(lang, 'demo.devTitle'))}</h2>
+  <p>${e(t(lang, 'demo.devText'))}</p>
+  <p class="demo-ctas"><a class="btn ghost" href="${safeHref(d.source)}">${e(t(lang, 'demo.source'))}</a> <a class="btn ghost" href="https://github.com/phanhoangpes024-boop/link-action-protocol/blob/main/AGENTS.md">${e(t(lang, 'demo.agents'))}</a></p>
+</section>
+<script type="module" src="/js/showcase.js"></script>`;
+  return layout(ctx, { title: `${d.name[lang]} · ${t(lang, 'showcase.title')} · ${SITE.name}`, body, active: '/showcase', description: d.tagline[lang], head: '<link rel="stylesheet" href="/css/showcase.css">' });
 }
 
 export function adminPage(ctx) {

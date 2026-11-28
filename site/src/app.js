@@ -9,6 +9,7 @@ import { CATEGORIES, CATEGORY, hubManifest, hubLlmsTxt } from './catalog.js';
 import { LANGS, LANG_COOKIE, detectLang, t, actionName } from './i18n.js';
 import { checkSite, LEVELS } from './checker.js';
 import { refreshIcon } from './favicon.js';
+import { DEMO } from './demos.js';
 import { createCaptcha } from './captcha.js';
 import { createAdminAuth } from './admin.js';
 import { RateLimiter, log } from './util.js';
@@ -173,6 +174,10 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
   app.get('/protocol/:chapter', (c) => {
     const html = protocolPage(ctxOf(c), c.req.param('chapter'));
     return html ? c.html(html) : c.html(view.notFoundPage(ctxOf(c)), 404);
+  });
+  app.get('/showcase/:slug', (c) => {
+    const d = DEMO[c.req.param('slug')];
+    return d ? c.html(view.demoPage(ctxOf(c), d)) : c.html(view.notFoundPage(ctxOf(c)), 404);
   });
   app.get('/showcase', (c) => c.html(view.showcasePage(ctxOf(c), { sites: db.prepare("SELECT * FROM sites WHERE status = 'approved' AND showcase = 1 ORDER BY approved_at DESC").all().map(load) })));
   app.get('/submit', (c) => c.html(view.submitPage(ctxOf(c), { url: String(c.req.query('url') ?? '').slice(0, 200) })));
