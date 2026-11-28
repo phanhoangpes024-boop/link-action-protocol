@@ -13,9 +13,24 @@ const paths = {
   link: '<path d="m10 14 4-4m-5 6-1.4 1.4a3.5 3.5 0 0 1-5-5L7 9a3.5 3.5 0 0 1 5 0m0 6a3.5 3.5 0 0 0 5 0l4.4-4.4a3.5 3.5 0 0 0-5-5L15 7"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 4.5 4.5"/>',
   arrow: '<path d="M4 12h15m-5-5 5 5-5 5"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
+  copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V5.5A1.5 1.5 0 0 0 14 4H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
+  prev: '<path d="m14.5 6-6 6 6 6"/>',
+  next: '<path d="m9.5 6 6 6-6 6"/>',
+  star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>',
+  // Category icons, same line style as the rest of the site.
+  tools: '<path d="M14.6 6.4a4.2 4.2 0 0 0-5.3 5.3l-5.6 5.6a1.9 1.9 0 0 0 2.7 2.7l5.6-5.6a4.2 4.2 0 0 0 5.3-5.3l-2.7 2.7-2.4-.3-.3-2.4z"/>',
+  lookup: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 9h5M8 12h3"/>',
+  bookings: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15.2l2 2 4-4"/>',
+  publishing: '<path d="M20.5 3.5 10 14M20.5 3.5 14 20.5l-4-6.5-6.5-4z"/>',
+  devices: '<path d="M4 11 12 4.5l8 6.5v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9.3 15.6a3.8 3.8 0 0 1 5.4 0M12 18.2h.01"/>',
+  other: '<path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4M6.3 6.3l2.4 2.4M15.3 15.3l2.4 2.4M6.3 17.7l2.4-2.4M15.3 8.7l2.4-2.4"/>',
 };
-function icon(name) {
-  return `<svg class="ui-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
+function icon(name, cls = 'ui-icon') {
+  return `<svg class="${cls}" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
 }
 
 /** The current page in another language: same path and query, with lang replaced. */
@@ -72,7 +87,7 @@ ${body}
 
 function catChip(lang, key) {
   const c = CATEGORY[key] ?? CATEGORY.other;
-  return `<span class="chip">${c.icon} ${e(categoryLabel(lang, key))}</span>`;
+  return `<span class="chip">${icon(CATEGORY[key] ? key : 'other', 'ui-icon chip-icon')} ${e(categoryLabel(lang, key))}</span>`;
 }
 
 function shortUrl(u) {
@@ -168,7 +183,7 @@ export function sitePage(ctx, { s, reports = 0 }) {
   </div>
   ${approved ? '' : `<div class="notice ${s.status === 'rejected' ? 'bad' : 'info'}" data-status="${e(s.status)}">${e(t(lang, 'site.status'))}: <b>${e(t(lang, `status.${s.status}`))}</b>${s.reject_reason ? `. ${e(t(lang, 'site.reason'))}: ${e(s.reject_reason)}` : ''}. ${e(t(lang, 'site.notListed'))}</div>`}
   <p class="desc">${e(s.description)}</p>
-  <p>${catChip(lang, s.category)} ${s.showcase ? `<span class="chip">⭐ ${e(t(lang, 'site.showcase'))}</span>` : ''}</p>
+  <p>${catChip(lang, s.category)} ${s.showcase ? `<span class="chip">${icon('star', 'ui-icon chip-icon')} ${e(t(lang, 'site.showcase'))}</span>` : ''}</p>
 
   <h2>${e(t(lang, 'site.actions'))}</h2>
   ${(r.actions ?? []).length ? `<table class="tbl"><thead><tr><th>${e(t(lang, 'site.colAction'))}</th><th>${e(t(lang, 'site.colKind'))}</th><th>${e(t(lang, 'site.colRisk'))}</th><th>${e(t(lang, 'site.colSample'))}</th></tr></thead><tbody>
@@ -209,7 +224,7 @@ export function submitPage(ctx, { url = '' }) {
     <label for="f-desc">${e(t(lang, 'submit.desc'))} <span class="muted small">${e(t(lang, 'submit.descHint'))}</span></label>
     <textarea id="f-desc" maxlength="280" required></textarea>
     <label for="f-cat">${e(t(lang, 'submit.category'))}</label>
-    <select id="f-cat">${CATEGORIES.map((c) => `<option value="${c.key}">${c.icon} ${e(categoryLabel(lang, c.key))}</option>`).join('')}</select>
+    <select id="f-cat">${CATEGORIES.map((c) => `<option value="${c.key}">${e(categoryLabel(lang, c.key))}</option>`).join('')}</select>
     <label for="f-contact">${e(t(lang, 'submit.contact'))} <span class="muted small">${e(t(lang, 'submit.contactHint'))}</span></label>
     <input id="f-contact" type="text" maxlength="120" placeholder="${e(t(lang, 'submit.contactPlaceholder'))}">
     <div class="captcha">
@@ -231,9 +246,15 @@ export function submitPage(ctx, { url = '' }) {
   return layout(ctx, { title: `${t(lang, 'submit.title')} · ${SITE.name}`, body, active: '/submit' });
 }
 
+/** A screenshot inside a simple browser window frame. */
+function browserShot(src, host, cls = '') {
+  return `<figure class="browser ${cls}"><div class="browser-bar"><i></i><i></i><i></i><span>${e(host)}</span></div><img src="${e(src)}" alt="" loading="lazy" width="1280" height="800"></figure>`;
+}
+
 export function showcasePage(ctx, { sites }) {
   const { lang } = ctx;
   const demoCards = DEMOS.map((d) => `<a class="demo-card" href="/showcase/${e(d.slug)}">
+    ${browserShot(d.preview.desktop, new URL(d.origin).host, 'browser-card')}
     <span class="eyebrow">${e(t(lang, 'demo.label'))}</span>
     <strong>${e(d.name[lang])}</strong>
     <span>${e(d.tagline[lang])}</span>
@@ -276,15 +297,20 @@ export function demoPage(ctx, d) {
       <div class="ph-receipt"><span class="ph-check">✓</span><strong>${e(p.done[lang])}</strong><span>${e(p.receipt[lang])}</span></div>
     </div>
   </div></div>`;
-  const steps = d.steps.map((s, i) => `<li class="dst dst${i + 1}"><span>${i + 1}</span>${e(s[lang])}</li>`).join('');
+  const steps = d.steps.map((s, i) => `<li><button type="button" class="dst dst${i + 1}" data-mark="${d.marks[i]}"><span>${i + 1}</span>${e(s[lang])}</button></li>`).join('');
+  const controls = `<div class="stage-controls">
+    <button type="button" class="ctl" data-ctl="prev" aria-label="${e(t(lang, 'demo.prev'))}" title="${e(t(lang, 'demo.prev'))}">${icon('prev')}</button>
+    <button type="button" class="ctl ctl-play" data-ctl="toggle" data-play="${e(t(lang, 'demo.play'))}" data-pause="${e(t(lang, 'demo.pause'))}">${icon('pause', 'ui-icon i-pause')}${icon('play', 'ui-icon i-play')}<span>${e(t(lang, 'demo.pause'))}</span></button>
+    <button type="button" class="ctl" data-ctl="next" aria-label="${e(t(lang, 'demo.next'))}" title="${e(t(lang, 'demo.next'))}">${icon('next')}</button>
+  </div>`;
   const prompts = d.prompts.map((x, i) => {
     const text = x.prompt[lang];
     return `<article class="prompt-card">
     <h3>${e(x.title[lang])}</h3>
     <p class="prompt-text" id="prompt-${i}">${e(text)}</p>
     <div class="prompt-actions">
-      <button type="button" class="btn small" data-copy="prompt-${i}" data-done="${e(t(lang, 'demo.copied'))}">${e(t(lang, 'demo.copy'))}</button>
-      ${ASSISTANTS.map((a) => `<a class="btn small ghost" href="${safeHref(a.url(text))}" target="_blank" rel="noopener noreferrer">${e(t(lang, 'demo.openIn', { name: a.name }))}</a>`).join('')}
+      <button type="button" class="btn small copy-btn" data-copy="prompt-${i}" data-done="${e(t(lang, 'demo.copied'))}" data-hint="${e(t(lang, 'demo.copyHint'))}">${icon('copy', 'ui-icon i-copy')}${icon('check', 'ui-icon i-check')}<span>${e(t(lang, 'demo.copy'))}</span></button>
+      ${ASSISTANTS.map((a) => `<a class="btn small ghost open-btn" href="${safeHref(a.url(text))}" target="_blank" rel="noopener noreferrer">${e(t(lang, 'demo.openIn', { name: a.name }))} ${icon('external')}</a>`).join('')}
     </div>
     <p class="prompt-expect"><b>${e(t(lang, 'demo.expect'))}:</b> ${e(x.expect[lang])}</p>
   </article>`;
@@ -293,19 +319,25 @@ export function demoPage(ctx, d) {
 <section class="hero hero-sm demo-hero">
   <div class="wrap">
     <p class="eyebrow"><a href="/showcase">${e(t(lang, 'showcase.title'))}</a> / ${e(t(lang, 'demo.label'))}</p>
-    <h1>${e(d.name[lang])}</h1>
-    <p class="lead">${e(d.lead[lang])}</p>
-    <p class="demo-ctas"><a class="btn" href="${safeHref(d.origin)}" target="_blank" rel="noopener">${e(t(lang, 'demo.open'))} ${icon('arrow')}</a> <a class="btn ghost" href="${e(d.directory)}">${e(t(lang, 'demo.directory'))}</a></p>
+    <div class="demo-hero-in">
+      <div>
+        <h1>${e(d.name[lang])}</h1>
+        <p class="lead">${e(d.lead[lang])}</p>
+        <p class="demo-ctas"><a class="btn" href="${safeHref(d.origin)}" target="_blank" rel="noopener">${e(t(lang, 'demo.open'))} ${icon('external')}</a> <a class="btn ghost" href="${e(d.directory)}">${e(t(lang, 'demo.directory'))}</a></p>
+      </div>
+      <a class="demo-shots" href="${safeHref(d.origin)}" target="_blank" rel="noopener" aria-label="${e(t(lang, 'demo.open'))}">${browserShot(d.preview.desktop, new URL(d.origin).host)}<img class="demo-phone-shot" src="${e(d.preview.mobile)}" alt="" width="390" height="780"></a>
+    </div>
   </div>
 </section>
 <section class="wrap">
   <h2>${e(t(lang, 'demo.howTitle'))}</h2>
-  <div class="stage">${phone}<div><ol class="demo-steps">${steps}</ol><p class="muted small">${e(t(lang, 'demo.howNote'))}</p></div></div>
+  <div class="stage">${phone}<div><ol class="demo-steps">${steps}</ol>${controls}<p class="muted small">${e(t(lang, 'demo.stepsHint'))}</p></div></div>
 </section>
 <section class="wrap">
   <h2>${e(t(lang, 'demo.tryTitle'))}</h2>
   <p class="lead">${e(t(lang, 'demo.tryLead'))}</p>
   <div class="prompts">${prompts}</div>
+  <p class="sr-only" role="status" aria-live="polite" id="copy-status"></p>
 </section>
 <section class="wrap demo-notes">
   <h2>${e(t(lang, 'demo.notesTitle'))}</h2>

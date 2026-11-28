@@ -44,7 +44,7 @@ function render() {
 
 function card(s) {
   const r = s.report ?? {};
-  const sel = h('select', { 'aria-label': tr('Danh mục', 'Category') }, data.categories.map((c) => h('option', { value: c.key, selected: c.key === s.category }, `${c.icon} ${c.label}`)));
+  const sel = h('select', { 'aria-label': tr('Danh mục', 'Category') }, data.categories.map((c) => h('option', { value: c.key, selected: c.key === s.category }, `${c.label}`)));
   return h('article', { class: 'card admin-card' },
     h('div', { class: 'card-head' },
       h('div', {}, h('h3', {}, h('a', { href: `/site/${s.slug}`, target: '_blank', rel: 'noopener' }, s.name)), h('p', { class: 'mono domain' }, s.origin))),

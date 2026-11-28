@@ -12,12 +12,12 @@ export const SITE = {
 };
 
 export const CATEGORIES = [
-  { key: 'tools', icon: '🛠', label: 'Tools', hint: 'Calculators, documents, design, games, learning: runs straight from the link' },
-  { key: 'lookup', icon: '🔎', label: 'Lookup', hint: 'Information, availability, status' },
-  { key: 'bookings', icon: '📅', label: 'Bookings & requests', hint: 'Appointments, reservations, forms: the user confirms' },
-  { key: 'publishing', icon: '📣', label: 'Publishing & messaging', hint: 'Posts, messages, personal gateways' },
-  { key: 'devices', icon: '🏠', label: 'Device control', hint: 'Smart home, robots, IoT' },
-  { key: 'other', icon: '✦', label: 'Other', hint: 'Everything else' },
+  { key: 'tools', label: 'Tools', hint: 'Calculators, documents, design, games, learning: runs straight from the link' },
+  { key: 'lookup', label: 'Lookup', hint: 'Information, availability, status' },
+  { key: 'bookings', label: 'Bookings & requests', hint: 'Appointments, reservations, forms: the user confirms' },
+  { key: 'publishing', label: 'Publishing & messaging', hint: 'Posts, messages, personal gateways' },
+  { key: 'devices', label: 'Device control', hint: 'Smart home, robots, IoT' },
+  { key: 'other', label: 'Other', hint: 'Everything else' },
 ];
 export const CATEGORY = Object.fromEntries(CATEGORIES.map((c) => [c.key, c]));
 

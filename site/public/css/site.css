@@ -52,6 +52,8 @@ h3 { font-size: 1.08rem; margin: 0 0 6px; }
 .search button { font: inherit; font-weight: 700; padding: 0 22px; border: 2px solid var(--ink); border-radius: 12px; background: var(--ink); color: var(--lime); cursor: pointer; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fff; color: var(--ink); padding: 5px 12px; border-radius: 999px; text-decoration: none; font-size: .9rem; cursor: pointer; font-family: inherit; }
+.chip-icon { width: 15px; height: 15px; flex: none; color: var(--link); }
+.chip.on .chip-icon { color: var(--lime); }
 .chip b { font-family: var(--mono); font-size: .8rem; color: var(--muted); }
 .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .chip.on b { color: var(--lime); }

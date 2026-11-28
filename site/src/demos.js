@@ -9,6 +9,10 @@ export const DEMOS = [
     origin: SHOP,
     directory: '/site/shop-linkactionprotocol-com',
     source: 'https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/shop',
+    // Screenshots made with site/scripts/shot.mjs.
+    preview: { desktop: '/images/demo/shop-desktop.webp', mobile: '/images/demo/shop-mobile.webp' },
+    // Where each step starts on the 13 s walkthrough (fraction of the loop), for the step buttons.
+    marks: [0.1, 0.3, 0.52, 0.8],
     name: { vi: 'nếp. shop thời trang', en: 'nếp. fashion shop' },
     tagline: {
       vi: 'Shop thời trang mà trợ lý AI nào cũng dùng được: tìm đồ, phối cả bộ, giữ đồ để thử, thiết kế áo lớp.',
