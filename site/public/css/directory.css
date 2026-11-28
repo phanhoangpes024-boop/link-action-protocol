@@ -51,6 +51,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .result-source { display: flex; align-items: center; gap: 9px; font-size: 14px; line-height: 1.4; }
 .result-source small { display: block; color: #5f656b; font-size: 12px; overflow-wrap: anywhere; }
 .result-initial { display: grid; place-items: center; width: 31px; height: 31px; flex: none; background: #e7ebf9; border: 1px solid #dae0f1; border-radius: 50%; color: var(--cobalt); font: 600 17px/1 var(--sans); }
+.result-icon { width: 31px; height: 31px; flex: none; border-radius: 50%; border: 1px solid #dae0f1; background: #fff; object-fit: contain; padding: 3px; }
 .search-result h3 { margin: 8px 0 4px; font: 660 clamp(20px, 1.8vw, 24px)/1.32 var(--sans); letter-spacing: -.03em; }
 .search-result h3 a { color: #203caa; text-decoration: none; }
 .search-result h3 a:visited { color: #633999; }

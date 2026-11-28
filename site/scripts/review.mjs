@@ -10,6 +10,7 @@
 import { loadConfig } from '../src/config.js';
 import { openDb } from '../src/db.js';
 import { checkSite } from '../src/checker.js';
+import { refreshIcon } from '../src/favicon.js';
 import { CATEGORIES } from '../src/catalog.js';
 
 const config = loadConfig();
@@ -23,7 +24,7 @@ function summary(s) {
   return [
     `#${s.id}  ${s.status.toUpperCase()}  ${s.origin}`,
     `  name: ${s.name ?? '-'}  |  category: ${s.category ?? '-'}  |  submitted ${when(s.created_at)}  |  checked ${when(s.checked_at)}`,
-    `  check: ${r ? (r.ok ? `PASS, level ${r.level}` : 'FAIL') : 'not run'}  |  actions: ${r?.actions?.map((a) => a.id).join(', ') || '-'}  |  llms.txt: ${r?.llms_txt ? 'yes' : 'no'}`,
+    `  check: ${r ? (r.ok ? `PASS, level ${r.level}` : 'FAIL') : 'not run'}  |  icon: ${s.icon_type ?? 'none'}  |  actions: ${r?.actions?.map((a) => a.id).join(', ') || '-'}  |  llms.txt: ${r?.llms_txt ? 'yes' : 'no'}`,
     ...(r?.errors ?? []).map((e) => `  error: ${e}`),
     ...(r?.warnings ?? []).map((w) => `  warning: ${w}`),
     s.description ? `  description: ${s.description}` : '',
@@ -35,6 +36,7 @@ async function check(s) {
   const status = s.status === 'checking' ? 'pending' : s.status;
   db.prepare('UPDATE sites SET report_json = ?, level = ?, checked_at = ?, status = ?, updated_at = ? WHERE id = ?')
     .run(JSON.stringify(report), report.ok ? report.level : null, Date.now(), status, Date.now(), s.id);
+  if (report.ok) await refreshIcon(db, s, { fetchOptions: { allowPrivate: config.checkerAllowPrivate } }).catch(() => null);
   return db.prepare('SELECT * FROM sites WHERE id = ?').get(s.id);
 }
 

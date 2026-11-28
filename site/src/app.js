@@ -8,6 +8,7 @@ import { slugFor, STATUS_TEXT } from './db.js';
 import { CATEGORIES, CATEGORY, hubManifest, hubLlmsTxt } from './catalog.js';
 import { LANGS, LANG_COOKIE, detectLang, t, actionName } from './i18n.js';
 import { checkSite, LEVELS } from './checker.js';
+import { refreshIcon } from './favicon.js';
 import { createCaptcha } from './captcha.js';
 import { createAdminAuth } from './admin.js';
 import { RateLimiter, log } from './util.js';
@@ -22,7 +23,7 @@ function foldSearch(text) {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd');
 }
 
-export function createApp({ db, config, checker = checkSite }) {
+export function createApp({ db, config, checker = checkSite, iconFetcher = checker === checkSite ? refreshIcon : async () => null }) {
   const app = new Hono();
   const captcha = createCaptcha({ secret: config.sessionSecret || undefined, max: config.captchaMax });
   const admin = createAdminAuth(config);
@@ -73,6 +74,7 @@ export function createApp({ db, config, checker = checkSite }) {
     db.prepare('UPDATE sites SET report_json = ?, level = ?, checked_at = ?, fail_count = ?, status = ?, updated_at = ? WHERE id = ?')
       .run(JSON.stringify(report), report.ok ? report.level : null, now, fails, status, now, id);
     log('check.done', { origin: row.origin, ok: report.ok, level: report.level, status });
+    if (report.ok) await iconFetcher(db, row, { fetchOptions: { allowPrivate: config.checkerAllowPrivate } }).catch(() => null);
   }
   app.recheckDue = () => {
     const due = db.prepare("SELECT id FROM sites WHERE status IN ('approved','hidden') AND (checked_at IS NULL OR checked_at < ?) LIMIT 5")
@@ -81,7 +83,11 @@ export function createApp({ db, config, checker = checkSite }) {
   };
   app.idle = () => new Promise((res) => { const t = setInterval(() => { if (!running && !queue.length) { clearInterval(t); res(); } }, 10); });
 
-  const load = (row) => (row ? { ...row, report: row.report_json ? JSON.parse(row.report_json) : null } : null);
+  const load = (row) => {
+    if (!row) return null;
+    const { icon, ...rest } = row;
+    return { ...rest, has_icon: Boolean(icon && row.icon_type), report: row.report_json ? JSON.parse(row.report_json) : null };
+  };
 
   // ---------- Interface language (vi in Vietnam, en elsewhere; ?lang= and the cookie win) ----------
   app.use('*', async (c, next) => {
@@ -110,9 +116,10 @@ export function createApp({ db, config, checker = checkSite }) {
     await next();
     const p = c.req.path;
     // The standalone globe illustration needs inline CSS and a same-origin script, and may only be framed by this site.
+    // Icons come from other websites: no scripts, no requests, sandboxed even when opened directly.
     const policy = p === '/images/atlas-globe.html'
       ? "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
-      : CSP;
+      : p.startsWith('/icons/') ? "default-src 'none'; style-src 'unsafe-inline'; sandbox" : CSP;
     c.header('Content-Security-Policy', policy);
     c.header('Referrer-Policy', 'no-referrer');
     c.header('X-Content-Type-Options', 'nosniff');
@@ -192,6 +199,15 @@ export function createApp({ db, config, checker = checkSite }) {
   // ---------- Outputs for AI: generated from one source (catalog.js) ----------
   app.get('/.well-known/lap.json', (c) => c.json(hubManifest(baseOf(c))));
   app.get('/llms.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); return c.body(hubLlmsTxt(baseOf(c))); });
+  app.get('/icons/:slug', (c) => {
+    const s = db.prepare("SELECT icon, icon_type FROM sites WHERE slug = ? AND status = 'approved'").get(c.req.param('slug'));
+    if (!s?.icon || !s.icon_type) return c.notFound();
+    c.header('Content-Type', s.icon_type);
+    c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    c.header('Cache-Control', 'public, max-age=86400');
+    return c.body(new Uint8Array(s.icon));
+  });
+
   app.get('/data/sites.json', (c) => {
     const base = baseOf(c);
     c.header('Cache-Control', 'public, max-age=300');

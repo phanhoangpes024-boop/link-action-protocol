@@ -50,6 +50,10 @@ export function openDb(dbPath) {
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  // Added later: the site's icon, fetched at check time (favicon.js).
+  const cols = db.prepare('PRAGMA table_info(sites)').all().map((c) => c.name);
+  if (!cols.includes('icon')) db.exec('ALTER TABLE sites ADD COLUMN icon BLOB');
+  if (!cols.includes('icon_type')) db.exec('ALTER TABLE sites ADD COLUMN icon_type TEXT');
   return db;
 }
 

@@ -107,7 +107,9 @@ function searchResult(lang, site) {
   links.push(`<a class="profile-link" href="${detail}" aria-label="${e(t(lang, 'home.profileOf', { name: site.name }))}">${e(t(lang, 'home.profile'))}</a>`);
   return `<li><article class="search-result">
     <div class="result-source">
-      <span class="result-initial" aria-hidden="true">${e(Array.from(site.name.trim())[0] || '•')}</span>
+      ${site.has_icon
+        ? `<img class="result-icon" src="/icons/${e(site.slug)}?v=${e(site.checked_at ?? '')}" alt="" width="31" height="31" loading="lazy">`
+        : `<span class="result-initial" aria-hidden="true">${e(Array.from(site.name.trim())[0] || '•')}</span>`}
       <div><span>${e(site.name)}</span><small>${e(host)}</small></div>
     </div>
     <h3><a href="${safeHref(site.origin)}" rel="nofollow noopener noreferrer ugc">${e(site.name)} · ${e(categoryLabel(lang, site.category))}</a></h3>

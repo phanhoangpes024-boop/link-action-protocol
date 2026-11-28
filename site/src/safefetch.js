@@ -95,7 +95,8 @@ function once(u, { timeoutMs, maxBytes, accept, allowPrivate, userAgent }) {
       });
       res.on('end', () => {
         clearTimeout(timer);
-        resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') });
+        const bytes = Buffer.concat(chunks);
+        resolve({ status: res.statusCode, headers: res.headers, body: bytes.toString('utf8'), bytes });
       });
       res.on('error', (e) => { clearTimeout(timer); reject(e instanceof FetchError ? e : new FetchError('network', e.message)); });
     });
@@ -104,7 +105,7 @@ function once(u, { timeoutMs, maxBytes, accept, allowPrivate, userAgent }) {
 }
 
 /**
- * @returns {Promise<{status:number, headers:object, body:string, url:string}>}
+ * @returns {Promise<{status:number, headers:object, body:string, bytes:Buffer, url:string}>}
  */
 export async function safeFetch(input, {
   timeoutMs = 6000, maxBytes = 512 * 1024, maxRedirects = 3, accept = '*/*',
