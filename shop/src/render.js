@@ -11,10 +11,18 @@ export const e = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp
 const PALETTE = Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, c.hex]));
 export const fmtTime = (ms) => new Date(ms).toLocaleString('vi-VN', { timeZone: SHOP.timezone, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
 
-// Logo: three pleats of folded cloth and the wordmark; logo.js plays the fold on touch, hover and focus.
+// Logo: three pleats of folded cloth and a hand-drawn wordmark whose accents on "ế" are two small folds.
+// Every stroke has pathLength 1, so CSS can write the letters on; logo.js plays it on touch, hover and focus.
 const LOGO = '<a class="logo" href="/" aria-label="nếp., trang chủ"><svg class="logo-mark" viewBox="0 0 30 30" aria-hidden="true">'
   + '<polygon class="pl pl1" points="3,7 11,3 11,25 3,29"/><polygon class="pl pl2" points="11,3 19,7 19,29 11,25"/><polygon class="pl pl3" points="19,7 27,3 27,25 19,29"/>'
-  + '</svg><span class="logo-word" aria-hidden="true"><i>n</i><i>ế</i><i>p</i><b>.</b></span></a>';
+  + '</svg><svg class="logo-word" viewBox="0 0 104 58" aria-hidden="true">'
+  + '<path class="lw lw-n" pathLength="1" d="M5 46V24M5 31C5 25 10 21.5 16 21.5S27 25 27 31V46"/>'
+  + '<path class="lw lw-e" pathLength="1" d="M35 34H57C57 26.5 52 21.5 46 21.5C39 21.5 34.5 27 34.5 34S39 46.5 46 46.5C50.5 46.5 53.5 44.5 55.5 41.5"/>'
+  + '<path class="lw lw-p" pathLength="1" d="M66 22V56M66 27C68 23.5 71.5 21.5 76 21.5C83 21.5 87.5 27 87.5 34S83 46.5 76 46.5C71.5 46.5 68 44.5 66 41"/>'
+  + '<path class="lw-acc lw-hat" pathLength="1" d="M39.5 16.5L46 10L52.5 16.5"/>'
+  + '<path class="lw-acc lw-acute" pathLength="1" d="M55 11L60.5 4.5"/>'
+  + '<circle class="lw-dot" cx="97" cy="43" r="4.2"/>'
+  + '</svg></a>';
 
 export function layout({ title, body, user = null, description = SHOP.tagline, noindex = false, head = '', scripts = [] }) {
   const nav = [['/search', 'Mua sắm'], ['/stylist', 'Phối đồ'], ['/tee', 'Áo nhóm'], ['/branches', 'Chi nhánh']];

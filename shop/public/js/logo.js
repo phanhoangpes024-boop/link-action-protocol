@@ -9,7 +9,7 @@ for (const logo of document.querySelectorAll('.logo')) {
   logo.addEventListener('pointerenter', play);
   logo.addEventListener('pointerdown', play);
   logo.addEventListener('focus', play);
-  logo.addEventListener('animationend', (ev) => { if (ev.target.matches('.logo-word b')) logo.classList.remove('play'); });
+  logo.addEventListener('animationend', (ev) => { if (ev.target.matches('.lw-dot')) logo.classList.remove('play'); });
 }
 
 try {
