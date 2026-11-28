@@ -9,6 +9,13 @@ import { PRODUCT } from './catalog.js';
 const PHOTO_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'img', 'products');
 const EXT = ['webp', 'jpg', 'png'];
 
+/** Photo of an item the customer already owns (white-sneakers, leather-shoes), if one was added; otherwise null. */
+const OWNED_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'img', 'owned');
+export function ownedImageUrl(key) {
+  for (const ext of EXT) if (fs.existsSync(path.join(OWNED_DIR, `${key}.${ext}`))) return `/img/owned/${key}.${ext}`;
+  return null;
+}
+
 export function imageUrl(productCode, color) {
   for (const ext of EXT) if (fs.existsSync(path.join(PHOTO_DIR, `${productCode}-${color}.${ext}`))) return `/img/products/${productCode}-${color}.${ext}`;
   return `/img/drawn/${productCode}-${color}.svg`;

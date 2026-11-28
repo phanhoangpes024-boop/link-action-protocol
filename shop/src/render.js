@@ -2,7 +2,10 @@
 // from a customer goes through e() before it reaches HTML.
 import { SHOP, BRANCHES, COLORS, CATEGORIES, OCCASIONS, OWNED_ITEMS, TEE_PRICING } from './catalog-data.js';
 import { PRODUCT, VARIANT, BRANCH, sizesOf, variantCode, colorName, describeVariant, money } from './catalog.js';
-import { imageUrl } from './images.js';
+import { imageUrl, ownedImageUrl } from './images.js';
+
+// An owned item: its photo with a "Có sẵn" tag when shop/public/img/owned/<key>.webp exists, otherwise a labelled box.
+const ownedPic = (o) => { const src = ownedImageUrl(o); return src ? `<div class="owned-pic"><img src="${src}" alt="${e(OWNED_ITEMS[o].name)}" loading="lazy"><span class="owned-tag">Có sẵn</span></div>` : '<div class="owned-box">Có sẵn</div>'; };
 import { MEASURES } from '../public/js/lib/size.js';
 import { POSITIONS, PRINT_SIZES, teeSvg, designParams } from '../public/js/lib/tee.js';
 import { toWire } from '../public/js/lib/wire.js';
@@ -209,7 +212,7 @@ export function stylistPage({ f, result, user, link }) {
     return `<article class="set">
       <h3>Bộ ${i + 1} · ${money(s.total)}</h3>
       <div class="set-items">${s.variants.map((v) => `<figure><img src="${imageUrl(v.product, v.color)}" alt="${e(describeVariant(v))}"><figcaption>${e(PRODUCT[v.product].name)}<br><span class="muted small">${e(colorName(v.color))}, size ${e(v.size)}, ${money(v.price)}</span></figcaption></figure>`).join('')}
-      ${result.owned.map((o) => `<figure class="owned"><div class="owned-box">Có sẵn</div><figcaption>${e(OWNED_ITEMS[o].name)}<br><span class="muted small">không tính tiền</span></figcaption></figure>`).join('')}</div>
+      ${result.owned.map((o) => `<figure class="owned">${ownedPic(o)}<figcaption>${e(OWNED_ITEMS[o].name)}<br><span class="muted small">không tính tiền</span></figcaption></figure>`).join('')}</div>
       <a class="btn" href="${e(url)}">Xem chi tiết bộ này</a>
     </article>`;
   }).join('') : '';
@@ -251,7 +254,7 @@ export function outfitPage({ ev, f, user, link }) {
       </div>
     </article>`;
   }).join('');
-  const owned = ev.owned.map((o) => `<article class="line owned"><div class="owned-box">Có sẵn</div><div><h3>${e(OWNED_ITEMS[o].name)}</h3><p class="small muted">${e(OWNED_ITEMS[o].note)} Không tính tiền, không giữ.</p></div></article>`).join('');
+  const owned = ev.owned.map((o) => `<article class="line owned">${ownedPic(o)}<div><h3>${e(OWNED_ITEMS[o].name)}</h3><p class="small muted">${e(OWNED_ITEMS[o].note)} Không tính tiền, không giữ.</p></div></article>`).join('');
   const body = `
 <section class="wrap section">
   <p class="eyebrow">Bộ phối</p><h1>${ev.partial ? 'Tạm tính các dòng hợp lệ' : 'Cả bộ'} <em>${money(ev.total)}</em></h1>

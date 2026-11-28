@@ -734,3 +734,20 @@ E-commerce product photo for a minimalist Vietnamese clothing shop. Square 1:1 i
 E-commerce product photo for a minimalist Vietnamese clothing shop. Square 1:1 image. The item alone, centered, front view, invisible ghost mannequin for garments (no person, no face, no hands), accessories laid neatly. Soft diffused daylight from the left, gentle natural shadow. Plain warm off-white paper background, color #efe9de, seamless. Realistic fabric texture, true-to-life color, crisp focus. No logo, no brand label, no text, no watermark, no props. Item: strappy flat sandals with thin straps, pair, color black, material Da PU.
 ```
 
+
+## Items the customer already owns
+
+These two are not sold. They appear in outfits as "Có sẵn" (already owned) when a customer says they will wear
+their own shoes. Save them as `shop/public/img/owned/<file name>`; until a photo exists the shop shows a labelled box.
+
+**File:** `white-sneakers.webp`
+
+```text
+E-commerce product photo for a minimalist Vietnamese clothing shop. Square 1:1 image. The item alone, centered, accessories laid neatly. Soft diffused daylight from the left, gentle natural shadow. Plain warm off-white paper background, color #efe9de, seamless. Realistic material texture, true-to-life color, crisp focus. No logo, no brand label, no text, no watermark, no props, no person. Item: a pair of plain white low-top leather sneakers, clean minimal design with no visible branding, white rubber cupsole, white flat laces, shown from a three-quarter side angle with one shoe slightly in front of the other.
+```
+
+**File:** `leather-shoes.webp`
+
+```text
+E-commerce product photo for a minimalist Vietnamese clothing shop. Square 1:1 image. The item alone, centered, accessories laid neatly. Soft diffused daylight from the left, gentle natural shadow. Plain warm off-white paper background, color #efe9de, seamless. Realistic material texture, true-to-life color, crisp focus. No logo, no brand label, no text, no watermark, no props, no person. Item: a pair of classic dark brown leather derby shoes, smooth polished calf leather with a soft sheen, slim dark leather sole, thin waxed laces, shown from a three-quarter side angle with one shoe slightly in front of the other.
+```
