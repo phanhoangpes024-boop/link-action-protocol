@@ -114,8 +114,16 @@ export function searchPage({ f, results, user, alternativesFor }) {
   const cards = results.map((r) => {
     const p = r.product;
     if (r.available) {
-      const at = [...new Set(r.inStock.map((s) => BRANCH[s.branch].name))].join(', ');
-      return productCard(p, { color: p.colors.includes(f.mau) ? f.mau : VARIANT[r.inStock[0].variant].color, note: `Còn hàng: ${e(at)}` });
+      // Sizes in stock per branch and color, with the color code an item code needs (people and agents read the same card).
+      const byBranch = new Map();
+      for (const s of r.inStock) {
+        const v = VARIANT[s.variant];
+        const colors = byBranch.get(s.branch) ?? new Map();
+        colors.set(v.color, [...(colors.get(v.color) ?? []), v.size]);
+        byBranch.set(s.branch, colors);
+      }
+      const at = [...byBranch].map(([b, colors]) => `<b>${e(BRANCH[b].name)}</b>: ${[...colors].map(([c, sizes]) => `${e(colorName(c).toLowerCase())} <code>${e(c)}</code> ${e(sizes.join(' '))}`).join('; ')}`).join('<br>');
+      return productCard(p, { color: p.colors.includes(f.mau) ? f.mau : VARIANT[r.inStock[0].variant].color, note: `Còn size:<br>${at}` });
     }
     const alts = alternativesFor(p);
     return productCard(p, { color: f.mau || p.colors[0], note: `<b>Hết ${f.size ? `size ${e(f.size)}` : 'hàng'}${branchName ? ` tại ${e(branchName)}` : ''}.</b>${alts.length ? ` Thay thế: ${alts.map((a) => `<a href="/product/${a.variant.product}?color=${a.variant.color}">${e(describeVariant(a.variant))}</a> (${e(a.diff)})`).join('; ')}` : ''}` });
