@@ -11,6 +11,11 @@ export const e = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp
 const PALETTE = Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, c.hex]));
 export const fmtTime = (ms) => new Date(ms).toLocaleString('vi-VN', { timeZone: SHOP.timezone, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
 
+// Logo: three pleats of folded cloth and the wordmark; logo.js plays the fold on touch, hover and focus.
+const LOGO = '<a class="logo" href="/" aria-label="nếp., trang chủ"><svg class="logo-mark" viewBox="0 0 30 30" aria-hidden="true">'
+  + '<polygon class="pl pl1" points="3,7 11,3 11,25 3,29"/><polygon class="pl pl2" points="11,3 19,7 19,29 11,25"/><polygon class="pl pl3" points="19,7 27,3 27,25 19,29"/>'
+  + '</svg><span class="logo-word" aria-hidden="true"><i>n</i><i>ế</i><i>p</i><b>.</b></span></a>';
+
 export function layout({ title, body, user = null, description = SHOP.tagline, noindex = false, head = '', scripts = [] }) {
   const nav = [['/search', 'Mua sắm'], ['/stylist', 'Phối đồ'], ['/tee', 'Áo nhóm'], ['/branches', 'Chi nhánh']];
   return `<!doctype html>
@@ -31,7 +36,7 @@ ${head}
 <body>
 <div class="announce">${e(SHOP.announce)}</div>
 <header class="nav"><div class="wrap nav-in">
-  <a class="logo" href="/">nếp<span>.</span></a>
+  ${LOGO}
   <nav class="nav-links" aria-label="Danh mục chính">${nav.map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}</nav>
   <a class="pill" href="/account">${user ? e(user.name) : 'Tài khoản'}</a>
 </div>
@@ -39,11 +44,11 @@ ${head}
 </header>
 <main>${body}</main>
 <footer class="foot"><div class="wrap foot-in">
-  <div><a class="logo" href="/">nếp<span>.</span></a><p class="muted small">${e(SHOP.tagline)}</p></div>
+  <div>${LOGO}<p class="muted small">${e(SHOP.tagline)}</p></div>
   <div class="foot-links"><a href="/branches">Chi nhánh</a><a href="/my-holds">Đồ đang giữ</a><a href="/for-ai">Dùng với trợ lý AI</a><a href="/.well-known/lap.json">LAP manifest</a></div>
   <p class="muted small">Cửa hàng demo của <a href="https://linkactionprotocol.com">Link Action Protocol</a>. Mã nguồn mở, tự do tải về và chỉnh sửa.</p>
 </div></footer>
-${scripts.map((s) => `<script type="module" src="${s}"></script>`).join('')}
+${['/js/logo.js', ...scripts].map((s) => `<script type="module" src="${s}"></script>`).join('')}
 </body>
 </html>`;
 }

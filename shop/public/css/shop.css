@@ -31,8 +31,40 @@ h3 { font-size: 1.15rem; margin: 0 0 4px; }
 .announce { background: var(--accent); color: #f3eee5; text-align: center; font-size: .82rem; padding: 7px 12px; }
 .nav { position: sticky; top: 0; z-index: 10; background: rgba(246, 242, 235, .93); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
 .nav-in { display: flex; align-items: center; gap: 20px; height: 60px; }
-.logo { font-family: var(--serif); font-size: 1.6rem; color: var(--ink); text-decoration: none; letter-spacing: -.02em; }
-.logo span { color: var(--dot); }
+/* Logo: three pleats of folded cloth ("nếp" is a fold) and the wordmark. Touch or hover plays the fold (logo.js). */
+.logo { display: inline-flex; align-items: center; gap: .5rem; font-family: var(--serif); font-size: 1.6rem; line-height: 1; color: var(--ink); text-decoration: none; letter-spacing: -.02em; -webkit-tap-highlight-color: transparent; }
+.logo-mark { width: 30px; height: 30px; overflow: visible; flex: none; }
+.pl { transform-box: fill-box; transform-origin: 0 50%; }
+.pl1 { fill: var(--ink); }
+.pl2 { fill: #d6c3a1; }
+.pl3 { fill: var(--dot); }
+.logo-word { display: inline-flex; align-items: baseline; padding-bottom: .12em; }
+.logo-word i { font-style: normal; display: inline-block; }
+.logo-word b { font-weight: inherit; color: var(--dot); display: inline-block; }
+.logo.play .pl { animation: logo-fold .95s cubic-bezier(.65, 0, .3, 1) both; }
+.logo.play .pl2 { animation-delay: .07s; }
+.logo.play .pl3 { animation-delay: .14s; }
+.logo.play .logo-word i { animation: logo-lift .55s ease both; }
+.logo.play .logo-word i:nth-child(2) { animation-delay: .06s; }
+.logo.play .logo-word i:nth-child(3) { animation-delay: .12s; }
+.logo.play .logo-word b { animation: logo-dot 1.15s cubic-bezier(.3, 1.5, .5, 1) .15s both; }
+@keyframes logo-fold {
+  0% { transform: none; }
+  38% { transform: scaleX(.12) skewY(10deg); }
+  72% { transform: scaleX(1.08); }
+  100% { transform: none; }
+}
+@keyframes logo-lift { 0%, 100% { transform: none; } 40% { transform: translateY(-4px); } }
+@keyframes logo-dot {
+  0% { transform: none; color: var(--dot); }
+  25% { transform: translateY(-11px) scale(1.25); color: #a24a31; }
+  50% { transform: none; color: #5d6847; }
+  70% { transform: translateY(-4px); color: #26324d; }
+  100% { transform: none; color: var(--dot); }
+}
+.foot .logo { font-size: 1.35rem; }
+.foot .logo-mark { width: 24px; height: 24px; }
+@media (prefers-reduced-motion: reduce) { .logo.play .pl, .logo.play .logo-word i, .logo.play .logo-word b { animation: none; } }
 .nav-links { display: none; gap: 22px; margin-left: auto; }
 .nav-links a, .nav-mobile a { color: var(--ink); text-decoration: none; font-size: .95rem; }
 .nav-links a:hover { color: var(--accent-2); }
