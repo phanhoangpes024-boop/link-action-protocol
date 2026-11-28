@@ -4,8 +4,8 @@
 //   npm run bench                                  Claude Opus 5.5 and Claude Haiku 5.5, every mode
 //   npm run bench -- --models=claude-haiku-5-5 --modes=guide,live --tasks=outfit-wedding --repeat=3
 //
-// Keys come from .env (never committed): ANTHROPIC_API_KEY, and optionally OPENAI_API_KEY + OPENAI_MODEL,
-// GEMINI_API_KEY + GEMINI_MODEL. Results go to bench/results/.
+// Keys come from .env (never committed): ANTHROPIC_API_KEY, and for comparisons <PROVIDER>_API_KEY + <PROVIDER>_MODEL
+// for OPENAI, DEEPSEEK, XAI (Grok) and GEMINI. Results go to bench/results/.
 //
 // Modes (what the assistant gets before the shopper's request):
 //   none         nothing but the shop's address (does it invent links?)
@@ -29,7 +29,10 @@ const MODES = ['none', 'manifest', 'guide', 'guide+pages', 'live'];
 const tasks = JSON.parse(fs.readFileSync(path.join(HERE, 'tasks.json'), 'utf8')).tasks.filter((t) => !args.tasks || args.tasks.split(',').includes(t.id));
 const modes = args.modes ? args.modes.split(',') : MODES;
 const repeat = Number(args.repeat ?? 1);
-const defaultModels = ['claude-opus-5-5', 'claude-haiku-5-5', ...(process.env.OPENAI_MODEL ? [`openai:${process.env.OPENAI_MODEL}`] : []), ...(process.env.GEMINI_MODEL ? [`gemini:${process.env.GEMINI_MODEL}`] : [])];
+// Claude when its key is set, plus every other provider whose key and model are set in .env.
+const others = [['openai', 'OPENAI'], ['deepseek', 'DEEPSEEK'], ['xai', 'XAI'], ['gemini', 'GEMINI']]
+  .filter(([, env]) => process.env[`${env}_API_KEY`] && process.env[`${env}_MODEL`]).map(([p, env]) => `${p}:${process.env[`${env}_MODEL`]}`);
+const defaultModels = [...(process.env.ANTHROPIC_API_KEY ? ['claude-opus-5-5', 'claude-haiku-5-5'] : []), ...others];
 const models = args.models ? args.models.split(',') : defaultModels;
 
 // What the assistant reads in each mode, built from the same code the live shop runs (same seeded stock).

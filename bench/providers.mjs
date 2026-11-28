@@ -1,6 +1,6 @@
 // One function per provider: send a single user message, return the answer text.
-// Claude goes through the official SDK. OpenAI and Gemini are optional and use their public REST endpoints;
-// set OPENAI_MODEL or GEMINI_MODEL to the model you want to compare (no default is assumed).
+// Claude goes through the official SDK. OpenAI, DeepSeek, xAI (Grok) and Gemini are optional and use their public
+// REST endpoints; set <PROVIDER>_MODEL to the model you want to compare (no default is assumed).
 import Anthropic from '@anthropic-ai/sdk';
 
 // $ per million tokens (input, output), for the cost estimate only.
@@ -37,14 +37,22 @@ async function callClaude(model, prompt, { live }) {
   return { text, usage };
 }
 
-async function callOpenAI(model, prompt) {
-  const r = await fetch('https://api.openai.com/v1/chat/completions', {
+// OpenAI and the services that speak the same chat-completions API (DeepSeek, xAI Grok).
+const COMPATIBLE = {
+  openai: { url: 'https://api.openai.com/v1/chat/completions', key: 'OPENAI_API_KEY', label: 'OpenAI' },
+  deepseek: { url: 'https://api.deepseek.com/chat/completions', key: 'DEEPSEEK_API_KEY', label: 'DeepSeek' },
+  xai: { url: 'https://api.x.ai/v1/chat/completions', key: 'XAI_API_KEY', label: 'xAI' },
+};
+
+async function callCompatible(provider, model, prompt) {
+  const c = COMPATIBLE[provider];
+  const r = await fetch(c.url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env[c.key]}` },
     body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }),
   });
   const body = await r.json();
-  if (!r.ok) throw new Error(`OpenAI ${r.status}: ${body.error?.message ?? ''}`);
+  if (!r.ok) throw new Error(`${c.label} ${r.status}: ${body.error?.message ?? body.message ?? ''}`);
   return { text: body.choices?.[0]?.message?.content ?? '', usage: body.usage ?? null };
 }
 
@@ -60,7 +68,8 @@ async function callGemini(model, prompt) {
 }
 
 export async function callModel(model, prompt, opts = {}) {
-  if (model.startsWith('openai:')) return callOpenAI(model.slice(7), prompt);
+  const [provider, id] = model.split(/:(.*)/s);
+  if (COMPATIBLE[provider]) return callCompatible(provider, id, prompt);
   if (model.startsWith('gemini:')) return callGemini(model.slice(7), prompt);
   return callClaude(model, prompt, opts);
 }
