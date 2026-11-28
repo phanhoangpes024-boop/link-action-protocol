@@ -1,0 +1,21 @@
+{
+  "lap": "1.0",
+  "action": "post.draft",
+  "status": "needs_input",
+  "summary": "Draft text understood; destination code fb_pgae is unknown.",
+  "understood": { "to": null, "text_length": 27 },
+  "effects": [{ "type": "draft", "when": "on_commit", "detail": "Saved as a private draft; nothing is published." }],
+  "issues": [
+    {
+      "code": "unknown_code",
+      "param": "to",
+      "value": "fb_pgae",
+      "message": "No destination with code fb_pgae.",
+      "suggestions": [{ "label": "fb_page (connected page)", "url": "https://gw.example/draft?to=fb_page" }]
+    }
+  ],
+  "risk": "R1",
+  "commit": { "via": "page", "consent": "interactive" },
+  "canonical_url": "https://gw.example/draft?to=fb_page",
+  "next": [{ "label": "Draft status after confirmation", "url_template": "https://gw.example/r/{id}" }]
+}

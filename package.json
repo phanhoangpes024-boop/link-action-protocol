@@ -1,0 +1,35 @@
+{
+  "name": "lap-protocol",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Link Action Protocol (LAP): any AI acts on the web by writing a link. Spec, coding-agent guide and the Works For AI directory.",
+  "author": "Hoang Phan (https://github.com/phanhoangpes024-boop)",
+  "homepage": "https://linkactionprotocol.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/phanhoangpes024-boop/link-action-protocol.git"
+  },
+  "keywords": [
+    "ai-agents",
+    "protocol",
+    "intent-links",
+    "llms-txt",
+    "web-standards"
+  ],
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "node --disable-warning=ExperimentalWarning --watch-path=site/src site/src/index.js",
+    "start": "node --disable-warning=ExperimentalWarning site/src/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "hono": "^4.6.0"
+  }
+}

@@ -1,0 +1,33 @@
+Link Action Protocol (LAP)
+Copyright 2026 Hoang Phan and the Link Action Protocol contributors
+
+Created by Hoang Phan (https://github.com/phanhoangpes024-boop).
+First published in November 2026 at https://linkactionprotocol.com
+
+Licensing
+- Source code (everything outside spec/ unless noted below): Apache License 2.0, see LICENSE.
+- Specification, schemas and examples in spec/: Creative Commons Attribution 4.0
+  International (CC BY 4.0), see spec/LICENSE.
+
+Third-party material included in this repository
+- site/public/images/atlas-globe.js contains coastline coordinates derived from
+  Natural Earth 1:110m land data (public domain, https://www.naturalearthdata.com),
+  converted from the world-atlas package (ISC License, Copyright 2013-2019 Michael Bostock).
+- site/public/images/origins/ contains photographs and a map from Wikimedia Commons.
+  Each file keeps its own license and is credited on the page that shows it
+  (site/src/origins.js):
+    berners-lee.jpg       Paul Clarke, CC BY-SA 4.0
+    bush.jpg              Harris & Ewing, 1938, public domain
+    dymaxion-map.png      DecafPotato, CC BY-SA 4.0
+    fielding.jpg          Phil Whitehouse, CC BY 2.0
+    first-web-server.jpg  Coolcaesar, CC BY-SA 3.0
+    fuller.jpg            Spartan Daily, 1972, public domain
+    licklider.jpg         Unknown author, public domain
+    maes.jpg              Andrew Lih, CC0
+    postel.jpg            Carl Malamud, CC BY 2.0
+    shneiderman.jpg       Robert Kosara, CC0
+  These files are not covered by the Apache License 2.0.
+- Short quotations on the origins page are attributed to their authors and linked
+  to their sources.
+
+Runtime dependencies (installed by npm, not included here) keep their own licenses.

@@ -1,0 +1,72 @@
+{
+  "lap": "1.0",
+  "updated": "2026-11-26T08:00:00Z",
+  "provider": {
+    "name": "Example Studio",
+    "url": "https://studio.example",
+    "description": "Static page that turns short text from an AI into playable games, music, slides and charts. No server receives the payload."
+  },
+  "docs": { "llms_txt": "https://studio.example/llms.txt" },
+  "profiles": ["render"],
+  "actions": [
+    {
+      "id": "game.sokoban.play",
+      "kind": "render",
+      "risk": "R0",
+      "profile": "render",
+      "summary": "Open a playable box-pushing puzzle level drawn as an ASCII grid.",
+      "url_template": "https://studio.example/",
+      "params": {},
+      "fragment": {
+        "keys": {
+          "app": { "type": "enum", "enum": ["sokoban"], "required": true },
+          "map": { "type": "text", "required": true, "description": "Rows separated by newline (%0A) or '|'. # wall, space floor, @ player, $ box, . goal, * box on goal, + player on goal. Max 30x20." },
+          "title": { "type": "string" }
+        },
+        "max_length": 2000
+      },
+      "examples": [
+        { "utterance": "Make me a small puzzle level", "url": "https://studio.example/#app=sokoban&map=#######|#.@ $ #|#  $ .#|#######" }
+      ]
+    },
+    {
+      "id": "music.abc.play",
+      "kind": "render",
+      "risk": "R0",
+      "profile": "render",
+      "summary": "Render sheet music from ABC notation and play it in the browser.",
+      "url_template": "https://studio.example/",
+      "params": {},
+      "fragment": {
+        "keys": {
+          "app": { "type": "enum", "enum": ["music"], "required": true },
+          "abc": { "type": "text", "required": true, "description": "ABC notation 2.1. Header lines X, T, M, L, K then notes." }
+        },
+        "max_length": 4000
+      },
+      "examples": [
+        { "utterance": "Compose a short happy tune", "url": "https://studio.example/#app=music&abc=X:1%0AT:Morning%0AM:4/4%0AL:1/8%0AK:C%0ACDEF GABc|c2G2 E2C2|" }
+      ]
+    },
+    {
+      "id": "slides.markdown.show",
+      "kind": "render",
+      "risk": "R0",
+      "profile": "render",
+      "summary": "Turn Markdown into a slide deck; slides separated by a line containing only ---.",
+      "url_template": "https://studio.example/",
+      "params": {},
+      "fragment": {
+        "keys": {
+          "app": { "type": "enum", "enum": ["slides"], "required": true },
+          "md": { "type": "text", "required": true },
+          "theme": { "type": "enum", "enum": ["light", "dark", "paper"], "default": "light" }
+        },
+        "max_length": 6000
+      },
+      "examples": [
+        { "utterance": "Make three slides about our protocol", "url": "https://studio.example/#app=slides&md=%23+Link+Protocol%0A---%0A%23+Agents+write+links%0A---%0A%23+Humans+confirm" }
+      ]
+    }
+  ]
+}

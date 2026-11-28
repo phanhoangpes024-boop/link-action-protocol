@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use or build on the Link Action Protocol, please cite it as below."
+title: "Link Action Protocol (LAP)"
+abstract: "An open protocol that lets any AI agent act on websites, services and devices by writing a URL. Websites publish their actions in /.well-known/lap.json; opening a link is always safe; people confirm effects, or registered devices commit them within grants."
+type: software
+authors:
+  - family-names: Phan
+    given-names: Hoang
+    alias: phanhoangpes024-boop
+version: "1.0.0-draft.2"
+date-released: 2026-11-28
+url: "https://linkactionprotocol.com"
+repository-code: "https://github.com/phanhoangpes024-boop/link-action-protocol"
+license:
+  - Apache-2.0
+  - CC-BY-4.0
+keywords:
+  - ai-agents
+  - protocol
+  - intent-links
+  - llms-txt
+  - web-standards

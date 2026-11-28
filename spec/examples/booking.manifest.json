@@ -1,0 +1,64 @@
+{
+  "lap": "1.0",
+  "updated": "2026-11-26T08:00:00Z",
+  "provider": {
+    "name": "Example Clinic",
+    "url": "https://clinic.example",
+    "description": "Neighbourhood clinic. Agents prepare bookings; patients confirm on the clinic's page.",
+    "locale": "en",
+    "timezone": "Asia/Ho_Chi_Minh"
+  },
+  "docs": {
+    "llms_txt": "https://clinic.example/llms.txt"
+  },
+  "rules": [
+    "Make no medical claims. Describe services only with the names in the catalog."
+  ],
+  "data": {
+    "catalog": {
+      "url": "https://clinic.example/data/catalog.json",
+      "describes": "services[].code, services[].name, services[].slots[].time"
+    }
+  },
+  "actions": [
+    {
+      "id": "booking.create",
+      "kind": "propose",
+      "risk": "R2",
+      "summary": "Prepare a booking for a service slot; the patient checks the details and confirms on the page.",
+      "url_template": "https://clinic.example/book{?service,date,time}",
+      "params": {
+        "service": { "type": "code", "required": true, "source": "catalog#/services/*/code", "case_insensitive": true },
+        "date": { "type": "date", "required": true, "format": "YYYY-MM-DD", "description": "Local date, within 14 days." },
+        "time": { "type": "time", "format": "HH:MM", "description": "Start time; absent means the first free slot that day." }
+      },
+      "fragment": {
+        "prefill": { "name": "full_name", "phone": "tel", "note": "note" },
+        "consent_required": true,
+        "max_length": 400
+      },
+      "resolve": { "json": true },
+      "commit": { "consent": "interactive", "idempotency": true },
+      "receipt": { "url_template": "https://clinic.example/r/{id}", "json": true },
+      "examples": [
+        { "utterance": "Book me a check-up on Saturday at 9", "url": "https://clinic.example/book?service=CHECKUP&date=2026-11-28&time=09:00" },
+        { "utterance": "Book a dental cleaning tomorrow, my name is Lan", "url": "https://clinic.example/book?service=DENTAL&date=2026-11-27#full_name=Lan" }
+      ]
+    },
+    {
+      "id": "availability.read",
+      "kind": "read",
+      "risk": "R0",
+      "summary": "List free slots for a service, each with a ready-made booking link.",
+      "url_template": "https://clinic.example/slots{?service,date}",
+      "params": {
+        "service": { "type": "code", "source": "catalog#/services/*/code" },
+        "date": { "type": "date", "format": "YYYY-MM-DD" }
+      },
+      "resolve": { "json": true },
+      "examples": [
+        { "utterance": "When is the clinic free this week?", "url": "https://clinic.example/slots?service=CHECKUP" }
+      ]
+    }
+  ]
+}
