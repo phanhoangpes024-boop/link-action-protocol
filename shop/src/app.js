@@ -13,7 +13,7 @@ import { availability, evaluateHold, commitHold, loadHold, holdState, cancelHold
 import { evaluateOutfit, suggestOutfits } from './outfit.js';
 import { createAuth } from './auth.js';
 import { imageUrl, productSvg } from './images.js';
-import { makeLink, shopActions, shopManifest, shopLlmsTxt, productJsonLd, agentBrief } from './lap.js';
+import { makeLink, shopActions, shopManifest, shopLlmsTxt, productJsonLd, agentBrief, categoryPage, readCategories } from './lap.js';
 import { parseDesign, quoteFor, designParams, PRINT_SIZES } from '../public/js/lib/tee.js';
 import * as view from './render.js';
 import { fromWire, toWire, wireName } from '../public/js/lib/wire.js';
@@ -77,7 +77,7 @@ export function createShop({ dbPath = ':memory:', publicBaseUrl = '', secret = '
     c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     // Resolve pages and receipts: never cached, never indexed (spec 5.2, C-10).
     if (/^\/(hold|outfit|tee\/(send|quote)|exchange|quote|owner|account|size|ask)/.test(p)) { c.header('Cache-Control', 'no-cache'); c.header('X-Robots-Tag', 'noindex'); }
-    if (p === '/llms.txt' || p.startsWith('/.well-known/') || p.startsWith('/data/') || p.startsWith('/css/') || p.startsWith('/js/')) c.header('Cache-Control', 'no-cache');
+    if (p === '/' || p === '/llms.txt' || p.startsWith('/catalog/') || p.startsWith('/.well-known/') || p.startsWith('/data/') || p.startsWith('/css/') || p.startsWith('/js/')) c.header('Cache-Control', 'no-cache');
   });
 
   // ---------- POST guard: same origin, rate limits, idempotency (SEC-2, INV-6) ----------
@@ -145,6 +145,13 @@ export function createShop({ dbPath = ':memory:', publicBaseUrl = '', secret = '
   }));
   app.get('/data/branches.json', (c) => c.json({ branches: BRANCHES }));
   app.get('/data/tee-pricing.json', (c) => c.json(pricing));
+  // Read pages at fixed URLs, listed verbatim in the agent guide (INV-11).
+  app.get('/catalog/:file', (c) => {
+    const m = /^([a-z-]+).txt$/.exec(c.req.param('file'));
+    if (!m || !readCategories().includes(m[1])) return c.notFound();
+    c.header('Content-Type', 'text/plain; charset=utf-8');
+    return c.body(categoryPage(baseOf(c), m[1], avail, now()));
+  });
 
   // ---------- Pages ----------
   app.get('/', (c) => c.html(view.homePage({ brief: agentBrief(baseOf(c)), featured: PRODUCTS.filter((p) => ['SM01', 'DM01', 'QK01', 'PL01', 'CV01', 'KH01'].includes(p.code)), user: userOf(c) })));

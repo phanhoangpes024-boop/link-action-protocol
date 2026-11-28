@@ -366,8 +366,8 @@ test('A missing outfit list has no quoted price and offers a labeled manifest ex
 test('Agent brief: short, first on the home page, complete enough to write every link, and its links are safe', async () => {
   const s = makeShop();
   const brief = agentBrief(BASE);
-  // English tokenizes about a third tighter than Vietnamese, so 5,000 characters is about 1,250 tokens.
-  assert.ok(brief.length < 5000, `brief is ${brief.length} characters`);
+  // English is about 4 characters per token, so 6,000 characters stays near the 1,500-token target (spec 7.2).
+  assert.ok(brief.length < 6000, `brief is ${brief.length} characters`);
   const html = await (await s.get('/')).text();
   const main = html.slice(html.indexOf('<main>'));
   assert.ok(main.indexOf('cho-tro-ly-ai') < main.indexOf('class="hero"'), 'brief comes before the hero');
@@ -400,21 +400,54 @@ test('A product added after the first start gets stock; existing stock is kept',
   db.close();
 });
 
-test('Past briefMaxProducts the brief lists categories with a lap=json link that returns the codes', async () => {
+test('Past briefMaxProducts the brief lists categories, and the fixed STOCK page holds the remaining codes', async () => {
   const s = makeShop();
   const original = SHOP.briefMaxProducts;
   try {
     SHOP.briefMaxProducts = 10;
     const brief = agentBrief(BASE);
     // One line per category, so the length no longer grows with the number of products.
-    assert.ok(brief.length < 5000, `category brief is ${brief.length} characters`);
+    assert.ok(brief.length < 6000, `category brief is ${brief.length} characters`);
     assert.ok(!brief.includes('SM04 '), 'not every product is listed');
-    const u = new URL(brief.match(/https?:\/\/\S*\/search\?category=shirt&lap=json/)[0]);
-    const r = await (await s.get(u.pathname + u.search)).text();
-    assert.ok(r.includes('SM04'), 'the category link lists the remaining codes');
+    const u = new URL(brief.match(/https?:\/\/\S*\/catalog\/shirt\.txt/)[0]);
+    const r = await (await s.get(u.pathname)).text();
+    assert.ok(r.includes('SM04-denim-M'), 'the fixed category page lists the remaining codes');
   } finally {
     SHOP.briefMaxProducts = original;
   }
+});
+
+test('C-21 INV-11: from the home page, following only URLs that appear verbatim, an agent finds every code and live stock', async () => {
+  const s = makeShop();
+  // An agent platform that may open only URLs it has already seen: never build one.
+  const seen = new Set();
+  const queue = [`${BASE}/`];
+  const texts = [];
+  while (queue.length && seen.size < 60) {
+    const url = queue.shift();
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const u = new URL(url);
+    const body = await (await s.get(u.pathname + u.search)).text();
+    texts.push(body);
+    if (!/^\/(|llms\.txt|catalog\/[a-z-]+\.txt)$/.test(u.pathname)) continue; // follow from the entry points and read pages only
+    for (const m of body.matchAll(/https?:\/\/shop\.test\/[^\s"'<>)]*/g)) {
+      const next = m[0].split('#')[0].replace(/&amp;/g, '&');
+      if (!seen.has(next) && !next.includes('?')) queue.push(next);
+    }
+  }
+  const all = texts.join('\n');
+  const { VARIANTS } = await import('../shop/src/catalog.js');
+  const missing = VARIANTS.filter((v) => !new RegExp(`${v.code}\\s+Q1 \\d+\\s+Q3 \\d+\\s+TD \\d+`).test(all)).map((v) => v.code);
+  assert.deepEqual(missing, [], 'every item code with stock per branch is reachable without building a URL');
+  assert.match(all, /Stock computed \d{4}-\d\d-\d\dT\d\d:\d\d/, 'stock pages say when the snapshot was taken');
+  const m = await (await s.get('/.well-known/lap.json')).json();
+  for (const a of m.actions) for (const [name, p] of Object.entries(a.params)) for (const v of p.enum ?? []) assert.ok(all.includes(String(v)), `${a.id} ${name}=${v} is reachable`);
+  // The snapshot reflects a hold made a moment ago (read pages are live, not cached files).
+  const before = (await (await s.get('/catalog/shirt.txt')).text()).match(/SM01-beige-M\s+Q1 \d+\s+Q3 (\d+)/)[1];
+  assert.equal((await s.hold('SM01-beige-M', 'Q3')).status, 201);
+  const after = (await (await s.get('/catalog/shirt.txt')).text()).match(/SM01-beige-M\s+Q1 \d+\s+Q3 (\d+)/)[1];
+  assert.equal(Number(after), Number(before) - 1);
 });
 
 test('The brief names the fragment prefill keys of every action that has them (INV-2, INV-9)', async () => {

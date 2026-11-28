@@ -21,6 +21,7 @@ Non-goals: do not build an MCP server, an API for agents, or a browser automatio
 1. Read `spec/PROTOCOL.md` sections 0 to 8 before writing code. Cite rule IDs (INV-, SEC-, C-) in code comments where a rule drives a decision.
 2. INV-1 is absolute: no GET handler you add may change state. Put every real effect behind POST (or signed POST).
 3. Never put personal data or secrets in query strings. Prefill only through the URL fragment, read client-side.
+3a. INV-11: an agent must never need to open a URL it built. Everything it chooses from (codes, prices, availability) goes on read pages at fixed URLs (`/catalog/shirt.txt`, `/slots/2026-11-28.txt`), listed verbatim in the agent guide. Many agent platforms can only open URLs they have already seen.
 4. Every fact that appears in more than one place (manifest, `llms.txt`, HTML, structured data) must be generated from one config source (INV-9). Add a test that proves it.
 5. Stop and ask the human before: enabling `execute` actions or grants, adding any R3 action, exposing personal data in any new response, changing existing routes, choosing public action names or legal text.
 6. Write all user-visible text in the language of the site. Write code comments in the language of the codebase.
@@ -109,7 +110,8 @@ Follow PROTOCOL 6.2 and 6.3 exactly: Ed25519 JWS, 60-second window, `jti` replay
 
 1. Generate `/.well-known/lap.json` from config; validate against `spec/lap.schema.json`. Include at least one example per action.
 2. Generate a short English agent guide from the same config (PROTOCOL 7.2, "Agent guide"): one sentence saying that preparing the link is the help to give (AGT-1), the codes the links need, one copyable example link per action with prefill keys already after `#`, and the manifest URL. Keep it under about 1,500 tokens and enough on its own: some agents can open only one document. Put it first in the home page `<main>` (collapsed for people is fine) and at the start of `/llms.txt`.
-3. Home page: `<link rel="describedby" href="/.well-known/lap.json" type="application/json">`, a visible "for AI assistants" section, and a direct action link next to each item.
+3. Home page: `<link rel="describedby" href="/.well-known/lap.json" type="application/json">`, a visible "for AI assistants" section, and a direct action link next to each item. Serve it with `Cache-Control: no-cache` and put the update time on the guide's first line (SEC-10).
+3a. Read pages (INV-11, PROTOCOL 7.2): plain text, under about 25 KB each, split by a natural key (category, date, room) instead of query parameters, with the time any changing value was computed. List each one by its full URL in the guide.
 4. schema.org `potentialAction` with `target.urlTemplate` per item.
 5. robots.txt: allow `/.well-known/`, `/llms.txt` and resolve paths; block only private areas.
 6. Do not use `/.well-known/agent-card.json` (A2A owns it); do not delete it if it exists.
@@ -122,6 +124,7 @@ Implement the checks in PROTOCOL 12.2 that apply to the chosen level, at minimum
 - C-03 GET never commits; C-04 soft failures produce suggestions; C-05 untrusted params do not change outcomes.
 - C-06 resolution JSON valid and free of personal data; C-07 idempotency; C-08 stale value rejected.
 - C-09 receipts; C-10 headers; C-11 manifest, `llms.txt` and HTML agree (toggle a config value in a test and assert every surface changes).
+- C-21 start at the home page, follow only URLs that appear verbatim (never build one), and assert every code the actions accept and the live availability are reached.
 - One end-to-end test in a real browser: open an example link with a fragment, assert fields prefilled and hash removed, commit, assert receipt state.
 
 ### STEP 10. Report to the human
@@ -147,6 +150,7 @@ The LAP directory in `site/` is itself a LAP provider (`directory.search` read a
 - [ ] No GET changes state (C-02, C-03 pass)
 - [ ] No personal data or secrets in any query string or log
 - [ ] Manifest valid; every action has at least one example that opens cleanly
+- [ ] An agent can write every link from the guide and the read pages alone, without opening a URL it built (INV-11, C-21)
 - [ ] Soft failures with suggestion links for every parameter
 - [ ] Commit recomputes, is idempotent, rejects stale values
 - [ ] Receipts reachable, ids unguessable, personal data masked

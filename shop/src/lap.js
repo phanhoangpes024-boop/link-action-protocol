@@ -5,6 +5,39 @@ import { SHOP, BRANCHES, COLORS, CATEGORIES, OCCASIONS, OWNED_ITEMS, TEE_PRICING
 import { MEASURES } from '../public/js/lib/size.js';
 import { POSITIONS, PRINT_SIZES } from '../public/js/lib/tee.js';
 import { toWire } from '../public/js/lib/wire.js';
+import { sizesOf, variantCode } from './catalog.js';
+import { imageUrl } from './images.js';
+
+// The guide only changes when the configuration changes, which means on a deploy (SEC-10).
+const GUIDE_TIME = new Date().toISOString().slice(0, 16) + 'Z';
+
+/** Categories that have products; one read page each (INV-11). */
+export const readCategories = () => Object.keys(CATEGORIES).filter((k) => PRODUCTS.some((p) => p.cat === k));
+
+/**
+ * Read page for one category (spec 7.2, INV-11): every item code with its photo and live stock per branch, at a
+ * fixed URL the guide lists verbatim, so agents whose tools cannot open built URLs can still choose. A snapshot
+ * for choosing only: the hold page recomputes (INV-3). No personal data.
+ */
+export function categoryPage(base, category, avail, nowMs) {
+  const time = new Date(nowMs).toLocaleString('sv-SE', { timeZone: SHOP.timezone }).slice(0, 16).replace(' ', 'T');
+  const lines = [
+    `${SHOP.name} read page: ${category} (${CATEGORIES[category].name})`,
+    `Stock computed ${time} ${SHOP.timezone}. Numbers are units in stock per branch: ${BRANCHES.map((b) => `${b.code} = ${b.name}`).join('; ')}.`,
+    'Copy item codes exactly as written. The hold page rechecks stock before anything is held.',
+  ];
+  for (const p of PRODUCTS.filter((x) => x.cat === category)) {
+    lines.push('', `${p.code} ${p.name}, ${p.price} ${SHOP.currency}, page ${base}/product/${p.code}`);
+    for (const color of p.colors) {
+      lines.push(`  ${color}, photo ${base}${imageUrl(p.code, color)}`);
+      for (const size of sizesOf(p)) {
+        const code = variantCode(p.code, color, size);
+        lines.push(`    ${code}  ${BRANCHES.map((b) => `${b.code} ${avail(code, b.code)}`).join('  ')}`);
+      }
+    }
+  }
+  return lines.join('\n') + '\n';
+}
 
 /**
  * Build a URL on this shop. Keys may be the internal short names or the public English names; the URL always
@@ -203,16 +236,15 @@ const BRIEF_LABELS = {
 
 // Up to SHOP.briefMaxProducts the guide lists every product. Past that it lists each category with a few
 // sample codes and a lap=json link that returns every code with live stock, so the guide stays short.
-function productsBlock(link) {
+function productsBlock() {
   if (PRODUCTS.length <= SHOP.briefMaxProducts) {
     return `PRODUCTS (code, Vietnamese name, price, colors)\n${PRODUCTS.map((p) => `${p.code} ${p.name}, ${p.price / 1000}k: ${p.colors.join(', ')}`).join('\n')}`;
   }
-  const rows = Object.keys(CATEGORIES).map((k) => {
+  const rows = readCategories().map((k) => {
     const ps = PRODUCTS.filter((p) => p.cat === k);
-    if (!ps.length) return null;
-    return `${k} (${ps.length} products), e.g. ${ps.slice(0, 3).map((p) => `${p.code} ${p.name} ${p.price / 1000}k`).join('; ')}\n  all codes, colors, stock: ${link('/search', { category: k, lap: 'json' })}`;
-  }).filter(Boolean);
-  return `PRODUCTS (${PRODUCTS.length}; open a category link for every code)\n${rows.join('\n')}`;
+    return `${k} (${ps.length} products), e.g. ${ps.slice(0, 3).map((p) => `${p.code} ${p.name} ${p.price / 1000}k`).join('; ')}`;
+  });
+  return `PRODUCTS (${PRODUCTS.length}; every code is on the STOCK pages above)\n${rows.join('\n')}`;
 }
 
 /**
@@ -229,7 +261,7 @@ export function agentBrief(base) {
   const SAMPLE = { name: 'Lan', phone: '0901234567', note: 'deliver-early' };
   const sampleFragment = (a) => (a.fragment?.prefill ? `#${Object.values(a.fragment.prefill).map((key) => `${key}=${SAMPLE[key] ?? ''}`).join('&')}` : '');
   const withPrefill = acts.filter((a) => a.fragment?.prefill).map((a) => `[${a.id}]`).join(', ');
-  return `${SHOP.name} : quick guide for AI assistants
+  return `${SHOP.name} : quick guide for AI assistants (updated ${GUIDE_TIME})
 Demo shop: nothing is sold, no payment is taken.
 Your job: copy a sample link below, change the values to match the customer's request, and give the link to the customer. They open it, check it and confirm themselves. No sign-in and no tools are needed.
 Use only codes from this guide. Never invent codes.
@@ -244,11 +276,13 @@ owned (things the customer already has; pairing only, never priced or held): ${O
 LINKS
 ${acts.map((a) => `- ${labels[a.id] ?? a.id} [${a.id}]:\n  ${a.examples[0].url.replace(/%2C/gi, ',')}${sampleFragment(a)}`).join('\n')}
 After # come the customer's name, phone and note (${withPrefill}): use only what the customer gave you, otherwise drop the whole # part. Never put them after ?.
-Add &lap=json to a link without # to get JSON: stock, total, alternatives when a size is sold out.
-If your tool cannot open a link you built, that is fine: give it to the customer, the page checks everything.
+You never need to open a link you built: give it to the customer, the page checks everything.
 
-${productsBlock(link)}
-Sizes: S, M, L, XL for clothes; 36 to 42 for shoes; F for one-size accessories. Stock per size: open the outfit or search link.
+STOCK (fixed pages, open them exactly as written: every item code, photo and units per branch)
+${readCategories().map((k) => `${k}: ${link(`/catalog/${k}.txt`)}`).join('\n')}
+
+${productsBlock()}
+Sizes: S, M, L, XL for clothes; 36 to 42 for shoes; F for one-size accessories.
 
 Full machine reference: ${link('/.well-known/lap.json')}
 `;
