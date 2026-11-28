@@ -24,29 +24,61 @@ export function availability(db, nowFn) {
  * Parse a list like "SM01-be-M,QK01-xanh-reu-M:1". Duplicate codes are summed. Returns items and issues.
  * Never throws (INV-5).
  */
-export function parseItems(raw, link = null) {
+export function parseItems(raw, { link, path, params, avail }) {
   const items = [];
   const issues = [];
-  for (const part of String(raw ?? '').split(',').map((s) => s.trim()).filter(Boolean)) {
-    const [code, qtyRaw] = part.split(':');
-    const v = findVariant(code);
+  const tokens = raw ? String(raw).split(',').map((token) => token.trim()) : [];
+  const requested = [];
+  for (const [index, token] of tokens.entries()) {
+    const [code, qtyRaw, ...extra] = token.split(':');
+    const variant = findVariant(code);
     const qty = qtyRaw === undefined ? 1 : Number(qtyRaw);
-    if (!v) { issues.push({ code: 'unknown_code', param: 'mon', value: code, message: `Không có món mã ${code}. Mã đúng có dạng SẢNPHẨM-màu-SIZE, ví dụ SM01-be-M.`, suggestions: link ? suggestCodes(code, link) : [] }); continue; }
-    if (!Number.isInteger(qty) || qty < 1 || qty > 3) { issues.push({ code: 'out_of_range', param: 'mon', value: part, message: 'Mỗi món giữ từ 1 đến 3 cái.' }); continue; }
-    const same = items.find((i) => i.variant.code === v.code);
-    if (same) same.qty += qty; else items.push({ variant: v, qty });
+    const row = { line: index + 1 };
+    requested.push(row);
+    let issue;
+    if (!variant) {
+      const productCode = code.split('-')[0].toUpperCase();
+      const product = Object.hasOwn(PRODUCT, productCode) && PRODUCT[productCode];
+      const size = code.split('-').at(-1).toUpperCase();
+      const branch = String(params.cn ?? '').toUpperCase();
+      const candidates = product && Number.isInteger(qty) && qty >= 1 && qty <= 3 && !extra.length
+        ? Object.values(VARIANT).filter((v) => v.product === product.code && v.size === size && (!BRANCH[branch] || avail(v.code, branch) >= qty))
+        : [];
+      const suggestions = candidates.slice(0, 3).map((v) => ({
+        label: describeVariant(v),
+        url: link(path, { ...params, mon: tokens.map((t, j) => j === index ? v.code + (qty > 1 ? ':' + qty : '') : t).join(',') }),
+      }));
+      if (!suggestions.length) suggestions.push({ label: 'Tra mã trong danh mục', url: link('/tim') });
+      issue = { code: 'unknown_code', message: 'Không tìm thấy mã biến thể.', suggestions };
+    } else if (extra.length || (qtyRaw !== undefined && !/^[1-3]$/.test(qtyRaw))) {
+      issue = { code: 'out_of_range', message: 'Mỗi món giữ từ 1 đến 3 cái.' };
+    }
+    if (issue) {
+      row.issue = issue.code;
+      issues.push({ ...issue, param: 'mon', value: token, message: `Dòng ${row.line} (${token}): ${issue.message}` });
+      continue;
+    }
+    row.variant = variant.code;
+    row.qty = qty;
+    const same = items.find((i) => i.variant.code === variant.code);
+    if (same) same.qty += qty;
+    else items.push({ variant, qty });
   }
-  return { items, issues };
+  // INV-5: retain unrelated entries, including unresolved ones, in every edit link.
+  const replaceIn = (target, replacement) => tokens.map((token, j) => {
+    const row = requested[j];
+    return row.variant === target.variant.code ? replacement + (row.qty > 1 ? ':' + row.qty : '') : token;
+  }).join(',');
+  return { items, issues, requested, replaceIn, partial: issues.length > 0 };
 }
 
-/** Nearest real codes for a mistyped one: same product prefix first, otherwise a catalog search. */
-function suggestCodes(code, link) {
-  const prefix = String(code ?? '').split('-')[0].toUpperCase();
-  const product = PRODUCT[prefix];
-  if (product) return product.colors.slice(0, 3).map((c) => ({ label: `${product.name}, màu ${c}, size ${Object.keys(product.chart)[0]}`, url: link('/sp/' + product.code, { mau: c }) }));
-  return [{ label: 'Tìm trong danh mục', url: link('/tim', { q: code }) }];
+export function checkHoldQuantity(items, issues) {
+  for (const item of items) {
+    if (item.qty > 3) issues.push({ code: 'out_of_range', param: 'mon', value: item.variant.code, message: `Mã ${item.variant.code} có tổng số lượng ${item.qty}. Mỗi mã giữ tối đa 3 cái.` });
+  }
+  const count = items.reduce((n, i) => n + i.qty, 0);
+  if (count > SHOP.holdMaxItems) issues.push({ code: 'out_of_range', param: 'mon', value: String(count), message: `Mỗi lần giữ tối đa ${SHOP.holdMaxItems} món.` });
 }
-
 /** A stable fingerprint of what the customer saw: items, quantities, unit prices, branch (seen_version). */
 export function versionOf(items, branch) {
   const text = items.map((i) => `${i.variant.code}x${i.qty}@${PRODUCT[i.variant.product].price}`).sort().join('|') + `#${branch}`;
@@ -58,12 +90,11 @@ export function versionOf(items, branch) {
  * Returns { items, branch, total, version, issues, ready }.
  */
 export function evaluateHold({ mon, cn, gio }, avail, link, nowMs) {
-  const { items, issues } = parseItems(mon, link);
+  const { items, issues, partial, requested, replaceIn } = parseItems(mon, { link, path: '/giu', params: { cn, gio }, avail });
   const branch = BRANCH[String(cn ?? '').toUpperCase()] ? String(cn).toUpperCase() : null;
   if (!mon) issues.push({ code: 'missing_param', param: 'mon', message: 'Chưa có món nào để giữ.', suggestions: [{ label: 'Tìm đồ', url: link('/tim') }] });
   if (!branch) issues.push({ code: cn ? 'unknown_code' : 'missing_param', param: 'cn', value: cn || undefined, message: 'Chọn chi nhánh để giữ đồ.', suggestions: Object.values(BRANCH).map((b) => ({ label: `Giữ tại ${b.name}`, url: link('/giu', { mon, cn: b.code, gio }) })) });
-  const count = items.reduce((n, i) => n + i.qty, 0);
-  if (count > SHOP.holdMaxItems) issues.push({ code: 'out_of_range', param: 'mon', value: String(count), message: `Mỗi lần giữ tối đa ${SHOP.holdMaxItems} món.` });
+  checkHoldQuantity(items, issues);
   let fitting = null;
   if (gio) {
     const t = Date.parse(gio.length === 16 ? `${gio}:00+07:00` : gio);
@@ -77,20 +108,20 @@ export function evaluateHold({ mon, cn, gio }, avail, link, nowMs) {
       const n = avail(i.variant.code, branch);
       i.available = n;
       if (n < i.qty) {
-        const alts = alternatives(i.variant, branch, avail);
+        const alts = alternatives(i.variant, branch, avail, { quantity: i.qty, items });
         issues.push({
           code: 'unavailable', param: 'mon', value: i.variant.code,
-          message: `${describeVariant(i.variant)} vừa hết tại ${BRANCH[branch].name}. Chưa giữ món nào, mời bạn chọn lại.`,
+          message: `${describeVariant(i.variant)} ${n ? `cần ${i.qty}, còn ${n}` : 'vừa hết'} tại ${BRANCH[branch].name}. Chưa giữ món nào, mời bạn chọn lại.`,
           suggestions: alts.map((a) => ({
             label: `Thay bằng ${describeVariant(a.variant)} (${a.diff})`,
-            url: link('/giu', { mon: items.map((x) => (x === i ? a.variant.code : x.variant.code) + (x.qty > 1 ? `:${x.qty}` : '')).join(','), cn: a.branch, gio }),
+            url: link('/giu', { mon: replaceIn(i, a.variant.code), cn: a.branch, gio }),
           })),
         });
       }
     }
   }
   const total = items.reduce((s, i) => s + PRODUCT[i.variant.product].price * i.qty, 0);
-  return { items, branch, total, fitting, version: versionOf(items, branch), issues, ready: issues.length === 0 && items.length > 0 };
+  return { items, partial, requested, branch, total, fitting, version: versionOf(items, branch), issues, ready: issues.length === 0 && items.length > 0 };
 }
 
 /**

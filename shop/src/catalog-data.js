@@ -13,6 +13,8 @@ export const SHOP = {
   timezone: 'Asia/Ho_Chi_Minh',
   holdHours: 24,
   holdMaxItems: 6,
+  // The AI brief lists every product up to this many; past it, one line per category (keeps the brief short).
+  briefMaxProducts: 50,
   exchangeDays: 30,
 };
 

@@ -16,7 +16,7 @@ export const VARIANT = Object.fromEntries(VARIANTS.map((v) => [v.code, v]));
 /** Parse a variant code leniently: case-insensitive, accepts spaces or underscores. Returns the canonical variant or null. */
 export function findVariant(raw) {
   const s = String(raw ?? '').trim().replace(/[\s_]+/g, '-');
-  if (VARIANT[s]) return VARIANT[s];
+  if (Object.hasOwn(VARIANT, s)) return VARIANT[s];
   const lower = s.toLowerCase();
   return VARIANTS.find((v) => v.code.toLowerCase() === lower) ?? null;
 }
@@ -55,23 +55,28 @@ export function search({ q = '', cat = '', color = '', size = '', maxPrice = 0, 
 
 /**
  * Alternatives for a variant that is unavailable at a branch, each with what is different.
- * Order: same product and size in another color, same product in another branch, then similar products.
+ * Prefer matching size at the requested branch before suggesting a change of location.
  */
-export function alternatives(variant, branch, avail, { limit = 3, maxPrice = 0 } = {}) {
+export function alternatives(variant, branch, avail, { limit = 3, maxPrice = 0, quantity = 1, items = [] } = {}) {
   const p = PRODUCT[variant.product];
   const out = [];
+  const hasStock = (v, b) => {
+    const existing = items.find((i) => i.variant.code === v.code && v.code !== variant.code);
+    const needed = quantity + (existing?.qty ?? 0);
+    return needed <= 3 && avail(v.code, b) >= needed;
+  };
   const push = (v, b, diff) => {
     if (out.length >= limit || out.some((o) => o.variant.code === v.code && o.branch === b)) return;
     if (maxPrice && v.price > maxPrice) return;
-    if (avail(v.code, b) > 0) out.push({ variant: v, branch: b, diff });
+    if (hasStock(v, b)) out.push({ variant: v, branch: b, diff });
   };
   for (const c of p.colors) if (c !== variant.color) push(VARIANT[variantCode(p.code, c, variant.size)], branch, `khác màu: ${colorName(c).toLowerCase()} thay cho ${colorName(variant.color).toLowerCase()}`);
-  for (const b of BRANCHES) if (b.code !== branch) push(variant, b.code, `cùng món, nhưng ở chi nhánh ${b.name}`);
-  const similar = PRODUCTS.filter((x) => x.code !== p.code && CATEGORIES[x.cat].slot === CATEGORIES[p.cat].slot && x.tags.some((t) => p.tags.includes(t) || p.pairs.includes(t)));
+  const similar = PRODUCTS.filter((x) => x.code !== p.code && CATEGORIES[x.cat].slot === CATEGORIES[p.cat].slot && (x.cat === p.cat || x.tags.some((t) => p.tags.includes(t) || p.pairs.includes(t))));
   for (const x of similar) {
-    const c = x.colors.includes(variant.color) ? variant.color : x.colors[0];
-    const s = sizesOf(x).includes(variant.size) ? variant.size : null;
-    if (!s) continue;
+    const s = variant.size;
+    if (!sizesOf(x).includes(s)) continue;
+    const c = [variant.color, ...x.colors].find((color) => x.colors.includes(color) && hasStock(VARIANT[variantCode(x.code, color, s)], branch));
+    if (!c) continue;
     const v = VARIANT[variantCode(x.code, c, s)];
     const priceDiff = x.price - p.price;
     const parts = [`mẫu khác: ${x.name.toLowerCase()}`];
@@ -80,6 +85,7 @@ export function alternatives(variant, branch, avail, { limit = 3, maxPrice = 0 }
     if (x.material !== p.material) parts.push(`chất ${x.material.toLowerCase()}`);
     push(v, branch, parts.join(', '));
   }
+  for (const b of BRANCHES) if (b.code !== branch) push(variant, b.code, `cùng món, nhưng ở chi nhánh ${b.name}`);
   return out;
 }
 

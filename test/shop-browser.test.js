@@ -47,3 +47,81 @@ test('Shared tee design link reopens the same design with an instant quote', { s
   assert.deepEqual(await read(), first, 'same design after reload');
   await page.close();
 });
+test('C-19 catalog images decode in Chrome and search returns the selected color', { skip: !chromePath && 'Chrome not found' }, async () => {
+  const manifest = await (await fetch(origin + '/.well-known/lap.json')).json();
+  const { products } = await (await fetch(manifest.data.catalog.url)).json();
+  const search = manifest.actions.find((action) => action.id === 'catalog.search');
+  const searchUrl = new URL(search.url_template.split('{')[0], origin);
+  const page = await browser.newPage();
+  try {
+    await page.goto(origin);
+    for (const product of products) {
+      assert.equal(product.images.filter((image) => image.primary).length, 1);
+      for (const variant of product.variants) {
+        assert.equal(product.images.find((image) => image.color === variant.color)?.url, variant.image);
+      }
+      for (const { url } of product.images) {
+        assert.equal(new URL(url).origin, origin);
+        assert.ok(await page.evaluate(async (src) => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          return image.naturalWidth > 0;
+        }, url), url);
+      }
+    }
+    const target = products.find((p) => p.code === 'KH01');
+    const selected = target.images.find((image) => !image.primary);
+    searchUrl.search = new URLSearchParams({ mau: selected.color, lap: 'json' });
+    const { results } = await (await fetch(searchUrl)).json();
+    assert.deepEqual(results.find((r) => r.code === target.code).images, [selected]);
+    await page.goto(target.url + '?mau=' + selected.color);
+    assert.equal(await page.$eval('.product-img img', (img) => img.src), selected.url);
+  } finally {
+    await page.close();
+  }
+});
+
+test('Listing cards use the catalog image and deep link for the same color', { skip: !chromePath && 'Chrome not found' }, async () => {
+  const { products } = await (await fetch(origin + '/data/catalog.json')).json();
+  const page = await browser.newPage();
+  try {
+    for (const path of ['/tim', '/tim?mau=xam-nhat', '/tim?mau=unknown']) {
+      await page.goto(origin + path);
+      const cards = await page.$$eval('.card-img', (links) => links.map((link) => ({
+        href: link.href, image: link.querySelector('img').src,
+      })));
+      assert.ok(cards.length);
+      for (const card of cards) {
+        const url = new URL(card.href);
+        const product = products.find((p) => p.code === url.pathname.split('/').pop());
+        const expected = product.images.find((i) => i.color === url.searchParams.get('mau'));
+        assert.equal(card.image, expected?.url, card.href);
+      }
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+test('Product stock table and form resolve the selected variant without JavaScript or catalog access', { skip: !chromePath && 'Chrome not found' }, async () => {
+  const page = await browser.newPage();
+  try {
+    await page.setJavaScriptEnabled(false);
+    await page.goto(origin + '/sp/DM01?mau=trang');
+    const sku = 'DM01-trang-M';
+    const target = await page.$eval('tr:has(a[href*="DM01-trang-M"]) a[href$="cn=Q3"]', (a) => a.href);
+    const preview = await (await fetch(target + '&lap=json')).json();
+    assert.equal(preview.status, 'ready');
+    assert.equal(preview.understood.items[0].variant, sku);
+    assert.equal(preview.understood.branch, 'Q3');
+    await page.select('.hold-form select[name=mon]', sku);
+    await page.select('.hold-form select[name=cn]', 'Q3');
+    await Promise.all([page.waitForNavigation(), page.click('.hold-form button')]);
+    assert.equal(new URL(page.url()).searchParams.get('mon'), sku);
+    assert.equal(new URL(page.url()).searchParams.get('cn'), 'Q3');
+    assert.ok(await page.$('#hold-form'));
+  } finally {
+    await page.close();
+  }
+});

@@ -152,3 +152,8 @@ pre.draft { white-space: pre-wrap; background: #f1ebe1; border-radius: 12px; pad
 .foot-in { display: grid; gap: 12px; }
 .foot-links { display: flex; flex-wrap: wrap; gap: 16px; }
 .foot-links a { color: var(--ink); font-size: .92rem; }
+
+/* Guide for AI assistants at the top of the home page: a quiet one-line bar for people. */
+.for-ai { padding-top: 10px; }
+.for-ai summary { cursor: pointer; font-size: 13px; color: var(--muted, #6b6359); }
+.for-ai pre { white-space: pre-wrap; font-size: 12.5px; line-height: 1.55; background: rgba(0,0,0,.03); padding: 14px; border-radius: 10px; margin: 10px 0 0; max-height: 60vh; overflow: auto; }

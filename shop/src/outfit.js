@@ -3,7 +3,9 @@
 // never priced, never held.
 import { PRODUCTS, CATEGORIES, OWNED_ITEMS, BRANCHES, OCCASIONS } from './catalog-data.js';
 import { PRODUCT, BRANCH, VARIANT, variantCode, sizesOf, alternatives, darkerColors, describeVariant, colorName, money } from './catalog.js';
-import { parseItems } from './holds.js';
+import { parseItems, checkHoldQuantity } from './holds.js';
+
+import { outfitExample } from './lap.js';
 
 const slotOf = (v) => CATEGORIES[PRODUCT[v.product].cat].slot;
 
@@ -24,15 +26,17 @@ function reasonFor(v, others, owned) {
  * Returns a structure for both the page and the lap=json resolution.
  */
 export function evaluateOutfit({ mon, co, cn, ngansach }, avail, link) {
-  const { items, issues } = parseItems(mon, link);
+  const missingItems = !mon?.trim();
+  const { items, issues, partial, requested, replaceIn } = parseItems(missingItems ? undefined : mon, { link, path: '/bo', params: { co, cn, ngansach }, avail });
+  checkHoldQuantity(items, issues);
   const owned = String(co ?? '').split(',').map((s) => s.trim()).filter((s) => OWNED_ITEMS[s]);
   for (const s of String(co ?? '').split(',').map((x) => x.trim()).filter(Boolean)) {
     if (!OWNED_ITEMS[s]) issues.push({ code: 'unknown_code', param: 'co', value: s, message: `Chưa hiểu món "${s}" bạn có sẵn. Dùng một trong: ${Object.keys(OWNED_ITEMS).join(', ')}.` });
   }
-  const branch = BRANCH[String(cn ?? '').toUpperCase()] ? String(cn).toUpperCase() : '';
+  const branch = Object.hasOwn(BRANCH, String(cn ?? '').toUpperCase()) ? String(cn).toUpperCase() : '';
   const budget = Number(String(ngansach ?? '').replace(/[^\d]/g, '')) || 0;
   const base = { mon, co, cn: branch || cn, ngansach };
-  const replaceIn = (target, code) => items.map((x) => (x === target ? code : x.variant.code) + (x.qty > 1 ? `:${x.qty}` : '')).join(',');
+  if (cn && !branch) issues.push({ code: 'unknown_code', param: 'cn', value: cn, message: 'Chi nhánh chưa có trong danh mục.' });
 
   const total = items.reduce((s, i) => s + i.variant.price * i.qty, 0);
   const lines = items.map((i) => {
@@ -45,11 +49,11 @@ export function evaluateOutfit({ mon, co, cn, ngansach }, avail, link) {
     return { ...i, reason: reasonFor(i.variant, others, owned), swaps, stock };
   });
   // Branches that have the whole set, in the quantities asked.
-  const fullAt = BRANCHES.filter((b) => items.length && items.every((i) => avail(i.variant.code, b.code) >= i.qty)).map((b) => b.code);
+  const fullAt = BRANCHES.filter((b) => !partial && items.length && items.every((i) => avail(i.variant.code, b.code) >= i.qty)).map((b) => b.code);
   if (branch && items.length && !fullAt.includes(branch)) {
     for (const l of lines) {
       if (l.stock[branch] >= l.qty) continue;
-      const alts = alternatives(l.variant, branch, avail);
+      const alts = alternatives(l.variant, branch, avail, { quantity: l.qty, items });
       issues.push({
         code: 'unavailable', param: 'mon', value: l.variant.code,
         message: `${describeVariant(l.variant)} không còn đủ tại ${BRANCH[branch].name}.`,
@@ -58,7 +62,7 @@ export function evaluateOutfit({ mon, co, cn, ngansach }, avail, link) {
     }
     if (fullAt.length) issues.push({ code: 'unavailable', param: 'cn', value: branch, message: `Chi nhánh còn đủ cả bộ: ${fullAt.map((c) => BRANCH[c].name).join(', ')}.`, suggestions: fullAt.map((c) => ({ label: `Xem tại ${BRANCH[c].name}`, url: link('/bo', { ...base, cn: c }) })) });
   }
-  if (budget && total > budget) {
+  if (!partial && budget && total > budget) {
     // Suggest the cheapest swap in the same slot that brings the set under budget.
     const sugg = [];
     for (const l of lines) {
@@ -76,11 +80,18 @@ export function evaluateOutfit({ mon, co, cn, ngansach }, avail, link) {
     sugg.push({ label: 'Phối lại trong ngân sách', url: link('/phoi', { co, cn: branch || cn, ngansach: budget }) });
     issues.push({ code: 'out_of_range', param: 'ngansach', value: String(budget), message: `Cả bộ ${money(total)}, vượt ngân sách ${money(budget)} là ${money(total - budget)}.`, suggestions: sugg.slice(0, 3) });
   }
-  if (!items.length && !issues.length) issues.push({ code: 'missing_param', param: 'mon', message: 'Chưa có món nào trong bộ.', suggestions: [{ label: 'Gợi ý phối đồ', url: link('/phoi') }] });
+  if (missingItems) issues.unshift({
+    code: 'missing_param', param: 'mon', message: 'Link này chưa có danh sách món để kiểm tra.',
+    suggestions: [
+      { label: 'Xem ví dụ một bộ đồ', url: link('/bo', outfitExample) },
+      { label: 'Tự chọn bộ để phối', url: link('/phoi') },
+    ],
+  });
+  if (!branch && !partial && items.length && !fullAt.length) issues.push({ code: 'unavailable', param: 'cn', message: 'Chưa có chi nhánh còn đủ cả bộ.' });
   const ready = issues.length === 0 && items.length > 0;
   return {
-    items: lines, owned, branch, budget, total, fullAt, issues, ready,
-    holdUrl: items.length && (branch || fullAt[0]) ? link('/giu', { mon: items.map((i) => i.variant.code + (i.qty > 1 ? `:${i.qty}` : '')).join(','), cn: branch && fullAt.includes(branch) ? branch : (fullAt[0] ?? branch) }) : null,
+    items: lines, missingItems, partial, requested, owned, branch, budget, total, fullAt, issues, ready,
+    holdUrl: ready && fullAt.length ? link('/giu', { mon, cn: branch || fullAt[0] }) : null,
   };
 }
 

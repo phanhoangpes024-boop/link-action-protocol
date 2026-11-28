@@ -13,7 +13,7 @@ import { availability, evaluateHold, commitHold, loadHold, holdState, cancelHold
 import { evaluateOutfit, suggestOutfits } from './outfit.js';
 import { createAuth } from './auth.js';
 import { imageUrl, productSvg } from './images.js';
-import { makeLink, shopActions, shopManifest, shopLlmsTxt, productJsonLd } from './lap.js';
+import { makeLink, shopActions, shopManifest, shopLlmsTxt, productJsonLd, agentBrief } from './lap.js';
 import { parseDesign, quoteFor, designParams } from '../public/js/lib/tee.js';
 import * as view from './render.js';
 
@@ -117,6 +117,11 @@ export function createShop({ dbPath = ':memory:', publicBaseUrl = '', secret = '
     return c.body(svg);
   });
 
+  // INV-9: catalog, search and HTML use the same color-specific asset resolver.
+  const catalogImage = (c, p, color) => ({
+    url: baseOf(c) + imageUrl(p.code, color), type: 'product', primary: color === p.colors[0], color,
+  });
+
   // ---------- Discovery (one source: lap.js and catalog-data.js) ----------
   app.get('/.well-known/lap.json', (c) => c.json(shopManifest(baseOf(c))));
   app.get('/llms.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); return c.body(shopLlmsTxt(baseOf(c))); });
@@ -129,9 +134,10 @@ export function createShop({ dbPath = ':memory:', publicBaseUrl = '', secret = '
     products: PRODUCTS.map((p) => ({
       code: p.code, name: p.name, category: p.cat, price: p.price, material: p.material, fit: p.fit, occasions: p.occasions,
       style_tags: p.tags, pairs_with: p.pairs, pairing_note: p.note, size_chart_cm: p.chart, url: `${baseOf(c)}/sp/${p.code}`,
+      images: p.colors.map((color) => catalogImage(c, p, color)),
       variants: p.colors.flatMap((color) => sizesOf(p).map((size) => {
         const code = variantCode(p.code, color, size);
-        return { code, color, size, image: `${baseOf(c)}${imageUrl(p.code, color)}`, stock: Object.fromEntries(BRANCHES.map((b) => [b.code, avail(code, b.code)])) };
+        return { code, color, size, image: catalogImage(c, p, color).url, stock: Object.fromEntries(BRANCHES.map((b) => [b.code, avail(code, b.code)])) };
       })),
     })),
   }));
@@ -139,9 +145,9 @@ export function createShop({ dbPath = ':memory:', publicBaseUrl = '', secret = '
   app.get('/data/tee-pricing.json', (c) => c.json(pricing));
 
   // ---------- Pages ----------
-  app.get('/', (c) => c.html(view.homePage({ featured: PRODUCTS.filter((p) => ['SM01', 'DM01', 'QK01', 'PL01', 'CV01', 'KH01'].includes(p.code)), user: userOf(c) })));
+  app.get('/', (c) => c.html(view.homePage({ brief: agentBrief(baseOf(c)), featured: PRODUCTS.filter((p) => ['SM01', 'DM01', 'QK01', 'PL01', 'CV01', 'KH01'].includes(p.code)), user: userOf(c) })));
   app.get('/chi-nhanh', (c) => c.html(view.branchesPage({ user: userOf(c) })));
-  app.get('/cho-ai', (c) => c.html(view.aiPage({ base: baseOf(c), actions: shopActions(linkFor(c)), user: userOf(c) })));
+  app.get('/cho-ai', (c) => c.html(view.aiPage({ base: baseOf(c), brief: agentBrief(baseOf(c)), actions: shopActions(linkFor(c)), user: userOf(c) })));
   app.get('/giu-cua-toi', (c) => c.html(view.myHoldsPage({ user: userOf(c) })));
 
   // catalog.search (read)
@@ -162,6 +168,7 @@ export function createShop({ dbPath = ':memory:', publicBaseUrl = '', secret = '
         ...resolution(c, { action: 'catalog.search', risk: 'R0', ready: issues.length === 0, summary: `${results.filter((r) => r.available).length} mẫu còn hàng, ${results.filter((r) => !r.available).length} mẫu hết theo bộ lọc.`, issues }),
         results: results.map((r) => ({
           code: r.product.code, name: r.product.name, price: r.product.price, url: `${baseOf(c)}/sp/${r.product.code}`,
+          images: (filters.color ? [filters.color] : r.product.colors).map((color) => catalogImage(c, r.product, color)),
           available: r.available, in_stock: r.inStock.slice(0, 24),
           alternatives: r.available ? undefined : altFor(r.product).map((a) => ({ variant: a.variant.code, branch: a.branch, difference: a.diff })),
         })),
@@ -186,14 +193,15 @@ export function createShop({ dbPath = ':memory:', publicBaseUrl = '', secret = '
 
   // outfit.view (read)
   app.get('/bo', (c) => {
+    c.header('Vary', 'Accept', { append: true });
     const f = query(c);
     const ev = evaluateOutfit(f, avail, linkFor(c));
     if (wantsJson(c)) {
       return c.json(resolution(c, {
         action: 'outfit.view', risk: 'R0', ready: ev.ready, issues: ev.issues,
-        summary: ev.items.length ? `${ev.items.length} món, tổng ${money(ev.total)}${ev.fullAt.length ? `, còn đủ cả bộ tại ${ev.fullAt.map((b) => BRANCH[b].name).join(', ')}` : ''}.` : 'Chưa có món nào.',
-        understood: { items: ev.items.map((l) => ({ variant: l.variant.code, name: PRODUCT[l.variant.product].name, color: l.variant.color, size: l.variant.size, qty: l.qty, price: l.variant.price, why: l.reason, stock: l.stock, darker: l.swaps.map((s) => s.url) })), owned: ev.owned, total: ev.total, budget: ev.budget || undefined, full_set_at: ev.fullAt },
-        next: ev.holdUrl ? [{ label: 'Giữ cả bộ để thử', url: ev.holdUrl }] : undefined,
+        summary: ev.missingItems ? ev.issues[0].message : ev.partial ? `Tạm tính các dòng hợp lệ: ${money(ev.total)}. Cần sửa dòng lỗi trước khi giữ cả bộ.` : ev.items.length ? `${ev.items.length} món, tổng ${money(ev.total)}${ev.fullAt.length ? `, còn đủ cả bộ tại ${ev.fullAt.map((b) => BRANCH[b].name).join(', ')}` : ''}.` : 'Chưa có món nào.',
+        understood: { requested: ev.requested, items: ev.items.map((l) => ({ variant: l.variant.code, name: PRODUCT[l.variant.product].name, color: l.variant.color, size: l.variant.size, qty: l.qty, price: l.variant.price, why: l.reason, stock: l.stock, darker: l.swaps.map((s) => s.url) })), owned: ev.owned, ...(ev.missingItems ? {} : ev.partial ? { subtotal: ev.total } : { total: ev.total }), budget: ev.budget || undefined, full_set_at: ev.fullAt },
+        next: ev.holdUrl ? [{ label: `Giữ cả bộ tại ${BRANCH[ev.branch || ev.fullAt[0]].name}`, url: ev.holdUrl }] : undefined,
       }));
     }
     return c.html(view.outfitPage({ ev, f, user: userOf(c), link: linkFor(c) }));
@@ -210,14 +218,24 @@ export function createShop({ dbPath = ':memory:', publicBaseUrl = '', secret = '
     const f = query(c);
     const link = linkFor(c);
     const ev = evaluateHold(f, avail, link, now());
-    const expected = Number(f.tong);
-    if (f.tong && expected !== ev.total) ev.issues.push({ code: 'value_updated', param: 'tong', value: f.tong, message: `Tổng chính thức là ${money(ev.total)}, khác con số ${money(expected || 0)} trong link. Shop luôn dùng giá chính thức.` });
-    const ready = ev.items.length > 0 && ev.issues.every((i) => i.code === 'value_updated');
+    // INV-3: compare a quoted amount only with a complete, provider-priced basket.
+    let comparison;
+    if (f.tong && !ev.partial) {
+      const expected = Number(f.tong);
+      if (!/^\d+$/.test(f.tong) || !Number.isSafeInteger(expected)) {
+        ev.issues.push({ code: 'invalid_param', param: 'tong', message: 'Giá tham khảo cần là số nguyên VND.' });
+      } else {
+        const delta = ev.total - expected;
+        comparison = { expected, official: ev.total, delta, currency: SHOP.currency };
+        if (delta) ev.issues.push({ code: 'value_updated', param: 'tong', value: f.tong, message: `Link ghi ${money(expected)}. Theo giá từng món của shop, tổng là ${money(ev.total)}, ${delta > 0 ? 'cao hơn' : 'thấp hơn'} ${money(Math.abs(delta))}.` });
+      }
+    }
+    const ready = ev.ready && ev.issues.every((i) => i.code === 'value_updated');
     if (wantsJson(c)) {
       return c.json(resolution(c, {
         action: 'hold.create', risk: 'R1', ready, issues: ev.issues,
-        summary: ev.branch && ev.items.length ? `Giữ ${ev.items.reduce((n, i) => n + i.qty, 0)} món tại ${BRANCH[ev.branch].name} trong ${SHOP.holdHours} giờ, miễn phí. Tổng giá trị ${money(ev.total)}.` : 'Chưa đủ thông tin để giữ đồ.',
-        understood: { items: ev.items.map((i) => ({ variant: i.variant.code, qty: i.qty, price: i.variant.price })), branch: ev.branch, fitting_at: ev.fitting ? new Date(ev.fitting).toISOString() : undefined, total: ev.total, seen_version: ev.version },
+        summary: ev.partial ? `Tạm tính các dòng hợp lệ: ${money(ev.total)}. Chưa thể giữ đồ.` : ready ? `Giữ ${ev.items.reduce((n, i) => n + i.qty, 0)} món tại ${BRANCH[ev.branch].name} trong ${SHOP.holdHours} giờ, miễn phí. Tổng giá trị ${money(ev.total)}.` : 'Chưa đủ thông tin để giữ đồ.',
+        understood: { requested: ev.requested, price_comparison: comparison, items: ev.items.map((i) => ({ variant: i.variant.code, color: i.variant.color, size: i.variant.size, qty: i.qty, price: i.variant.price, available: i.available })), branch: ev.branch, fitting_at: ev.fitting ? new Date(ev.fitting).toISOString() : undefined, ...(ev.partial ? { subtotal: ev.total } : { total: ev.total }), seen_version: ev.version },
         effects: ready ? [{ type: 'reserve', target: `${ev.items.map((i) => i.variant.code).join(',')} @ ${ev.branch}`, when: 'on_commit', detail: `Giữ ${SHOP.holdHours} giờ, miễn phí, tự hết hạn.` }] : undefined,
         commit: { via: 'page', consent: 'interactive' },
       }));

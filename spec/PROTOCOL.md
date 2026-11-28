@@ -206,6 +206,8 @@ Signed receipts (optional). A Provider MAY sign receipts so the Principal holds 
 
 Issue object: `{"code": "...", "param": "...", "value": "...", "message": "...", "suggestions": [{"label": "...", "url": "..."}]}`. Codes: Appendix B.
 
+For multi-item actions, the resolution MUST account for every requested line with its resolved identity and quantity or an issue attributable to that line (INV-5). A partial subtotal MUST be identified as such. Providers and agents MUST NOT present a commit or continuation for a silently reduced set. Proposed changes to items, quantities or locations MUST be explicit and reviewed before committing the revised request. Inventory and prices MUST be recomputed at commit (INV-3).
+
 ### 5.7 Undo and compensation (optional)
 
 An action MAY declare how to reverse it: `"undo": {"action": "post.delete", "within_seconds": 300}`. `action` names another action in the same manifest that reverses the effect; `within_seconds` is how long the reversal is guaranteed to be available (absent means no time limit). The receipt of a committed action that declares `undo` MUST include `links.undo`, an Intent Link of the undo action that targets this receipt. The undo action follows its own kind and risk: undoing never needs more consent than doing.
@@ -318,6 +320,10 @@ Delegation can only narrow authority, never widen it. Delegations MUST be logged
 - MUST allow discovery surfaces (`/.well-known/`, `/llms.txt`, resolve URLs) to be fetched by user-initiated agent fetchers. Blocking training crawlers is the Provider's choice; blocking user-initiated fetchers breaks the protocol.
 - MUST NOT use `/.well-known/agent-card.json` for this protocol (that path belongs to A2A).
 
+#### Product catalogs
+
+A Provider publishing a product catalog MUST identify its catalog and inventory sources in the manifest (one source may serve both). It MUST publish an image field for each product and identify the applicable image for each visually distinct variant. A published image URL MUST be an absolute HTTP(S) URL that a user-initiated GET can retrieve directly as image content. When no applicable image exists, the field MUST explicitly represent that absence (for example an empty list or null). Machine search results SHOULD include the applicable image or an explicit reference to the corresponding catalog entry.
+
 ### 7.3 Registry (optional)
 
 A registry lists Providers and verification levels. It is never required for conformance. Verification levels: `listed` (self-submitted), `domain` (proved control via DNS TXT `_lap.{domain}` or a token in the manifest), `conformant` (passed automated tests C-01 to C-12), `organization` (legal entity verified), `authority` (public institution). A registry MUST publish its dataset openly and MUST state that `listed` and `domain` say nothing about trustworthiness.
@@ -402,6 +408,9 @@ Rules for AI agents that use this protocol.
 - **AGT-9** After a commit, use the receipt URL to report status when asked.
 - **AGT-10** Presentation: one line summarizing the prepared action, the link, and one line stating that the Principal confirms on the page. Offer prefill once if the action supports it and you have not asked yet.
 
+- **AGT-11 Source fidelity.** Agents MUST preserve the distinction between known and unknown values. Product names and IDs come from the declared catalog, prices from provider product or pricing data, SKU, size and color from the selected variant, and availability from inventory for that variant and location. Action links come from declared templates or provider-supplied links for those actions. Missing, inaccessible or ambiguous values MUST remain unknown or be clarified. A product ID MUST NOT stand in for a variant SKU unless the provider declares that relationship.
+- **AGT-12 Product images.** To show a product, agents MUST use a provider-declared image applicable to the selected product and color. Agents MUST NOT guess a filename, generate a substitute, or silently use another color. Clients with image support SHOULD display the declared image alongside the product. When inline display is unavailable, provide the declared image link, or the product page if the image is missing or known to be inaccessible. Only claim retrieval or display when observed.
+
 Reference reply:
 
 ```
@@ -455,6 +464,8 @@ Want me to prefill your name and phone?
 - **C-16** If an action declares `undo`, the named action exists, and the receipt of a commit carries `links.undo` that reverses the effect within `within_seconds`.
 - **C-17** (L3, delegation) A delegation that widens actions, loosens a constraint, outlives its parent, is signed by the wrong key, or exceeds 3 links produces no effect.
 - **C-18** (signed receipts) The receipt signature verifies against `keys.jwks` and covers every field except `signature`.
+
+- **C-19** (product catalogs) Discover the catalog from the manifest. Check that each product declares its images or their absence, verify each distinct published image URL with a GET and an image decoder, and verify that color-filtered results identify the matching catalog image or entry. For agent clients, exercise missing images, unavailable inventory and a renderer without inline image support. Unknown data stays unknown and the fallback follows AGT-12.
 
 ## 13. Versioning and extension
 

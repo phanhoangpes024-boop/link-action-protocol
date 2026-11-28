@@ -7,7 +7,10 @@ import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { createShop } from '../shop/src/app.js';
-import { SHOP } from '../shop/src/catalog-data.js';
+import { SHOP, PRODUCTS } from '../shop/src/catalog-data.js';
+import { agentBrief } from '../shop/src/lap.js';
+import { openDb } from '../shop/src/db.js';
+import os from 'node:os';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ajv = new Ajv2020({ allErrors: true, strict: false });
@@ -183,7 +186,8 @@ test('C-11 one config value changes the manifest, llms.txt and the page together
     const page = await (await s.get('/giu?mon=SM01-be-M&cn=Q3')).text();
     assert.match(m.actions.find((a) => a.id === 'hold.create').summary, /36 hours/);
     assert.equal(m.actions.find((a) => a.id === 'hold.create').undo.within_seconds, 36 * 3600);
-    assert.match(llms, /36 hours/);
+    assert.match(llms, /Giữ cả bộ 36 giờ/);
+    assert.match(await (await s.get('/')).text(), /Giữ cả bộ 36 giờ/);
     assert.match(page, /36 giờ/);
   } finally {
     SHOP.holdHours = original;
@@ -277,4 +281,149 @@ test('Ask box understands the two demo stories without a model', async () => {
   assert.match(b, /\/ao-nhom#nen=den&amp;chu=trang&amp;truoc=12A3/);
   assert.match(b, /sau=08/);
   assert.match(b, /sl=32/);
+});
+
+test('Mixed baskets preserve every line, give a subtotal and require a full repair', async () => {
+  const s = makeShop();
+  for (const path of ['/bo', '/giu']) {
+    const url = path + '?cn=Q3&mon=SM01-be-M,DM02-typo-M:2';
+    const r = await s.json(url);
+    assert.ok(validateResolution(r), JSON.stringify(validateResolution.errors));
+    assert.equal(r.status, 'invalid');
+    assert.equal(r.understood.requested.length, 2);
+    assert.equal(r.understood.requested[1].issue, 'unknown_code');
+    assert.equal(r.understood.total, undefined);
+    assert.equal(r.understood.subtotal, r.understood.items[0].price);
+    assert.ok(!r.next?.length && !r.effects?.length);
+    const issue = r.issues.find((i) => i.value === 'DM02-typo-M:2');
+    const fix = new URL(issue.suggestions[0].url);
+    assert.equal(fix.pathname, path);
+    assert.match(fix.searchParams.get('mon'), /^SM01-be-M,DM02-[a-z-]+-M:2$/);
+    assert.equal(fix.searchParams.get('cn'), 'Q3');
+    const html = await (await s.get(url)).text();
+    assert.match(html, /Tạm tính các dòng hợp lệ/);
+    assert.doesNotMatch(html, /id="hold-form"|>Giữ cả bộ tại/);
+    for (const darker of r.understood.items[0].darker ?? []) {
+      assert.ok(new URL(darker).searchParams.get('mon').includes('DM02-typo-M:2'));
+    }
+  }
+  assert.equal((await s.hold('SM01-be-M,DM02-typo-M:2', 'Q3')).status, 409);
+  assert.equal(s.count('holds'), 0);
+});
+
+test('Hold price comparison has signed VND difference and malformed amounts stay unknown', async () => {
+  const s = makeShop();
+  const url = '/giu?cn=Q3&mon=SM01-be-M';
+  const total = (await s.json(url)).understood.total;
+  for (const delta of [-40000, 0, 40000]) {
+    const expected = total - delta;
+    const r = await s.json(url + '&tong=' + expected);
+    assert.equal(r.status, 'ready');
+    assert.deepEqual(r.understood.price_comparison, { expected, official: total, delta, currency: 'VND' });
+  }
+  assert.equal((await s.json(url + '&tong=abc')).understood.price_comparison, undefined);
+});
+
+test('Dresses suggested for two units keep size, quantity and local stock before other branches', async () => {
+  const s = makeShop();
+  s.app.db.exec("UPDATE stock SET on_hand=1 WHERE branch='Q3' AND variant LIKE 'DM%-M'");
+  s.app.db.exec("UPDATE stock SET on_hand=2 WHERE branch='Q3' AND variant='DM03-kem-M'");
+  for (const path of ['/bo', '/giu']) {
+    const r = await s.json(path + '?cn=Q3&mon=DM02-xanh-nhat-M:2');
+    assert.equal(r.status, 'unavailable');
+    const fix = new URL(r.issues.find((i) => i.value === 'DM02-xanh-nhat-M').suggestions[0].url);
+    assert.equal(fix.searchParams.get('mon'), 'DM03-kem-M:2');
+    assert.equal(fix.searchParams.get('cn'), 'Q3');
+    assert.equal((await s.json(fix.pathname + fix.search)).status, 'ready');
+  }
+});
+
+test('A missing outfit list has no quoted price and offers a labeled manifest example', async () => {
+  const s = makeShop();
+  const manifest = await (await s.get('/.well-known/lap.json')).json();
+  const example = manifest.actions.find((a) => a.id === 'outfit.view').examples[0].url;
+  for (const path of ['/bo', '/bo?mon=', '/bo?mon=%20&cn=Q3']) {
+    const html = await s.get(path);
+    assert.match(html.headers.get('vary'), /Accept/i);
+    const body = await html.text();
+    assert.match(body, /chưa có danh sách món/);
+    assert.doesNotMatch(body, /0đ|Giữ cả bộ/);
+    const response = await s.get(path, { accept: 'application/vnd.lap+json' });
+    assert.match(response.headers.get('vary'), /Accept/i);
+    const r = await response.json();
+    assert.equal(r.status, 'needs_input');
+    assert.ok(validateResolution(r));
+    assert.equal(r.understood.total, undefined);
+    assert.equal(r.understood.subtotal, undefined);
+    assert.equal(r.next, undefined);
+    assert.equal(r.issues[0].code, 'missing_param');
+    assert.equal(r.issues[0].suggestions[0].url, example);
+  }
+  assert.equal((await s.json(example)).status, 'ready');
+  assert.equal(s.count('holds'), 0);
+});
+
+test('Agent brief: short, first on the home page, complete enough to write every link, and its links are safe', async () => {
+  const s = makeShop();
+  const brief = agentBrief(BASE);
+  assert.ok(brief.length < 4500, `brief is ${brief.length} characters`);
+  const html = await (await s.get('/')).text();
+  const main = html.slice(html.indexOf('<main>'));
+  assert.ok(main.indexOf('cho-tro-ly-ai') < main.indexOf('class="hero"'), 'brief comes before the hero');
+  assert.ok(html.includes('SM01-be-M'), 'brief text is in the HTML');
+  assert.ok((await (await s.get('/llms.txt')).text()).startsWith(brief), 'llms.txt starts with the same brief (INV-9)');
+  const m = await (await s.get('/.well-known/lap.json')).json();
+  for (const a of m.actions) assert.ok(brief.includes(`[${a.id}]`), a.id);
+  for (const p of PRODUCTS) assert.ok(brief.includes(`${p.code} ${p.name}`), p.code);
+  const before = ['holds', 'quotes', 'exchanges'].map(s.count);
+  const urls = [...brief.matchAll(/https?:\/\/\S+/g)].map((x) => new URL(x[0]));
+  assert.ok(urls.length >= m.actions.length);
+  for (const u of urls) assert.ok((await s.get(u.pathname + u.search)).status < 500, u.href);
+  assert.deepEqual(['holds', 'quotes', 'exchanges'].map(s.count), before, 'opening brief links changes nothing (INV-1)');
+});
+
+test('llms.txt is the short brief plus a few lines, not the full reference', async () => {
+  const llms = await (await makeShop().get('/llms.txt')).text();
+  assert.ok(llms.length < agentBrief(BASE).length + 700, `llms.txt is ${llms.length} characters`);
+});
+
+test('A product added after the first start gets stock; existing stock is kept', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nep-')), 'shop.db');
+  let db = openDb(file);
+  db.prepare("UPDATE stock SET on_hand = 42 WHERE variant = 'SM01-be-M' AND branch = 'Q3'").run();
+  db.prepare("DELETE FROM stock WHERE variant LIKE 'AT02-%'").run(); // as if AT02 were new in the catalog
+  db.close();
+  db = openDb(file);
+  assert.ok(db.prepare("SELECT COUNT(*) n FROM stock WHERE variant LIKE 'AT02-%'").get().n > 0, 'new variants seeded');
+  assert.equal(db.prepare("SELECT on_hand FROM stock WHERE variant = 'SM01-be-M' AND branch = 'Q3'").get().on_hand, 42, 'old stock untouched');
+  db.close();
+});
+
+test('Past briefMaxProducts the brief lists categories with a lap=json link that returns the codes', async () => {
+  const s = makeShop();
+  const original = SHOP.briefMaxProducts;
+  try {
+    SHOP.briefMaxProducts = 10;
+    const brief = agentBrief(BASE);
+    // One line per category, so the length no longer grows with the number of products.
+    assert.ok(brief.length < 4500, `category brief is ${brief.length} characters`);
+    assert.ok(!brief.includes('SM04 '), 'not every product is listed');
+    const u = new URL(brief.match(/https?:\/\/\S*\/tim\?loai=so-mi&lap=json/)[0]);
+    const r = await (await s.get(u.pathname + u.search)).text();
+    assert.ok(r.includes('SM04'), 'the category link lists the remaining codes');
+  } finally {
+    SHOP.briefMaxProducts = original;
+  }
+});
+
+test('The brief names the fragment prefill keys of every action that has them (INV-2, INV-9)', async () => {
+  const brief = agentBrief(BASE);
+  const m = await (await makeShop().get('/.well-known/lap.json')).json();
+  for (const a of m.actions.filter((x) => x.fragment?.prefill)) {
+    // The example link right under the action's label carries the prefill keys after #.
+    const lines = brief.split('\n');
+    const line = lines[lines.findIndex((l) => l.startsWith('- ') && l.includes(`[${a.id}]`)) + 1];
+    assert.match(line, /^\s+https?:\/\/[^?#]+\?[^#]+#/, `example link with a fragment for ${a.id}`);
+    for (const local of Object.values(a.fragment.prefill)) assert.ok(line.includes(`${local}=`), `${a.id} ${local}`);
+  }
 });

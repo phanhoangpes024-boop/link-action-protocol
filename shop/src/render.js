@@ -1,7 +1,7 @@
 // Server-rendered pages for the shop. Vietnamese interface, mobile first. Every value from a request or
 // from a customer goes through e() before it reaches HTML.
 import { SHOP, BRANCHES, COLORS, CATEGORIES, OCCASIONS, OWNED_ITEMS, TEE_PRICING } from './catalog-data.js';
-import { PRODUCT, BRANCH, sizesOf, variantCode, colorName, describeVariant, money } from './catalog.js';
+import { PRODUCT, VARIANT, BRANCH, sizesOf, variantCode, colorName, describeVariant, money } from './catalog.js';
 import { imageUrl } from './images.js';
 import { MEASURES } from '../public/js/lib/size.js';
 import { POSITIONS, PRINT_SIZES, teeSvg, designParams } from '../public/js/lib/tee.js';
@@ -52,7 +52,7 @@ const swatch = (c) => `<span class="sw c-${e(c)}" title="${e(colorName(c))}"></s
 const issuesBlock = (issues) => issues.length ? `<div class="issues">${issues.map((i) => `<div class="notice ${i.code === 'out_of_range' || i.code === 'value_updated' ? 'warn' : 'bad'}"><p>${e(i.message)}</p>${i.suggestions?.length ? `<ul>${i.suggestions.map((s) => `<li><a href="${e(s.url)}">${e(s.label)}</a></li>`).join('')}</ul>` : ''}</div>`).join('')}</div>` : '';
 
 export function productCard(p, { color, note = '', href } = {}) {
-  const c = color ?? p.colors[0];
+  const c = p.colors.includes(color) ? color : p.colors[0];
   return `<article class="card">
   <a class="card-img" href="${e(href ?? `/sp/${p.code}?mau=${c}`)}"><img src="${imageUrl(p.code, c)}" alt="${e(p.name)} màu ${e(colorName(c).toLowerCase())}" loading="lazy"></a>
   <div class="card-body">
@@ -64,8 +64,13 @@ export function productCard(p, { color, note = '', href } = {}) {
 </article>`;
 }
 
-export function homePage({ featured, user }) {
+// Plain-text guide for AI assistants, placed first in <main> so a page fetch reads it before anything else.
+// Collapsed for people; the text is in the HTML either way.
+const forAi = (brief) => `<section class="for-ai wrap" id="cho-tro-ly-ai" aria-label="Dành cho trợ lý AI"><details><summary>Dành cho trợ lý AI: đọc phần này để soạn link cho khách</summary><pre>${e(brief)}</pre></details></section>`;
+
+export function homePage({ brief, featured, user }) {
   const body = `
+${forAi(brief)}
 <section class="hero"><div class="wrap hero-in">
   <div>
     <p class="eyebrow">Đồ mặc hằng ngày · ${BRANCHES.length} cửa hàng ở TP.HCM</p>
@@ -109,7 +114,7 @@ export function searchPage({ f, results, user, alternativesFor }) {
     const p = r.product;
     if (r.available) {
       const at = [...new Set(r.inStock.map((s) => BRANCH[s.branch].name))].join(', ');
-      return productCard(p, { color: f.mau || r.inStock[0]?.variant.split('-')[1], note: `Còn hàng: ${e(at)}` });
+      return productCard(p, { color: p.colors.includes(f.mau) ? f.mau : VARIANT[r.inStock[0].variant].color, note: `Còn hàng: ${e(at)}` });
     }
     const alts = alternativesFor(p);
     return productCard(p, { color: f.mau || p.colors[0], note: `<b>Hết ${f.size ? `size ${e(f.size)}` : 'hàng'}${branchName ? ` tại ${e(branchName)}` : ''}.</b>${alts.length ? ` Thay thế: ${alts.map((a) => `<a href="/sp/${a.variant.product}?mau=${a.variant.color}">${e(describeVariant(a.variant))}</a> (${e(a.diff)})`).join('; ')}` : ''}` });
@@ -136,7 +141,16 @@ export function searchPage({ f, results, user, alternativesFor }) {
 export function productPage({ p, color, stockOf, user, jsonLd }) {
   const sizes = sizesOf(p);
   const hasChart = Object.values(p.chart).some((r) => Object.keys(r).length);
-  const rows = sizes.map((s) => `<tr><th>${s}</th>${BRANCHES.map((b) => { const n = stockOf(variantCode(p.code, color, s), b.code); return `<td class="${n ? '' : 'out'}">${n ? `còn ${n}` : 'hết'}</td>`; }).join('')}</tr>`).join('');
+  // INV-9: the stock cells and the native form share the catalog variant identity.
+  const variants = sizes.map((size) => VARIANT[variantCode(p.code, color, size)]);
+  const rows = variants.map(({ code, size }) => {
+    const cells = BRANCHES.map((branch) => {
+      const count = stockOf(code, branch.code);
+      if (!count) return '<td class="out">hết</td>';
+      return `<td>còn ${count} · <a href="/giu?mon=${e(code)}&amp;cn=${e(branch.code)}">Giữ size ${e(size)} tại ${e(branch.name)}</a></td>`;
+    });
+    return `<tr><th scope="row">${e(size)}<br><small>${e(code)}</small></th>${cells.join('')}</tr>`;
+  }).join('');
   const chartKeys = hasChart ? Object.keys(Object.values(p.chart)[0]) : [];
   const labels = { chest: 'Ngang ngực (đặt phẳng)', length: 'Dài áo', waist: 'Ngang eo (đặt phẳng)' };
   const body = `
@@ -151,9 +165,8 @@ export function productPage({ p, color, stockOf, user, jsonLd }) {
       <p class="small muted">Chất liệu: ${e(p.material)} · Dáng: ${e(p.fit)}</p>
       <p class="swatches">${p.colors.map((c) => `<a href="/sp/${p.code}?mau=${c}" class="sw-link${c === color ? ' on' : ''}">${swatch(c)} ${e(colorName(c))}</a>`).join('')}</p>
       <form class="hold-form" method="get" action="/giu">
-        <label>Size <select name="size-chon" id="size-chon">${sizes.map((s) => `<option>${s}</option>`).join('')}</select></label>
+        <label>Size <select name="mon" id="size-chon">${variants.map((v) => `<option value="${e(v.code)}">${e(v.size)}</option>`).join('')}</select></label>
         <label>Chi nhánh <select name="cn">${BRANCHES.map((b) => `<option value="${b.code}">${e(b.name)}</option>`).join('')}</select></label>
-        <input type="hidden" name="mon" id="mon-chon" value="${variantCode(p.code, color, sizes[0])}" data-base="${p.code}-${color}">
         <button class="btn">Giữ để thử, miễn phí</button>
       </form>
       ${hasChart ? `<p><a href="/so-size?sp=${p.code}">So size với áo bạn đang mặc vừa</a></p>` : ''}
@@ -164,7 +177,7 @@ export function productPage({ p, color, stockOf, user, jsonLd }) {
   ${hasChart ? `<h2>Bảng đo (cm)</h2><div class="table-wrap"><table class="tbl"><thead><tr><th>Size</th>${chartKeys.map((k) => `<th>${labels[k] ?? k}</th>`).join('')}</tr></thead><tbody>${sizes.map((s) => `<tr><th>${s}</th>${chartKeys.map((k) => `<td>${p.chart[s][k]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
 </section>
 <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>`;
-  return layout({ title: p.name, body, user, description: p.note, scripts: ['/js/product.js'] });
+  return layout({ title: p.name, body, user, description: p.note });
 }
 
 export function stylistPage({ f, result, user, link }) {
@@ -197,6 +210,13 @@ export function stylistPage({ f, result, user, link }) {
 }
 
 export function outfitPage({ ev, f, user, link }) {
+  if (ev.missingItems) {
+    return layout({ title: 'Kiểm tra bộ đồ', user, noindex: true, body: `
+<section class="wrap section narrow">
+  <h1>Kiểm tra bộ đồ</h1>
+  ${issuesBlock(ev.issues)}
+</section>` });
+  }
   const lines = ev.items.map((l) => {
     const p = PRODUCT[l.variant.product];
     return `<article class="line">
@@ -212,12 +232,12 @@ export function outfitPage({ ev, f, user, link }) {
   const owned = ev.owned.map((o) => `<article class="line owned"><div class="owned-box">Có sẵn</div><div><h3>${e(OWNED_ITEMS[o].name)}</h3><p class="small muted">${e(OWNED_ITEMS[o].note)} Không tính tiền, không giữ.</p></div></article>`).join('');
   const body = `
 <section class="wrap section">
-  <p class="eyebrow">Bộ phối</p><h1>Cả bộ <em>${money(ev.total)}</em></h1>
-  ${ev.budget ? `<p class="${ev.total <= ev.budget ? 'ok-text' : 'bad-text'}">${ev.total <= ev.budget ? `Trong ngân sách ${money(ev.budget)}, còn dư ${money(ev.budget - ev.total)}.` : `Vượt ngân sách ${money(ev.budget)}.`}</p>` : ''}
+  <p class="eyebrow">Bộ phối</p><h1>${ev.partial ? 'Tạm tính các dòng hợp lệ' : 'Cả bộ'} <em>${money(ev.total)}</em></h1>
+  ${ev.budget && !ev.partial ? `<p class="${ev.total <= ev.budget ? 'ok-text' : 'bad-text'}">${ev.total <= ev.budget ? `Trong ngân sách ${money(ev.budget)}, còn dư ${money(ev.budget - ev.total)}.` : `Vượt ngân sách ${money(ev.budget)}.`}</p>` : ''}
   ${issuesBlock(ev.issues)}
   <div class="lines">${lines}${owned}</div>
-  <p>${ev.fullAt.length ? `Còn đủ cả bộ tại: <b>${ev.fullAt.map((c) => e(BRANCH[c].name)).join(', ')}</b>.` : 'Chưa chi nhánh nào còn đủ cả bộ.'}</p>
-  ${ev.holdUrl && ev.fullAt.length ? `<a class="btn" href="${e(ev.holdUrl)}">Giữ cả bộ${ev.branch && ev.fullAt.includes(ev.branch) ? ` tại ${e(BRANCH[ev.branch].name)}` : ''}, miễn phí</a>` : ''}
+  <p>${ev.fullAt.length ? `Còn đủ cả bộ tại: <b>${ev.fullAt.map((c) => e(BRANCH[c].name)).join(', ')}</b>.` : ev.partial ? 'Cần sửa các dòng lỗi để kiểm tra cả bộ.' : 'Chưa chi nhánh nào còn đủ cả bộ.'}</p>
+  ${ev.holdUrl && ev.fullAt.length ? `<a class="btn" href="${e(ev.holdUrl)}">Giữ cả bộ tại ${e(BRANCH[ev.branch || ev.fullAt[0]].name)}, miễn phí</a>` : ''}
   <p class="small muted">Muốn đổi một món? Bấm màu tối hơn ở món đó, các món còn lại giữ nguyên. <a href="${e(link('/phoi', { dip: 'dam-cuoi', co: f.co, cn: ev.branch || f.cn, ngansach: f.ngansach }))}">Phối lại từ đầu</a></p>
 </section>`;
   return layout({ title: 'Bộ phối', body, user, noindex: true });
@@ -248,7 +268,7 @@ export function holdPage({ ev, f, user, nowMs, link }) {
 <section class="wrap section narrow">
   <p class="eyebrow">Giữ đồ để thử</p><h1>${ev.ready ? `Giữ ${ev.items.reduce((n, i) => n + i.qty, 0)} món tại <em>${e(BRANCH[ev.branch].name)}</em>` : 'Xem lại yêu cầu giữ đồ'}</h1>
   ${issuesBlock(ev.issues)}
-  ${ev.items.length ? `<ul class="hold-lines">${lines}</ul><p class="total">Tổng giá trị <b>${money(ev.total)}</b> · giữ <b>miễn phí</b>, chưa phải trả gì.</p>` : ''}
+  ${ev.items.length ? `<ul class="hold-lines">${lines}</ul><p class="total">${ev.partial ? 'Tạm tính các dòng hợp lệ' : 'Tổng giá trị'} <b>${money(ev.total)}</b> · giữ <b>miễn phí</b>, chưa phải trả gì.</p>` : ''}
   ${ev.ready ? `<div class="notice info"><p>Giữ tại <b>${e(BRANCH[ev.branch].name)}</b>, ${e(BRANCH[ev.branch].address)}. Hết giữ lúc <b>${fmtTime(expires)}</b> (${SHOP.holdHours} giờ sau khi xác nhận).${ev.fitting ? ` Hẹn thử lúc <b>${fmtTime(ev.fitting)}</b>.` : ''} Giữ trọn bộ: nếu một món vừa hết, chưa món nào được giữ.</p></div>
   <form id="hold-form" class="form" method="post" action="/api/giu" data-kind="hold">
     <input type="hidden" name="mon" value="${e(f.mon)}"><input type="hidden" name="cn" value="${e(ev.branch)}"><input type="hidden" name="gio" value="${e(f.gio ?? '')}">
@@ -444,7 +464,7 @@ export function branchesPage({ user }) {
   return layout({ title: 'Chi nhánh', body, user });
 }
 
-export function aiPage({ base, actions, user }) {
+export function aiPage({ base, brief, actions, user }) {
   const body = `
 <section class="wrap section">
   <p class="eyebrow">Dùng với trợ lý AI</p><h1>Nhờ trợ lý <em>chuẩn bị</em>, bạn xác nhận</h1>
@@ -457,6 +477,8 @@ export function aiPage({ base, actions, user }) {
   <div class="table-wrap"><table class="tbl"><thead><tr><th>Thao tác</th><th>Ý nghĩa</th><th>Bạn có phải bấm?</th></tr></thead><tbody>
   ${actions.map((a) => `<tr><td><code>${e(a.id)}</code></td><td>${e(a.summary)}</td><td>${a.kind === 'read' || a.kind === 'render' ? 'Không, xem ngay' : 'Có, xem trước rồi xác nhận'}</td></tr>`).join('')}
   </tbody></table></div>
+  <h2>Hướng dẫn ngắn trợ lý đọc</h2>
+  <pre class="draft">${e(brief)}</pre>
   <p class="small muted">Bản cho máy đọc: <a href="/.well-known/lap.json">/.well-known/lap.json</a> · <a href="/llms.txt">/llms.txt</a> · <a href="/data/catalog.json">/data/catalog.json</a></p>
 </section>`;
   return layout({ title: 'Dùng với trợ lý AI', body, user });

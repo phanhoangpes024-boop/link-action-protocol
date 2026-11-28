@@ -78,7 +78,19 @@ export function openDb(dbPath, { now = Date.now() } = {}) {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
   if (!db.prepare('SELECT 1 FROM stock LIMIT 1').get()) seed(db, now);
+  else addNewVariants(db);
   return db;
+}
+
+// Products added to the catalog after the first start get stock rows; existing rows are never touched.
+function addNewVariants(db) {
+  const insert = db.prepare('INSERT OR IGNORE INTO stock (variant, branch, on_hand) VALUES (?, ?, ?)');
+  db.exec('BEGIN');
+  for (const v of VARIANTS) for (const b of BRANCHES) {
+    const key = `${v.code}@${b.code}`;
+    insert.run(v.code, b.code, STOCK_OVERRIDES[key] ?? seededQty(key));
+  }
+  db.exec('COMMIT');
 }
 
 function seed(db, now) {
