@@ -10,7 +10,10 @@ export const DEFAULT_DESIGN = { nen: 'black', chu: 'white', truoc: '12A3', vt: '
 export function parseDesign(params, pricing) {
   const get = (k) => (params.get ? params.get(k) : params[k]) ?? undefined;
   const issues = [];
-  const d = { ...DEFAULT_DESIGN };
+  // The sample texts (12A3 / 08) only fill an empty page. When a link describes a design, a text it leaves out
+  // stays empty: a shopper who asked for no back print must not get "08" on the back.
+  const described = ['nen', 'chu', 'truoc', 'vt', 'co', 'sau', 'cosau'].some((k) => get(k) !== undefined);
+  const d = described ? { ...DEFAULT_DESIGN, truoc: '', sau: '' } : { ...DEFAULT_DESIGN };
   const pickFrom = (key, allowed, label) => {
     const v = get(key);
     if (v === undefined || v === '') return;

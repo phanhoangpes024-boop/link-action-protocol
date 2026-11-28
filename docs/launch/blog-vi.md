@@ -60,6 +60,13 @@ trong cuộc trò chuyện. AI đọc được bản hướng dẫn nhưng khôn
 mới là: mọi thứ AI cần để chọn phải nằm ở đường dẫn cố định ghi sẵn trong bản hướng dẫn (`/catalog/dress.txt`),
 còn link AI tự ghép chỉ để đưa cho người dùng mở.
 
+## Có chạy thật không?
+
+Chúng tôi đưa 20 yêu cầu mua sắm thật cho ChatGPT, Grok, DeepSeek, Claude Haiku và Claude Sonnet. Chỉ biết địa
+chỉ shop thì không AI nào làm đúng nổi một yêu cầu. Có bản hướng dẫn ngắn và trang tồn kho cố định thì đúng 80 đến
+95%. Trên 480 câu trả lời, không AI nào đã đọc tài liệu LAP lại để lộ tên hay số điện thoại vào phần link gửi lên
+máy chủ. Toàn bộ bộ đo, kể cả từng câu trả lời, nằm trong repo.
+
 ## LAP và MCP
 
 Hai giao thức giải hai bài toán khác nhau. MCP nối ứng dụng AI với máy chủ công cụ, mạnh ở dữ liệu riêng tư và công

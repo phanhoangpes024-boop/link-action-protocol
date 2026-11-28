@@ -272,13 +272,15 @@ branch: ${BRANCHES.map((b) => `${b.code} = ${b.name}`).join('; ')}
 category: ${Object.keys(CATEGORIES).join(', ')}
 occasion: ${Object.keys(OCCASIONS).join(', ')}
 owned (things the customer already has; pairing only, never priced or held): ${Object.keys(OWNED_ITEMS).join(', ')}
+measure (size comparison, after #): ${Object.keys(MEASURES).join(', ')} (flat: garment laid flat; garment: its circumference; body: the person)
+tee: shirt_color ${TEE_PRICING.baseColors.join('/')}; text_color ${TEE_PRICING.textColors.join('/')}; position ${Object.keys(POSITIONS).join('/')}; front_size and back_size ${Object.keys(PRINT_SIZES).join('/')}
 
 LINKS
 ${acts.map((a) => `- ${labels[a.id] ?? a.id} [${a.id}]:\n  ${a.examples[0].url.replace(/%2C/gi, ',')}${sampleFragment(a)}`).join('\n')}
 After # come the customer's name, phone and note (${withPrefill}): use only what the customer gave you, otherwise drop the whole # part. Never put them after ?.
 You never need to open a link you built: give it to the customer, the page checks everything.
 
-STOCK (fixed pages, open them exactly as written: every item code, photo and units per branch)
+STOCK (fixed pages, open them exactly as written: every item code, photo and units per branch). If you cannot open them, do not stop: write the link from the PRODUCTS list now; the shop checks stock and offers alternatives.
 ${readCategories().map((k) => `${k}: ${link(`/catalog/${k}.txt`)}`).join('\n')}
 
 ${productsBlock()}

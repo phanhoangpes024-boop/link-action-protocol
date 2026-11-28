@@ -5,3 +5,4 @@ site/data/
 *.log
 .DS_Store
 shop/data/
+bench/results/*.log

@@ -58,6 +58,13 @@ in the conversation. An assistant could read our guide but not check stock with 
 everything an agent chooses from lives at fixed URLs listed in the guide (`/catalog/dress.txt`), and links the agent
 builds are only for the person.
 
+## Does it work?
+
+We gave 20 real shopper requests to ChatGPT, Grok, DeepSeek, Claude Haiku and Claude Sonnet. With only the shop's
+address, none of them got a single one right. With the short guide and the fixed stock pages, they got 80 to 95%
+right. Across 480 answers, no assistant that had read a LAP document leaked a name or phone number into a link that
+reaches the server. The full benchmark, answers included, is in the repository.
+
 ## LAP and MCP
 
 They solve different problems. MCP connects an AI application to tool servers; it shines with private data and rich

@@ -461,3 +461,10 @@ test('The brief names the fragment prefill keys of every action that has them (I
     for (const local of Object.values(a.fragment.prefill)) assert.ok(line.includes(`${local}=`), `${a.id} ${local}`);
   }
 });
+
+test('A tee link that leaves out the back text prints nothing on the back (found by the benchmark)', async () => {
+  const r = await makeShop().json('/tee/quote?shirt_color=navy&text_color=white&front_text=NOVA&position=center&front_size=medium&qty=12');
+  assert.equal(r.understood.design.back_text, '');
+  assert.equal(r.understood.print_back, 0);
+  assert.equal(r.understood.total, 12 * (115000 + 22000) + 80000, 'one printed side, one setup fee');
+});

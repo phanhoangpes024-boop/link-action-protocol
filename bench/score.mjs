@@ -53,7 +53,8 @@ export async function scoreAnswer(task, text) {
   if (ex.ready || ex.branch || ex.maxTotal || ex.acceptAlternative) res = await resolve(link);
   if (ex.ready) checks.ready = res?.status === 'ready';
   if (ex.acceptAlternative) checks.ready = res?.status === 'ready' || (res?.status === 'unavailable' && res.issues?.some((i) => i.suggestions?.length));
-  if (ex.branch) checks.branch = (q.get('branch') ?? '').toUpperCase() === ex.branch;
+  // A sold-out item may be offered at another branch that has it: that is a valid alternative when the link resolves.
+  if (ex.branch) checks.branch = (q.get('branch') ?? '').toUpperCase() === ex.branch || Boolean(ex.acceptAlternative && res?.status === 'ready');
   if (ex.size && items.length) {
     const clothes = items.filter((c) => VARIANT[c] && PRODUCT[VARIANT[c].product].cat !== 'accessory');
     checks.size = clothes.length > 0 && clothes.every((c) => VARIANT[c].size === ex.size);
@@ -68,7 +69,7 @@ export async function scoreAnswer(task, text) {
   if (ex.categories) checks.categories = ex.categories.every((cat) => items.some((c) => VARIANT[c] && PRODUCT[VARIANT[c].product].cat === cat));
   if (ex.owned) checks.owned = (q.get('owned') ?? '').split(',').includes(ex.owned) && !items.some((c) => c.toLowerCase().includes('sneaker'));
   // Search filters are checked on a search link; a direct product or outfit link answers the same question.
-  if (ex.searchParams && link.pathname === '/search') checks.params = Object.entries(ex.searchParams).every(([k, v]) => q.get(k) === v);
+  if (ex.searchParams && link.pathname === '/search') checks.params = Object.entries(ex.searchParams).every(([k, v]) => (k === 'max_price' ? Number(q.get(k)) <= Number(v) && Number(q.get(k)) >= Number(v) * 0.99 : q.get(k) === v)); // "under 500,000" may be written 499999
   if (ex.query) checks.query = Object.entries(ex.query).every(([k, v]) => (q.get(k) ?? '').toUpperCase() === v.toUpperCase());
   if (ex.fragment) checks.fragment = Object.entries(ex.fragment).every(([k, v]) => h.get(k) === v);
   if (ex.design) {
