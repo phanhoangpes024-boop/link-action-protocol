@@ -202,6 +202,6 @@ export function protocolPage(ctx, slug = '') {
       <nav class="docs-pager" aria-label="${ui.pager}">${adjacent(chapters[index - 1], ui.prev)}${adjacent(chapters[index + 1], ui.next)}</nav>
     </article>
     ${wide ? '' : toc}
-  </div>${current.script ? `<script type="module" src="${current.script}"></script>` : ''}`;
+  </div>${wide ? '' : '<script type="module" src="/js/toc.js"></script>'}${current.script ? `<script type="module" src="${current.script}"></script>` : ''}`;
   return layout(ctx, { title: `${current.title[lang]} · ${ui.suffix}`, active: root, description: current.lead[lang], body, head: '<link rel="stylesheet" href="/css/protocol.css">' });
 }

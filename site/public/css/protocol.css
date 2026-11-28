@@ -1,15 +1,21 @@
 /* Docs layout: chapter navigation, content and the table of contents for the current page. */
-.lap-docs { --doc-blue: #263fc0; max-width: 1440px; margin: 0 auto; padding: 0 clamp(20px, 3.8vw, 56px); display: grid; grid-template-columns: 210px minmax(0, 720px) 175px; justify-content: center; align-items: start; gap: clamp(24px, 3.8vw, 58px); color: #252b31; }
+.lap-docs { --doc-blue: #16181d; --doc-hover: rgba(22, 24, 29, .055); max-width: 1440px; margin: 0 auto; padding: 0 clamp(20px, 3.8vw, 56px); display: grid; grid-template-columns: 210px minmax(0, 720px) 175px; justify-content: center; align-items: start; gap: clamp(24px, 3.8vw, 58px); color: #252b31; }
 .docs-side, .docs-toc { position: sticky; top: 12px; padding: 42px 0 16px; }
 .lap-docs nav a, .docs-ref a { text-decoration: none; }
 .docs-side strong, .docs-toc strong, .docs-ref strong { display: block; font-size: 13px; margin-bottom: 10px; font-weight: 680; }
-.docs-side nav a, .docs-ref a, .docs-mobile nav a { display: block; color: #4d555e; padding: 7px 10px; border-radius: 4px; font-size: 14px; line-height: 1.45; }
-.docs-side a:hover, .docs-mobile a:hover, .docs-ref a:hover { background: #eef0f3; }
-.docs-side nav a[aria-current], .docs-mobile nav a[aria-current] { color: var(--doc-blue); background: #e9edfa; font-weight: 650; box-shadow: inset 2px 0 currentColor; }
+.docs-side nav a, .docs-ref a, .docs-mobile nav a { display: block; color: #5b626b; padding: 7px 12px; border-radius: 9px; font-size: 14px; line-height: 1.45; transition: background .18s, color .18s, box-shadow .18s, transform .18s; }
+.docs-side a:hover, .docs-mobile a:hover, .docs-ref a:hover { background: var(--doc-hover); color: var(--ink); }
+.docs-side nav a:active { transform: scale(.98); }
+/* Selected chapter: a raised white pill, no colored bar. */
+.docs-side nav a[aria-current], .docs-mobile nav a[aria-current] { color: var(--ink); background: #fff; font-weight: 650; box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(22, 24, 29, .08); }
 .docs-ref { margin-top: 25px; padding-top: 18px; border-top: 1px solid var(--rule); }
 .docs-toc { font-size: 13px; }
-.docs-toc nav a { display: block; padding: 5px 0 5px 12px; border-left: 1px solid var(--rule); color: #545d66; }
-.docs-toc nav a:hover { color: var(--doc-blue); border-color: var(--doc-blue); }
+/* On this page: a track with a marker that slides to the section being read (toc.js). */
+.docs-toc nav { position: relative; }
+.docs-toc nav a { display: block; padding: 5px 0 5px 14px; border-left: 2px solid var(--line); color: #6b7179; transition: color .2s; }
+.docs-toc nav a:hover { color: var(--ink); }
+.docs-toc nav a.is-active { color: var(--ink); font-weight: 650; }
+.toc-marker { position: absolute; top: 0; left: 0; width: 2px; border-radius: 2px; background: var(--ink); transform: translateY(var(--y, 0)); height: var(--h, 0); transition: transform .35s cubic-bezier(.2, .8, .2, 1), height .35s cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
 .docs-version { display: inline-block; margin-top: 20px; font-size: 12px; color: #596171; text-decoration: none; }
 .docs-mobile { display: none; }
 .docs-article { min-width: 0; padding: 38px 0 32px; color: #383f47; font: 400 16px/1.73 var(--sans); }
@@ -21,7 +27,9 @@
 .docs-article section { margin: 32px 0 0; scroll-margin-top: 20px; }
 .docs-article section h2 { color: #18242d; margin: 0 0 11px; font: 660 clamp(23px, 2vw, 28px)/1.32 var(--sans); letter-spacing: -.035em; }
 .docs-article section p { margin: 0 0 12px; }
-.docs-article a { color: var(--doc-blue); text-underline-offset: 3px; }
+.docs-article a { color: var(--ink); text-decoration-color: #a7c93a; text-decoration-thickness: 2px; text-underline-offset: 3px; transition: background .15s; }
+.docs-article a:hover { background: #eef8cf; }
+.docs-article h2[id], .docs-article section[id] { scroll-margin-top: 84px; }
 .docs-article dt { color: #1e2b36; font-weight: 650; }
 .docs-article dd { margin: 3px 0 18px; }
 .docs-article dl { margin: 0; }

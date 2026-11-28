@@ -16,7 +16,8 @@
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", Consolas, "Roboto Mono", monospace;
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--sans); }
 a { color: var(--link); text-underline-offset: 3px; }
 code, pre, .mono { font-family: var(--mono); }
@@ -122,6 +123,13 @@ input[type=url], input[type=text], input[type=password], input[type=search], tex
 textarea { min-height: 84px; resize: vertical; }
 input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible { outline: 3px solid var(--lime); outline-offset: 1px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; font: inherit; font-weight: 700; padding: 11px 18px; border-radius: 10px; border: 2px solid var(--ink); background: var(--ink); color: var(--lime); cursor: pointer; text-decoration: none; }
+.btn { transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s, background .18s, color .18s; }
+.btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 4px 4px 0 var(--lime); }
+.btn:active:not(:disabled) { transform: translateY(0); box-shadow: 1px 1px 0 var(--lime); }
+.btn.ghost:hover:not(:disabled) { background: var(--ink); color: var(--lime); }
+.btn .ui-icon { transition: transform .18s; }
+.btn:hover .ui-icon { transform: translate(2px, -1px); }
+.btn:focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn.ghost { background: transparent; color: var(--ink); }
 .btn.small { padding: 6px 11px; font-size: .86rem; border-width: 1px; }
