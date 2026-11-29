@@ -4,6 +4,7 @@
 const SHOP = 'https://shop.linkactionprotocol.com';
 const CLINIC = 'https://clinic.linkactionprotocol.com';
 const MAZE = 'https://maze.linkactionprotocol.com';
+const HOUSE = 'https://house.linkactionprotocol.com';
 
 export const DEMOS = [
   {
@@ -221,6 +222,67 @@ export const DEMOS = [
           en: `Solve this level and send me the solution link so I can watch it: ${MAZE}/play?seed=rung-xanh&size=9&theme=forest&keys=1`,
         },
         expect: { vi: 'AI đọc bản đồ dạng chữ trên trang rồi trả link có moves=... Trang tự chạy lại để chấm đúng sai, rồi cho xem lại cả đường đi trong 3D.', en: 'The AI reads the text map on the page and returns a link with moves=... The page replays it, says right or wrong, and shows the run in 3D.' },
+      },
+    ],
+  },
+  {
+    slug: 'house',
+    origin: HOUSE,
+    source: 'https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/house',
+    // Screenshots made in headless Chrome with WebGL (the house is 3D).
+    preview: { desktop: '/images/demo/house-desktop.webp', mobile: '/images/demo/house-mobile.webp' },
+    marks: [0.1, 0.3, 0.52, 0.8],
+    name: { vi: 'Nhà Mơ, bản vẽ thành nhà 3D', en: 'Nhà Mơ: drawings to a 3D house' },
+    tagline: {
+      vi: 'Gửi ảnh bản vẽ mặt bằng hoặc tả ngôi nhà cho AI; AI viết một link, mở ra là có mặt bằng từng tầng, mặt đứng và nhà 3D để xoay xem.',
+      en: 'Send the AI a photo of a floor plan or describe the house; it writes one link that opens floor plans, a front elevation and a 3D house you can turn around.',
+    },
+    lead: {
+      vi: 'AI đọc bản vẽ hoặc lời tả, ghi từng phòng và kích thước vào một đường link. Trang tự xếp phòng nếu chưa có tọa độ, kiểm tra phòng chồng nhau, cầu thang lệch tầng, rồi vẽ mặt bằng có kích thước, mặt đứng và dựng nhà 3D. Bản thiết kế quá dài thì dán vào trang, chỉ lưu trong trình duyệt của bạn. Bản vẽ chỉ để tham khảo ý tưởng, không dùng để thi công.',
+      en: 'The AI reads the drawing or the description and puts each room and its size in one link. The page lays rooms out when no coordinates are given, checks overlaps and stairs that do not line up, then draws dimensioned floor plans, a front elevation and the 3D house. Long plans are pasted into the page and stay in your browser. Drawings are for ideas only, not for construction.',
+    },
+    steps: [
+      { vi: 'Bạn gửi bản vẽ hoặc tả ngôi nhà', en: 'You send a drawing or describe the house' },
+      { vi: 'AI viết bản thiết kế vào link', en: 'The AI writes the plan into a link' },
+      { vi: 'Trang kiểm tra và vẽ mặt bằng', en: 'The page checks it and draws the plans' },
+      { vi: 'Xoay xem nhà 3D, tải về', en: 'Turn the 3D house, download it' },
+    ],
+    phone: {
+      brand: 'Nhà Mơ',
+      ask: { vi: 'Đây là bản vẽ nhà mình (ảnh kèm theo). Dựng 3D giúp mình nhé', en: 'Here is my floor plan (photo attached). Build it in 3D for me' },
+      reply: { vi: 'Nhà 2 tầng trên lô 6x15: gara, phòng khách, bếp; tầng 2 hai phòng ngủ và ban công. Mở link để xem:', en: 'Two floors on a 6x15 lot: garage, living room, kitchen; two bedrooms and a balcony upstairs. Open the link:' },
+      link: 'house.linkactionprotocol.com/plan?lot=6x15&f1=garage:0,0,6,4;living:0,4,6,5;stairs:0,9,2,4;kitchen:2,9,4,4',
+      title: { vi: 'Nhà phố theo bản vẽ', en: 'Town house from the drawing' },
+      total: { vi: '2 tầng · 172,8 m² sàn · mái bằng', en: '2 floors · 172.8 m² floor area · flat roof' },
+      button: { vi: 'Xem nhà 3D', en: 'View in 3D' },
+      done: { vi: 'Đã dựng xong', en: 'Built' },
+      receipt: { vi: 'Mặt bằng, mặt đứng, tải .glb cho Blender', en: 'Plans, elevation, .glb download for Blender' },
+      images: ['/images/demo/house-photo.webp'],
+    },
+    prompts: [
+      {
+        title: { vi: 'Dựng nhà từ bản vẽ', en: 'Build a house from a drawing' },
+        prompt: {
+          vi: `Đọc ${HOUSE}. Đây là bản vẽ mặt bằng nhà mình (gửi kèm ảnh). Đọc kích thước từng phòng rồi dựng thành nhà 3D cho mình xem.`,
+          en: `Read ${HOUSE}. Here is the floor plan of my house (photo attached). Read each room's size and build it in 3D for me.`,
+        },
+        expect: { vi: 'Link có tọa độ từng phòng. Trang vẽ lại mặt bằng để bạn so với bản gốc; sai chỗ nào thì nói AI sửa.', en: 'A link with each room\'s position. The page redraws the plan so you can compare it with the original; tell the AI what to fix.' },
+      },
+      {
+        title: { vi: 'Thiết kế nhà ống', en: 'Design a tube house' },
+        prompt: {
+          vi: `Đọc ${HOUSE} rồi dựng giúp mình nhà ống 3 tầng trên lô 5x20: tầng 1 gara, phòng khách, bếp; tầng 2 hai phòng ngủ có ban công; tầng 3 phòng thờ và sân thượng.`,
+          en: `Read ${HOUSE} and build a 3-storey tube house on a 5x20 lot: garage, living room and kitchen downstairs; two bedrooms with a balcony on the second floor; an altar room and a roof terrace on top.`,
+        },
+        expect: { vi: 'Link chỉ cần liệt kê phòng; trang tự xếp, đặt cầu thang thẳng hàng các tầng, thêm cửa và cửa sổ.', en: 'The link only lists rooms; the page lays them out, lines the stairs up and adds doors and windows.' },
+      },
+      {
+        title: { vi: 'Sửa qua hội thoại', en: 'Change it by chatting' },
+        prompt: {
+          vi: `Đọc ${HOUSE} rồi thiết kế nhà vườn cấp 4 mái ngói trên lô 10x14, có 2 phòng ngủ và sân trước. Sau đó đổi mái thành bốn mái và thêm phòng làm việc.`,
+          en: `Read ${HOUSE} and design a one-storey garden house with a tiled roof on a 10x14 lot, two bedrooms and a front yard. Then change it to a hipped roof and add a study.`,
+        },
+        expect: { vi: 'Hai link: bản đầu và bản đã sửa. Tab Bản thiết kế có nút chép cho AI để sửa tiếp.', en: 'Two links: the first version and the changed one. The plan tab has a button to copy the plan for the AI.' },
       },
     ],
   },
