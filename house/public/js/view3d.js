@@ -1,13 +1,67 @@
-// Nhà Mơ 3D: the house built from the same plan the drawings use (walls, openings, stairs, slabs, roof, furniture).
-import * as THREE from '/vendor/three.js?v=1';
-import { ROOMS, WALLS, WALL_T, floorWalls } from '/js/core.js';
+// Nhà Mơ 3D: the house built from the same plan the drawings use (walls, openings, stairs, slabs, roof, furniture,
+// fence, pool, lift), with materials, a sun that follows the hour, and a walk-through mode.
+import * as THREE from '/vendor/three.js?v=2';
+import { OPTIONS, ROOMS, WALLS, WALL_T, floorWalls, stairFlights } from '/js/core.js';
+import { roofShape } from '/js/roof.js';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SKY = {
-  day: { sky: '#bcd9ee', sun: '#fff4e0', sunI: 2.4, hemi: 1.1, ground: '#7d9a62', night: false },
-  dusk: { sky: '#f0b98a', sun: '#ffb070', sunI: 1.6, hemi: 0.7, ground: '#6b7d55', night: false },
-  night: { sky: '#121a2c', sun: '#8aa0d8', sunI: 0.25, hemi: 0.18, ground: '#2a3324', night: true },
+
+// ---------- procedural textures (one canvas each, repeated in world metres) ----------
+function canvasTex(draw, size = 256) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+const jitter = (hex, k) => { const c = new THREE.Color(hex); c.offsetHSL(0, 0, (Math.random() - 0.5) * k); return '#' + c.getHexString(); };
+const TEX = {
+  // Facades cover 1 x 1 m per repeat.
+  brick: () => canvasTex((g, s) => { g.fillStyle = '#cdbfae'; g.fillRect(0, 0, s, s); const rows = 16, h = s / rows; for (let r = 0; r < rows; r++) for (let x = (r % 2) * -32; x < s; x += 64) { g.fillStyle = jitter('#a5583b', 0.12); g.fillRect(x + 2, r * h + 2, 60, h - 3); } }),
+  stone: () => canvasTex((g, s) => { g.fillStyle = '#8f8a82'; g.fillRect(0, 0, s, s); for (let y = 0; y < s; y += 40) for (let x = -(y % 80); x < s; x += 70 + Math.random() * 40) { g.fillStyle = jitter('#b9b2a5', 0.18); g.fillRect(x + 3, y + 3, 64 + Math.random() * 30, 34); } }),
+  wood: () => canvasTex((g, s) => { for (let x = 0; x < s; x += 32) { g.fillStyle = jitter('#8b5e3c', 0.1); g.fillRect(x, 0, 31, s); g.fillStyle = '#00000022'; g.fillRect(x + 31, 0, 1, s); } }),
+  // Floors cover 1.2 x 1.2 m per repeat.
+  tile: () => canvasTex((g, s) => { g.fillStyle = '#cfc8bc'; g.fillRect(0, 0, s, s); for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { g.fillStyle = jitter('#ece6dc', 0.04); g.fillRect(x * 128 + 2, y * 128 + 2, 124, 124); } }),
+  floorwood: () => canvasTex((g, s) => { for (let y = 0; y < s; y += 22) { const off = Math.random() * s; for (const x of [off - s, off]) { g.fillStyle = jitter('#b88a5a', 0.12); g.fillRect(x, y, s, 21); } g.fillStyle = '#0000001a'; g.fillRect(0, y + 21, s, 1); } }),
+  marble: () => canvasTex((g, s) => { g.fillStyle = '#f2f0ec'; g.fillRect(0, 0, s, s); g.strokeStyle = '#c9c4bd'; g.globalAlpha = 0.5; for (let i = 0; i < 9; i++) { g.lineWidth = Math.random() * 2; g.beginPath(); let x = Math.random() * s, y = 0; g.moveTo(x, y); while (y < s) { x += (Math.random() - 0.5) * 40; y += 20; g.lineTo(x, y); } g.stroke(); } g.globalAlpha = 1; g.fillStyle = '#d8d4cd'; g.fillRect(0, 127, s, 1); g.fillRect(127, 0, 1, s); }),
+  // Roofs cover 1 x 1 m per repeat; the colour is applied by the material.
+  rooftile: () => canvasTex((g, s) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s); for (let r = 0; r < 8; r++) for (let x = (r % 2) * 16; x < s + 32; x += 32) { const y = r * 32; g.fillStyle = `rgb(${Math.round(200 + Math.random() * 40)},${Math.round(200 + Math.random() * 40)},${Math.round(200 + Math.random() * 40)})`; g.beginPath(); g.ellipse(x, y + 26, 16, 26, 0, 0, Math.PI); g.fill(); g.fillStyle = '#00000030'; g.fillRect(x - 16, y + 30, 32, 2); } }),
+  metal: () => canvasTex((g, s) => { for (let x = 0; x < s; x += 16) { const grad = g.createLinearGradient(x, 0, x + 16, 0); grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.5, '#bdbdbd'); grad.addColorStop(1, '#ffffff'); g.fillStyle = grad; g.fillRect(x, 0, 16, s); } }),
+  slate: () => canvasTex((g, s) => { g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, s, s); for (let r = 0; r < 10; r++) for (let x = (r % 2) * -20; x < s; x += 40) { const v = Math.round(190 + Math.random() * 60); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x + 1, r * 26 + 1, 38, 24); } }),
 };
+
+/** Make a BoxGeometry's UVs follow world metres so textures keep their size on every piece. */
+function worldUV(geo, w, h, d, size) {
+  const uv = geo.attributes.uv;
+  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; // +x, -x, +y, -y, +z, -z
+  for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) {
+    const k = f * 4 + i;
+    uv.setXY(k, (uv.getX(k) * dims[f][0]) / size, (uv.getY(k) * dims[f][1]) / size);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+/** Polygons (world points) as one mesh with flat normals and UVs in metres along each face. */
+function polygonsGeometry(polys, size = 1) {
+  const pos = [], uvs = [];
+  for (const pts of polys) {
+    const P = pts.map((p) => new THREE.Vector3(...p));
+    const u = P[1].clone().sub(P[0]).normalize();
+    const n = P[1].clone().sub(P[0]).cross(P[2].clone().sub(P[0])).normalize();
+    const v = n.clone().cross(u);
+    const uvOf = (p) => { const q = p.clone().sub(P[0]); return [q.dot(u) / size, q.dot(v) / size]; };
+    for (let i = 1; i + 1 < P.length; i++) for (const p of [P[0], P[i], P[i + 1]]) { pos.push(p.x, p.y, p.z); uvs.push(...uvOf(p)); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.computeVertexNormals();
+  return g;
+}
 
 function textLabel(text) {
   const c = document.createElement('canvas');
@@ -44,22 +98,34 @@ export function mountHouse(canvas, plan, opts = {}) {
   const [lotW, lotD] = plan.lot;
   const H = plan.height, floors = plan.floors.length;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 400);
+  camera.rotation.order = 'YXZ';
   const house = new THREE.Group(); // everything exported to .glb
   scene.add(house);
 
   // ---------- materials ----------
   const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
-  const outerMat = mat(WALLS[plan.wall].color);
+  const facade = plan.facade ?? 'paint';
+  const outerMat = facade === 'paint' ? mat(WALLS[plan.wall].color) : mat('#ffffff', { map: TEX[facade]() });
+  outerMat.userData.texSize = 1;
   const innerMat = mat('#f6f3ee');
   const slabMat = mat('#d9d4cb');
+  const floorTex = { tile: TEX.tile, wood: TEX.floorwood, marble: TEX.marble }[plan.flooring ?? 'tile']();
+  const floorMat = mat('#ffffff', { map: floorTex, roughness: plan.flooring === 'marble' ? 0.25 : 0.7 });
+  floorMat.userData.texSize = 1.2;
   const woodMat = mat('#9a6b43', { roughness: 0.7 });
   const darkWood = mat('#5b3b25', { roughness: 0.6 });
   const glassMat = new THREE.MeshStandardMaterial({ color: '#9cc6e6', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.45, emissive: new THREE.Color('#ffcf7a'), emissiveIntensity: 0 });
   const metalMat = mat('#3a4048', { metalness: 0.6, roughness: 0.4 });
-  const roofMat = mat('#b8573d', { roughness: 0.75 });
+  const concrete = mat('#cfcac2');
+  const roofColor = OPTIONS.roof_color.colors[plan.roof_color ?? 'red'];
+  const roofTex = { tile: TEX.rooftile, metal: TEX.metal, slate: TEX.slate }[plan.roof_material ?? 'tile']();
+  const roofMat = mat(roofColor, { map: roofTex, roughness: plan.roof_material === 'metal' ? 0.45 : 0.8, metalness: plan.roof_material === 'metal' ? 0.35 : 0, side: THREE.DoubleSide });
+
   const box = (w, h, d, material, x, y, z, parent) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    const geo = new THREE.BoxGeometry(w, h, d);
+    if (material.userData?.texSize) worldUV(geo, w, h, d, material.userData.texSize);
+    const m = new THREE.Mesh(geo, material);
     m.position.set(x, y, z);
     m.castShadow = true; m.receiveShadow = true;
     parent.add(m);
@@ -74,13 +140,13 @@ export function mountHouse(canvas, plan, opts = {}) {
   };
 
   // ---------- ground, street, lot ----------
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(lotW + 60, lotD + 60), mat('#86a56a'));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(lotW + 80, lotD + 80), mat('#86a56a'));
   ground.rotation.x = -Math.PI / 2; ground.position.set(lotW / 2, -0.02, lotD / 2); ground.receiveShadow = true;
   scene.add(ground);
-  const street = new THREE.Mesh(new THREE.PlaneGeometry(lotW + 60, 7), mat('#4b4f55'));
+  const street = new THREE.Mesh(new THREE.PlaneGeometry(lotW + 80, 7), mat('#4b4f55'));
   street.rotation.x = -Math.PI / 2; street.position.set(lotW / 2, -0.01, -5.5); street.receiveShadow = true;
   scene.add(street);
-  box(lotW + 60, 0.12, 2, mat('#c9c3b6'), lotW / 2, 0.04, -1, scene); // sidewalk
+  box(lotW + 80, 0.12, 2, mat('#c9c3b6'), lotW / 2, 0.04, -1, scene); // sidewalk
   const lot = new THREE.Mesh(new THREE.PlaneGeometry(lotW, lotD), mat('#a7b98f'));
   lot.rotation.x = -Math.PI / 2; lot.position.set(lotW / 2, 0, lotD / 2); lot.receiveShadow = true;
   scene.add(lot);
@@ -90,13 +156,21 @@ export function mountHouse(canvas, plan, opts = {}) {
   const labels = new THREE.Group();
   scene.add(labels);
   const nightLights = [];
-  const stairsOf = (k) => plan.floors[k]?.find((r) => r.code === 'stairs');
-  const flight = (r) => { const fw = Math.min(1.2, r.w); const n = Math.max(6, Math.round(H / 0.17)); const run = Math.min(r.d, n * 0.27); return { x0: r.x + r.w - fw, fw, n, run }; };
+  const roomOf = (k, code) => plan.floors[k]?.find((r) => r.code === code);
+  const byId = new Map(plan.floors.flat().map((r) => [r.id, r]));
   const covered = (r, k) => {
     const above = plan.floors[k + 1] ?? [];
     let area = 0;
     for (const a of above) area += Math.max(0, Math.min(r.x + r.w, a.x + a.w) - Math.max(r.x, a.x)) * Math.max(0, Math.min(r.y + r.d, a.y + a.d) - Math.max(r.y, a.y));
     return area >= r.w * r.d * 0.95;
+  };
+  const rectMinus = (r, hole) => {
+    // A rectangle without a hole inside it, as up to four rectangles (plan metres).
+    const out = [];
+    const hx0 = Math.max(r.x, hole.x), hx1 = Math.min(r.x + r.w, hole.x + hole.w), hy0 = Math.max(r.y, hole.y), hy1 = Math.min(r.y + r.d, hole.y + hole.d);
+    if (hx0 >= hx1 || hy0 >= hy1) return [r];
+    out.push({ x: r.x, y: r.y, w: r.w, d: hy0 - r.y }, { x: r.x, y: hy1, w: r.w, d: r.y + r.d - hy1 }, { x: r.x, y: hy0, w: hx0 - r.x, d: hy1 - hy0 }, { x: hx1, y: hy0, w: r.x + r.w - hx1, d: hy1 - hy0 });
+    return out.filter((q) => q.w > 0.05 && q.d > 0.05);
   };
 
   plan.floors.forEach((rooms, k) => {
@@ -107,30 +181,23 @@ export function mountHouse(canvas, plan, opts = {}) {
     levels.push({ level, ceiling });
     const e = k * H;
 
-    // Floor plates; the opening above a flight is left out.
-    const below = stairsOf(k - 1);
+    // Floor plates with the chosen flooring; the hole above the flights from the floor below is left out.
+    const below = roomOf(k - 1, 'stairs');
+    const hole = below ? stairFlights(below, H, plan.stair_type).opening : null;
     for (const r of rooms) {
       const t = 0.12;
-      const color = new THREE.Color(ROOMS[r.code].color).lerp(new THREE.Color('#ffffff'), 0.25);
-      const m = mat(r.code === 'yard' ? '#8fb26f' : color);
-      if (k > 0 && r.code === 'stairs' && below) {
-        const f = flight(below);
-        // Plate everywhere in the stair room except the opening above the flight from the floor below.
-        const pieces = [[r.x, r.y, f.x0 - r.x, r.d], [f.x0, f.run + below.y, f.fw, r.y + r.d - (below.y + f.run)]];
-        for (const [x, y, w, d] of pieces) if (w > 0.05 && d > 0.05) box(w, t, d, m, x + w / 2, e - t / 2 + 0.06, y + d / 2, level);
-      } else {
-        box(r.w, t, r.d, m, r.x + r.w / 2, e - t / 2 + 0.06, r.y + r.d / 2, level);
-      }
-      // Ceiling slab where nothing is built above (open rooms stay open to the sky).
+      const plate = r.code === 'yard' ? mat('#8fb26f') : ROOMS[r.code].open || r.code === 'garage' ? concrete : floorMat;
+      const parts = k > 0 && hole && r.code === 'stairs' ? rectMinus(r, hole) : [r];
+      for (const q of parts) box(q.w, t, q.d, plate, q.x + q.w / 2, e - t / 2 + 0.06, q.y + q.d / 2, level);
       if (!ROOMS[r.code].open && !covered(r, k)) box(r.w + 0.2, 0.16, r.d + 0.2, slabMat, r.x + r.w / 2, e + H - 0.08, r.y + r.d / 2, ceiling);
     }
 
-    // Walls with openings: solid pieces, lintels over doors, sills under windows, then the door or glass itself.
+    // Walls with openings, glass, doors; canopies (ô văng) over outside openings when asked.
     for (const w of floorWalls(plan, k)) {
-      const along = (u0, u1, y0, y1, material, thick) => {
+      const along = (u0, u1, y0, y1, material, thick, shift = 0) => {
         const len = u1 - u0, hgt = y1 - y0;
         if (len < 0.02 || hgt < 0.02) return null;
-        const cx = w.horizontal ? w.x1 + (u0 + u1) / 2 : w.x1, cz = w.horizontal ? w.y1 : w.y1 + (u0 + u1) / 2;
+        const cx = w.horizontal ? w.x1 + (u0 + u1) / 2 : w.x1 + shift, cz = w.horizontal ? w.y1 + shift : w.y1 + (u0 + u1) / 2;
         return box(w.horizontal ? len : thick, hgt, w.horizontal ? thick : len, material, cx, e + (y0 + y1) / 2, cz, level);
       };
       if (w.railing) {
@@ -140,6 +207,9 @@ export function mountHouse(canvas, plan, opts = {}) {
       }
       const thick = w.outer ? WALL_T.outer : WALL_T.inner;
       const material = w.outer ? outerMat : innerMat;
+      // Which side is outside: the low side when the room there is missing or open.
+      const lowRoom = w.a ? byId.get(w.a) : null;
+      const outSign = !lowRoom || ROOMS[lowRoom.code].open ? -1 : 1;
       let from = 0;
       for (const o of [...w.openings].sort((a, b) => a.at - b.at)) {
         const u0 = o.at - o.width / 2, u1 = o.at + o.width / 2;
@@ -152,29 +222,44 @@ export function mountHouse(canvas, plan, opts = {}) {
         } else if (o.kind === 'glass') along(u0, u1, 0.06, o.top, glassMat, 0.03);
         else if (o.kind === 'garage') along(u0, u1, 0.06, o.top, mat('#9da3aa', { metalness: 0.4 }), 0.05);
         else along(u0 + (o.kind === 'front' ? 0 : 0.05), u1, 0.06, o.top, o.kind === 'front' ? darkWood : woodMat, 0.05);
+        if (plan.canopy === 'yes' && w.outer && o.kind !== 'door') along(u0 - 0.2, u1 + 0.2, o.top + 0.12, o.top + 0.2, concrete, 0.6, outSign * 0.4);
         from = u1;
       }
       along(from, w.length, 0, H, material, thick);
     }
 
-    // Stairs: a straight flight up to the next floor along the right side of the stair room.
-    const s = stairsOf(k);
+    // Stairs: straight or U with a half landing, from the shared layout the drawings use.
+    const s = roomOf(k, 'stairs');
     if (s && k < floors - 1) {
-      const f = flight(s), rise = H / f.n, depth = f.run / f.n;
-      for (let i = 0; i < f.n; i++) box(f.fw, rise * (i + 1), depth, mat('#cdbfa8'), f.x0 + f.fw / 2, e + (rise * (i + 1)) / 2, s.y + depth * (i + 0.5), level);
+      const st = stairFlights(s, H, plan.stair_type);
+      const stepMat = mat('#cdbfa8');
+      for (const f of st.flights) {
+        const n = Math.round((st.steps * (f.to - f.from))), rise = (H * (f.to - f.from)) / n, depth = f.d / n;
+        for (let i = 0; i < n; i++) {
+          const z = f.up > 0 ? f.y + depth * (i + 0.5) : f.y + f.d - depth * (i + 0.5);
+          const top = H * f.from + rise * (i + 1);
+          box(f.w, top, depth, stepMat, f.x + f.w / 2, e + top / 2, z, level);
+        }
+      }
+      if (st.landing) { const L = st.landing; box(L.w, 0.15, L.d, stepMat, L.x + L.w / 2, e + H * L.at - 0.075, L.y + L.d / 2, level); }
     }
 
-    // Furniture: a few simple pieces so each room reads at a glance.
+    // Lift: a glass shaft on every floor, the cabin on the ground floor.
+    const lift = roomOf(k, 'elevator');
+    if (lift) {
+      box(lift.w - 0.3, H - 0.1, lift.d - 0.3, mat('#a9c3d6', { transparent: true, opacity: 0.35, roughness: 0.1 }), lift.x + lift.w / 2, e + H / 2, lift.y + lift.d / 2, level);
+      if (k === 0) box(lift.w - 0.5, 2.3, lift.d - 0.5, mat('#b8bcc2', { metalness: 0.6, roughness: 0.3 }), lift.x + lift.w / 2, e + 1.21, lift.y + lift.d / 2, level);
+    }
+
     for (const r of rooms) furnish(r, e, level);
 
-    // Labels above the furniture.
     for (const r of rooms) {
       if (r.code === 'hall') continue;
       const l = textLabel(r.label);
       l.position.set(r.x + r.w / 2, e + 1.9, r.y + r.d / 2);
       l.userData.floor = k;
       labels.add(l);
-      if (!ROOMS[r.code].open && nightLights.length < 14) {
+      if (!ROOMS[r.code].open && nightLights.length < 16) {
         const p = new THREE.PointLight('#ffd59a', 0, Math.max(r.w, r.d) * 1.6, 1.6);
         p.position.set(r.x + r.w / 2, e + H - 0.5, r.y + r.d / 2);
         level.add(p);
@@ -223,7 +308,6 @@ export function mountHouse(canvas, plan, opts = {}) {
         if (r.w > 1.2) box(0.5, 0.85, 0.4, mat('#f2f2f2'), r.x + r.w - 0.4, e + 0.49, back - 0.25, parent);
         break;
       case 'garage': {
-        // Motorbikes, as most Vietnamese garages hold them; a car when the garage is big enough.
         if (r.w >= 3 && r.d >= 4.6) {
           const car = new THREE.Group();
           box(1.8, 0.7, 4.2, mat('#b33a3a', { metalness: 0.5, roughness: 0.4 }), 0, 0.55, 0, car);
@@ -258,6 +342,11 @@ export function mountHouse(canvas, plan, opts = {}) {
       case 'storage':
         for (let i = 0; i < 3; i++) box(0.5, 0.4, 0.4, mat('#c9a77b'), r.x + 0.4, e + 0.26 + i * 0.41, back - 0.3, parent);
         break;
+      case 'pool':
+        // Water a little below the deck, with a coping all round.
+        box(r.w, 0.1, r.d, mat('#e9e4da'), cx, e + 0.05, cz, parent);
+        box(Math.max(0.5, r.w - 0.5), 0.06, Math.max(0.5, r.d - 0.5), new THREE.MeshStandardMaterial({ color: '#3aa0d8', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.85, emissive: new THREE.Color('#0b4f73'), emissiveIntensity: 0.3 }), cx, e + 0.09, cz, parent);
+        break;
       case 'balcony':
       case 'terrace':
         for (let i = 0; i < Math.min(4, Math.floor(r.w / 1.2)); i++) {
@@ -279,58 +368,107 @@ export function mountHouse(canvas, plan, opts = {}) {
   }
 
   // ---------- roof ----------
-  const top = plan.floors[floors - 1] ?? [];
   const roof = new THREE.Group();
   house.add(roof);
-  const enclosedTop = top.filter((r) => !ROOMS[r.code].open);
-  if (enclosedTop.length) {
-    const x0 = Math.min(...enclosedTop.map((r) => r.x)), x1 = Math.max(...enclosedTop.map((r) => r.x + r.w));
-    const z0 = Math.min(...enclosedTop.map((r) => r.y)), z1 = Math.max(...enclosedTop.map((r) => r.y + r.d));
-    const base = floors * H, w = x1 - x0, d = z1 - z0;
-    if (plan.roof === 'flat') {
-      for (const [bw, bd, bx, bz] of [[w, 0.15, x0 + w / 2, z0], [w, 0.15, x0 + w / 2, z1], [0.15, d, x0, z0 + d / 2], [0.15, d, x1, z0 + d / 2]]) box(bw, 0.9, bd, outerMat, bx, base + 0.45, bz, roof);
-    } else if (plan.roof === 'gable') {
-      const rise = Math.min(3, w * 0.35);
-      const shape = new THREE.Shape();
-      shape.moveTo(-w / 2 - 0.35, 0); shape.lineTo(0, rise); shape.lineTo(w / 2 + 0.35, 0); shape.lineTo(-w / 2 - 0.35, 0);
-      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: d + 0.6, bevelEnabled: false }), roofMat);
-      m.position.set(x0 + w / 2, base, z0 - 0.3);
-      m.castShadow = true; roof.add(m);
+  const shape = roofShape(plan);
+  if (shape) {
+    const fp = shape.footprint;
+    if (plan.roof === 'flat' || !shape.faces.length) {
+      for (const [bw, bd, bx, bz] of [[fp.w, 0.15, fp.x0 + fp.w / 2, fp.z0], [fp.w, 0.15, fp.x0 + fp.w / 2, fp.z1], [0.15, fp.d, fp.x0, fp.z0 + fp.d / 2], [0.15, fp.d, fp.x1, fp.z0 + fp.d / 2]]) box(bw, 0.9, bd, outerMat, bx, fp.base + 0.45, bz, roof);
     } else {
-      const rise = Math.min(3, Math.min(w, d) * 0.4);
-      const m = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4), roofMat);
-      m.rotation.y = Math.PI / 4;
-      m.scale.set(w + 0.7, rise, d + 0.7);
-      m.position.set(x0 + w / 2, base + rise / 2, z0 + d / 2);
-      m.castShadow = true; roof.add(m);
+      const slopes = new THREE.Mesh(polygonsGeometry(shape.faces.filter((f) => f.kind === 'roof').map((f) => f.pts), 1), roofMat);
+      slopes.castShadow = true; slopes.receiveShadow = true;
+      roof.add(slopes);
+      const ends = shape.faces.filter((f) => f.kind === 'wall').map((f) => f.pts);
+      if (ends.length) {
+        const endMat = outerMat.clone(); endMat.side = THREE.DoubleSide;
+        const m = new THREE.Mesh(polygonsGeometry(ends, 1), endMat);
+        m.castShadow = true; roof.add(m);
+      }
+      // Ridge and hip caps.
+      for (const [p, q] of shape.lines) {
+        const a = new THREE.Vector3(...p), b = new THREE.Vector3(...q), len = a.distanceTo(b);
+        if (len < 0.05) continue;
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, len, 8), mat(roofColor, { roughness: 0.6 }));
+        cap.position.copy(a.clone().add(b).multiplyScalar(0.5));
+        cap.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+        roof.add(cap);
+      }
     }
   }
+
+  // ---------- fence, gate and driveway ----------
+  const ground1 = plan.floors[0] ?? [];
+  const builtAt = (x, z) => ground1.some((r) => !ROOMS[r.code].open && x > r.x - 0.05 && x < r.x + r.w + 0.05 && z > r.y - 0.05 && z < r.y + r.d + 0.05);
+  const garage = ground1.find((r) => r.code === 'garage');
+  const entrance = garage ?? ground1.filter((r) => !ROOMS[r.code].open).sort((p, q) => p.y - q.y)[0];
+  if (plan.fence && plan.fence !== 'none') {
+    const tall = plan.fence === 'full' ? 1.8 : 1.0;
+    const gateW = garage ? Math.min(3.2, garage.w - 0.4) : 1.6;
+    const gateX = entrance ? entrance.x + entrance.w / 2 : lotW / 2;
+    const fenceMat = plan.facade === 'paint' ? outerMat : mat(WALLS[plan.wall].color);
+    const piece = (x0, z0, x1, z1) => {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      if (len < 0.2) return;
+      const alongX = Math.abs(z1 - z0) < 0.01;
+      const base = plan.fence === 'full' ? 0.5 : tall;
+      box(alongX ? len : 0.15, base, alongX ? 0.15 : len, fenceMat, (x0 + x1) / 2, base / 2, (z0 + z1) / 2, scene);
+      if (plan.fence === 'full') {
+        for (let u = 0; u <= len; u += 0.14) box(0.03, tall - base, 0.03, metalMat, alongX ? x0 + u : x0, base + (tall - base) / 2, alongX ? z0 : z0 + u, scene);
+        for (let u = 0; u <= len + 0.01; u += 2.5) box(0.3, tall + 0.1, 0.3, fenceMat, alongX ? x0 + Math.min(u, len) : x0, (tall + 0.1) / 2, alongX ? z0 : z0 + Math.min(u, len), scene);
+      }
+    };
+    // Front line, with the gate opening in front of the entrance; side lines along the open yard.
+    const gate0 = gateX - gateW / 2, gate1 = gateX + gateW / 2;
+    const run = (from, to, at, horizontal) => {
+      let start = null;
+      for (let u = from; u <= to + 1e-6; u += 0.25) {
+        const x = horizontal ? u : at, z = horizontal ? at : u;
+        const open = !builtAt(x, horizontal ? 0.1 : z) && !(horizontal && u > gate0 && u < gate1);
+        if (open && start === null) start = u;
+        if ((!open || u + 0.25 > to + 1e-6) && start !== null) { const end = open ? to : u; horizontal ? piece(start, at, end, at) : piece(at, start, at, end); start = null; }
+      }
+    };
+    run(0, lotW, 0, true);
+    run(0, lotD, 0, false);
+    run(0, lotD, lotW, false);
+    if (plan.fence === 'full' && !builtAt(gateX, 0.1)) for (let u = gate0; u < gate1; u += 0.12) box(0.035, 1.6, 0.035, metalMat, u, 0.85, 0, scene);
+  }
+  if (garage && garage.y > 0.5) box(Math.min(3, garage.w - 0.4), 0.04, garage.y + 2, mat('#9b968d'), garage.x + garage.w / 2, 0.03, (garage.y - 2) / 2, scene);
 
   // ---------- light, sky, camera ----------
   const hemi = new THREE.HemisphereLight('#ffffff', '#6b7d55', 1);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffffff', 2);
-  sun.position.set(lotW / 2 - 18, 30, -14);
-  sun.target.position.set(lotW / 2, 0, lotD / 2);
   sun.castShadow = true;
-  const span = Math.max(lotW, lotD) * 0.8 + 6;
-  Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: 120 });
+  const span = Math.max(lotW, lotD) * 0.8 + 8;
+  Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: 160 });
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;
+  sun.target.position.set(lotW / 2, 0, lotD / 2);
   scene.add(sun, sun.target);
-
-  function setTime(code) {
-    const t = SKY[code] ?? SKY.day;
-    scene.background = new THREE.Color(t.sky);
-    scene.fog = new THREE.Fog(t.sky, 60, 220);
-    sun.color.set(t.sun); sun.intensity = t.sunI;
-    hemi.intensity = t.hemi; hemi.groundColor.set(t.ground);
-    glassMat.emissiveIntensity = t.night ? 0.9 : 0;
-    for (const p of nightLights) p.intensity = t.night ? 3.5 : 0;
+  const sky = new THREE.Color();
+  // The sun moves east to west over the day (east is +x); before 6 and after 18 it is night and the rooms light up.
+  function setHour(hour) {
+    const h = Math.max(4, Math.min(21, Number(hour)));
+    const k = (h - 6) / 12, angle = Math.PI * Math.min(1, Math.max(0, k));
+    const elev = Math.sin(angle), day = h >= 6 && h <= 18;
+    sun.position.set(lotW / 2 + Math.cos(angle) * 45, Math.max(2, elev * 40), lotD / 2 - 20);
+    sun.intensity = day ? 0.4 + elev * 2.4 : 0.15;
+    sun.color.set(elev < 0.35 && day ? '#ffb070' : day ? '#fff4e0' : '#8aa0d8');
+    const noon = new THREE.Color('#bcd9ee'), dusk = new THREE.Color('#f0b98a'), night = new THREE.Color('#121a2c');
+    if (!day) sky.copy(night); else sky.copy(dusk).lerp(noon, Math.min(1, elev / 0.6));
+    scene.background = sky.clone();
+    scene.fog = new THREE.Fog(sky.getHex(), 70, 260);
+    hemi.intensity = day ? 0.35 + elev * 0.8 : 0.18;
+    glassMat.emissiveIntensity = day ? 0 : 0.9;
+    for (const p of nightLights) p.intensity = day ? 0 : 3.5;
   }
-  setTime('day');
+  const setTime = (code) => setHour({ day: 11, dusk: 17.5, night: 20 }[code] ?? 11);
+  setHour(opts.hour ?? 10);
 
-  const size = Math.max(lotW, lotD, floors * H);
+  const roofTop = shape ? shape.top : 0;
+  const size = Math.max(lotW, lotD, floors * H + roofTop);
   const target = new THREE.Vector3(lotW / 2, Math.min(floors * H, 8) / 2, lotD / 2);
   camera.position.set(lotW / 2 + size * 0.62, floors * H + size * 0.42, -size * 0.55);
   camera.lookAt(target);
@@ -345,7 +483,7 @@ export function mountHouse(canvas, plan, opts = {}) {
   if (opts.demo) controls.enableZoom = false;
   controls.update();
 
-  // Show the house cut open at one floor: hide what is above it and that floor's ceiling.
+  let labelsOn = true;
   function setFloor(which) {
     const n = which === 'all' ? floors : Number(which);
     levels.forEach(({ level, ceiling }, k) => { level.visible = k < n; ceiling.visible = which === 'all' || k < n - 1; });
@@ -354,8 +492,38 @@ export function mountHouse(canvas, plan, opts = {}) {
     if (which !== 'all') controls.target.set(lotW / 2, (n - 1) * H + 1, lotD / 2);
     else controls.target.copy(target);
   }
-  let labelsOn = true;
   function setLabels(on) { labelsOn = on; for (const l of labels.children) l.visible = on; }
+
+  // ---------- walk-through: eye height 1.6 m, keys or buttons to move, drag to look ----------
+  const walk = { on: false, yaw: 0, pitch: 0, keys: new Set(), push: 0, floor: 0 };
+  let saved = null;
+  function setWalk(on, floor = 1) {
+    walk.on = on;
+    controls.enabled = !on;
+    if (on) {
+      saved = { pos: camera.position.clone(), target: controls.target.clone() };
+      walk.floor = Math.max(0, Math.min(floors - 1, floor - 1));
+      const rooms = plan.floors[walk.floor];
+      const start = rooms.find((r) => r.code === 'living') ?? rooms.find((r) => r.code === 'hall') ?? rooms.find((r) => !ROOMS[r.code].open) ?? rooms[0];
+      camera.position.set(start.x + start.w / 2, walk.floor * H + 1.6, start.y + 0.6);
+      walk.yaw = Math.PI; walk.pitch = 0; // facing away from the street, into the house
+      levels.forEach(({ level, ceiling }) => { level.visible = true; ceiling.visible = true; });
+      roof.visible = true;
+      for (const l of labels.children) l.visible = labelsOn && l.userData.floor === walk.floor;
+    } else if (saved) {
+      camera.position.copy(saved.pos); controls.target.copy(saved.target);
+      setFloor('all');
+    }
+  }
+  canvas.addEventListener('pointerdown', (ev) => { if (!walk.on) return; walk.drag = { x: ev.clientX, y: ev.clientY }; canvas.setPointerCapture(ev.pointerId); });
+  canvas.addEventListener('pointermove', (ev) => {
+    if (!walk.on || !walk.drag) return;
+    walk.yaw -= (ev.clientX - walk.drag.x) * 0.005; walk.pitch = Math.max(-0.9, Math.min(0.9, walk.pitch - (ev.clientY - walk.drag.y) * 0.004));
+    walk.drag = { x: ev.clientX, y: ev.clientY };
+  });
+  canvas.addEventListener('pointerup', () => { walk.drag = null; });
+  addEventListener('keydown', (ev) => { if (walk.on && /^(Arrow|Key[WASD])/.test(ev.code)) { walk.keys.add(ev.code); ev.preventDefault(); } });
+  addEventListener('keyup', (ev) => walk.keys.delete(ev.code));
 
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -366,9 +534,20 @@ export function mountHouse(canvas, plan, opts = {}) {
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
-  let frames = 0;
-  function frame() {
-    controls.update();
+  let frames = 0, last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (walk.on) {
+      const k = walk.keys;
+      const fwd = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + walk.push;
+      const turn = (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) - (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0);
+      walk.yaw += turn * dt * 1.6;
+      camera.position.x -= Math.sin(walk.yaw) * fwd * dt * 2.4;
+      camera.position.z -= Math.cos(walk.yaw) * fwd * dt * 2.4;
+      camera.position.x = Math.max(0.2, Math.min(lotW - 0.2, camera.position.x));
+      camera.position.z = Math.max(-3, Math.min(lotD - 0.2, camera.position.z));
+      camera.rotation.set(walk.pitch, walk.yaw, 0);
+    } else controls.update();
     renderer.render(scene, camera);
     frames++;
     requestAnimationFrame(frame);
@@ -376,8 +555,9 @@ export function mountHouse(canvas, plan, opts = {}) {
   requestAnimationFrame(frame);
 
   return {
-    setFloor, setTime, setLabels,
-    stats: () => ({ frames, meshes: (() => { let n = 0; house.traverse((o) => { if (o.isMesh) n++; }); return n; })(), floors }),
+    setFloor, setTime, setHour, setLabels, setWalk,
+    walkPush: (v) => { walk.push = v; },
+    stats: () => ({ frames, meshes: (() => { let n = 0; house.traverse((o) => { if (o.isMesh) n++; }); return n; })(), floors, roof: plan.roof, walking: walk.on }),
     snapshot() { renderer.render(scene, camera); return canvas.toDataURL('image/png'); },
     exportGlb() {
       return new Promise((resolve, reject) => new THREE.GLTFExporter().parse(house, (glb) => resolve(new Blob([glb], { type: 'model/gltf-binary' })), reject, { binary: true }));

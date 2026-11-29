@@ -22,12 +22,32 @@ export const ROOMS = {
   balcony: { name: 'Ban công', color: '#e8eee2', open: true, size: [0, 1.4] },
   terrace: { name: 'Sân thượng', color: '#e8eee2', open: true, size: [0, 4] },
   yard: { name: 'Sân', color: '#deead4', open: true, hub: true, size: [0, 3] },
+  pool: { name: 'Hồ bơi', color: '#a7d8ee', open: true, size: [6, 3] },
+  elevator: { name: 'Thang máy', color: '#d7d8de', size: [2.2, 2.4] },
 };
 export const ROOM_CODES = Object.keys(ROOMS);
 // Words agents often write instead of the declared codes; answered with an issue naming the right one (PROTOCOL 3.4).
-export const ALIASES = { wc: 'bath', toilet: 'bath', bathroom: 'bath', bed: 'bedroom', master: 'bedroom', lounge: 'living', parlor: 'living', stair: 'stairs', staircase: 'stairs', corridor: 'hall', altar: 'worship', study: 'office', garden: 'yard', patio: 'yard', carport: 'garage', roof: 'terrace' };
+export const ALIASES = { wc: 'bath', toilet: 'bath', bathroom: 'bath', bed: 'bedroom', master: 'bedroom', lounge: 'living', parlor: 'living', stair: 'stairs', staircase: 'stairs', corridor: 'hall', altar: 'worship', study: 'office', garden: 'yard', patio: 'yard', carport: 'garage', roof: 'terrace', lift: 'elevator', swimming: 'pool', swimmingpool: 'pool' };
 
-export const ROOFS = { flat: { name: 'Mái bằng, tường chắn mái' }, gable: { name: 'Mái dốc hai mái' }, hip: { name: 'Mái dốc bốn mái' } };
+export const ROOFS = {
+  flat: { name: 'Mái bằng, tường chắn mái' }, gable: { name: 'Mái dốc hai mái' }, hip: { name: 'Mái dốc bốn mái' },
+  shed: { name: 'Mái lệch một mái' }, mansard: { name: 'Mái mansard (dốc gãy bốn phía)' }, gambrel: { name: 'Mái gãy hai mái (gambrel)' },
+};
+// Optional looks and fittings; every one has a default, so a link only names what it changes.
+export const OPTIONS = {
+  ridge: { default: 'auto', codes: { auto: 'Theo cạnh dài', width: 'Nóc chạy ngang mặt tiền', depth: 'Nóc chạy dọc vào trong' } },
+  roof_material: { default: 'tile', codes: { tile: 'Ngói', metal: 'Tôn', slate: 'Ngói phẳng' } },
+  roof_color: { default: 'red', codes: { red: 'Đỏ', brown: 'Nâu', grey: 'Xám', blue: 'Xanh dương', green: 'Xanh lá', black: 'Đen' }, colors: { red: '#b5482f', brown: '#7a4a32', grey: '#6d7177', blue: '#3c5f86', green: '#4c6f4a', black: '#2c2e31' } },
+  facade: { default: 'paint', codes: { paint: 'Sơn', brick: 'Gạch trần', stone: 'Ốp đá', wood: 'Ốp gỗ' } },
+  flooring: { default: 'tile', codes: { tile: 'Gạch men', wood: 'Sàn gỗ', marble: 'Đá hoa' } },
+  windows: { default: 'normal', codes: { small: 'Cửa sổ nhỏ', normal: 'Cửa sổ vừa', large: 'Cửa sổ lớn', full: 'Cửa kính kịch trần' } },
+  stair_type: { default: 'straight', codes: { straight: 'Thang thẳng một vế', u: 'Thang chữ U hai vế, có chiếu nghỉ' } },
+  fence: { default: 'none', codes: { none: 'Không', low: 'Tường rào thấp', full: 'Tường rào cao có cổng sắt' } },
+  canopy: { default: 'no', codes: { no: 'Không', yes: 'Có ô văng che cửa' } },
+};
+// Window sizes: width cap, sill and head heights (metres).
+export const WINDOW_SIZES = { small: [0.9, 1.1, 2.0], normal: [1.6, 0.9, 2.2], large: [2.4, 0.6, 2.4], full: [3, 0.05, 2.6] };
+export const NUMBERS = { pitch: { min: 5, max: 60, default: 30, unit: '°' }, overhang: { min: 0, max: 1.5, default: 0.6, unit: 'm' } };
 export const WALLS = { white: { name: 'Trắng', color: '#f4f1ea' }, cream: { name: 'Kem', color: '#efe2c6' }, grey: { name: 'Xám', color: '#c9c9c4' }, sage: { name: 'Xanh rêu nhạt', color: '#c8d3bf' }, terracotta: { name: 'Đất nung', color: '#d49a76' } };
 
 export const LIMITS = { lot: { min: 3, max: 40 }, floors: 6, rooms: 20, height: { min: 2.6, max: 4.5, default: 3.3 }, title: 50 };
@@ -79,7 +99,7 @@ function buildRows(rooms, lotW, withStairs = false) {
   const rows = [];
   let row = null;
   for (const r of rooms) {
-    if (r.code === 'stairs' && !withStairs) continue;
+    if ((r.code === 'stairs' || r.code === 'elevator') && !withStairs) continue;
     const [dw, dd] = ROOMS[r.code].size;
     // Default widths: a narrow lot (under 1.6 rooms wide) gives the room the whole width.
     let w = r.w ?? (dw && lotW >= dw * 1.6 ? dw : lotW), d = r.d ?? dd;
@@ -114,7 +134,7 @@ function placeRows(rows, y0, scale, lotW, end) {
  * Lay out one automatic floor. With stairs, rows before them fill [0, stairsY] exactly, the stairs take a full-width
  * band, rows after fill the rest. Too deep for the lot: rows shrink evenly (never below 1.5 m), with an issue.
  */
-function layoutFloor(rooms, lotW, lotD, stairs, order, issue, n) {
+function layoutFloor(rooms, lotW, lotD, stairs, order, issue, n, front = 0) {
   // Without a floor above, stairs are just a room in the rows.
   const rows = buildRows(rooms, lotW, !stairs);
   // A row with 1.5 m or more left over gets a hall there instead of stretching a small room across the lot.
@@ -128,12 +148,16 @@ function layoutFloor(rooms, lotW, lotD, stairs, order, issue, n) {
     }
   }
   const total = (list) => list.reduce((t, r) => t + r.depth, 0);
+  // Upper floors start over the ground floor's front wall (no rooms floating over the front yard);
+  // a first row of balconies may stick out in front of it by its own depth.
+  const openRow = rows[0]?.items.every((it) => ROOMS[it.r.code].open);
+  const y0 = round(Math.max(0, front - (openRow ? rows[0].depth : 0)));
   const s = rooms.find((r) => r.code === 'stairs');
   if (!s || !stairs) {
-    const need = total(rows);
-    const scale = need > lotD ? lotD / need : 1;
-    if (scale < 1) issue(`f${n}`, 'out_of_range', `Các phòng tầng ${n} cần ${round(need)} m chiều sâu, lô chỉ có ${lotD} m; đã thu nhỏ đều cho vừa.`);
-    placeRows(rows, 0, scale, lotW);
+    const need = total(rows), room = lotD - y0;
+    const scale = need > room ? room / need : 1;
+    if (scale < 1) issue(`f${n}`, 'out_of_range', `Các phòng tầng ${n} cần ${round(need)} m chiều sâu, chỉ còn ${round(room)} m; đã thu nhỏ đều cho vừa.`);
+    placeRows(rows, y0, scale, lotW);
     return;
   }
   // Which rows go in front of the stairs: the list order on the floor that sets the stairs depth, else the split closest to it.
@@ -141,16 +165,20 @@ function layoutFloor(rooms, lotW, lotD, stairs, order, issue, n) {
   if (order) split = rows.filter((row) => row.first < rooms.indexOf(s)).length;
   else {
     split = 0;
-    let best = Infinity, cum = 0;
+    let best = Infinity, cum = y0;
     for (let k = 0; k <= rows.length; k++) {
       if (Math.abs(cum - stairs.y) < best) { best = Math.abs(cum - stairs.y); split = k; }
       cum += rows[k]?.depth ?? 0;
     }
     if (split === 0 && stairs.y > EPS && rows.length) split = 1;
   }
+  if (stairs.y - y0 < 1) split = 0; // no room in front of the stairs on this floor
   const before = rows.slice(0, split), after = rows.slice(split);
-  if (before.length) placeRows(before, 0, stairs.y / total(before), lotW, stairs.y);
-  Object.assign(s, { x: 0, y: stairs.y, w: lotW, d: stairs.d });
+  if (before.length) placeRows(before, y0, (stairs.y - y0) / total(before), lotW, stairs.y);
+  const lift = rooms.find((r) => r.code === 'elevator');
+  const liftW = lift ? Math.min(2.4, lotW * 0.4) : 0;
+  Object.assign(s, { x: 0, y: stairs.y, w: round(lotW - liftW), d: stairs.d });
+  if (lift) Object.assign(lift, { x: round(lotW - liftW), y: stairs.y, w: round(liftW), d: stairs.d });
   const room = lotD - (stairs.y + stairs.d), need = total(after);
   let scale = 1;
   if (need > room + EPS) {
@@ -195,6 +223,20 @@ export function readPlan(fields) {
   if (!ROOFS[roof]) { issue('roof', 'unknown_code', `Mái chưa có. Chọn: ${Object.keys(ROOFS).join(', ')}.`, fields.roof); roof = 'flat'; }
   let wall = (fields.wall ?? 'white').trim().toLowerCase();
   if (!WALLS[wall]) { issue('wall', 'unknown_code', `Màu tường chưa có. Chọn: ${Object.keys(WALLS).join(', ')}.`, fields.wall); wall = 'white'; }
+  const options = {};
+  for (const [key, spec] of Object.entries(OPTIONS)) {
+    let v = String(fields[key] ?? spec.default).trim().toLowerCase();
+    if (key === 'canopy') v = { 1: 'yes', true: 'yes', 0: 'no', false: 'no' }[v] ?? v;
+    if (!spec.codes[v]) { issue(key, 'unknown_code', `${key} chưa có giá trị "${fields[key]}". Chọn: ${Object.keys(spec.codes).join(', ')}.`, fields[key]); v = spec.default; }
+    options[key] = v;
+  }
+  for (const [key, spec] of Object.entries(NUMBERS)) {
+    options[key] = spec.default;
+    if (fields[key] === undefined) continue;
+    const v = num(fields[key]);
+    if (Number.isNaN(v) || v < spec.min || v > spec.max) issue(key, 'out_of_range', `${key} từ ${spec.min} đến ${spec.max}${spec.unit}.`, fields[key]);
+    else options[key] = v;
+  }
   let title = String(fields.title ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
   if (title.length > LIMITS.title) { issue('title', 'out_of_range', `Tên tối đa ${LIMITS.title} ký tự; đã cắt bớt.`); title = title.slice(0, LIMITS.title); }
 
@@ -236,7 +278,9 @@ export function readPlan(fields) {
         y += d;
       }
     } else if (free.length) {
-      layoutFloor(rooms, lotW, lotD, floors.length > 1 ? stairs : null, i === orderFloor, issue, n);
+      const ground = (floors[0] ?? []).filter((r) => !ROOMS[r.code].open && r.x !== undefined);
+      const front = i > 0 && ground.length ? Math.min(...ground.map((r) => r.y)) : 0;
+      layoutFloor(rooms, lotW, lotD, floors.length > 1 ? stairs : null, i === orderFloor, issue, n, front);
     }
     // Inside the lot.
     for (const r of rooms) {
@@ -251,10 +295,10 @@ export function readPlan(fields) {
     }
   });
 
-  // Stairs must line up from one floor to the next.
-  for (let i = 0; i + 1 < floors.length; i++) {
-    const a = floors[i].find((r) => r.code === 'stairs'), b = floors[i + 1].find((r) => r.code === 'stairs');
-    if (a && b && overlap(a, b) < Math.min(a.w * a.d, b.w * b.d) * 0.5) issue(`f${i + 2}`, 'invalid_param', `Cầu thang tầng ${i + 1} và tầng ${i + 2} không thẳng hàng.`);
+  // Stairs and the lift must line up from one floor to the next.
+  for (const code of ['stairs', 'elevator']) for (let i = 0; i + 1 < floors.length; i++) {
+    const a = floors[i].find((r) => r.code === code), b = floors[i + 1].find((r) => r.code === code);
+    if (a && b && overlap(a, b) < Math.min(a.w * a.d, b.w * b.d) * 0.5) issue(`f${i + 2}`, 'invalid_param', `${ROOMS[code].name} tầng ${i + 1} và tầng ${i + 2} không thẳng hàng.`);
   }
 
   // Names: bedroom 1, bedroom 2... so drawings and the 3D labels read well.
@@ -266,7 +310,7 @@ export function readPlan(fields) {
   const seen = {};
   for (const r of floors.flat()) { seen[r.code] = (seen[r.code] ?? 0) + 1; r.label = ROOMS[r.code].name + (count[r.code] > 1 && r.code !== 'stairs' ? ' ' + seen[r.code] : ''); r.id = `${r.floor}-${r.code}-${seen[r.code]}`; }
 
-  return { plan: { lot: [lotW, lotD], floors, height, roof, wall, title }, issues };
+  return { plan: { lot: [lotW, lotD], floors, height, roof, wall, title, ...options }, issues };
 }
 
 /** The plan written back as link fields (every room with coordinates): what an agent copies to edit it. */
@@ -276,6 +320,8 @@ export function planFields(plan) {
   if (plan.roof !== 'flat') out.roof = plan.roof;
   if (plan.wall !== 'white') out.wall = plan.wall;
   if (plan.height !== LIMITS.height.default) out.height = String(plan.height);
+  for (const [key, spec] of Object.entries(OPTIONS)) if (plan[key] && plan[key] !== spec.default) out[key] = plan[key];
+  for (const [key, spec] of Object.entries(NUMBERS)) if (plan[key] !== undefined && plan[key] !== spec.default) out[key] = String(plan[key]);
   if (plan.title) out.title = plan.title;
   return out;
 }
@@ -335,6 +381,7 @@ export function floorWalls(plan, index) {
   });
 
   const floorNo = index + 1;
+  const frontY = Math.min(...rooms.filter((r) => !ROOMS[r.code].open).map((r) => r.y), Infinity);
   const party = lotW <= 8; // narrow tube house: the side walls touch the neighbours, so no windows there
   const door = (w, width, kind = 'door') => { if (w.length >= width + 0.3) w.openings.push({ at: round(w.length / 2), width, kind, sill: kind === 'window' ? 0.9 : 0, top: kind === 'garage' ? 2.6 : 2.2 }); };
   // Inside doors between rooms that connect, the longest shared wall first.
@@ -352,12 +399,14 @@ export function floorWalls(plan, index) {
     const inside = enclosed(w.ra) ? w.ra : enclosed(w.rb) ? w.rb : null;
     const outside = inside === w.ra ? w.rb : w.ra;
     if (!inside) continue;
-    const street = w.horizontal && w.y1 < EPS;
+    // The street face: the frontmost wall of the ground floor, on the street or on a front yard.
+    const street = floorNo === 1 && w.horizontal && Math.abs(w.y1 - frontY) < EPS && (!outside || outside.code === 'yard') && outside !== inside;
     const side = !w.horizontal && (w.x1 < EPS || w.x1 > lotW - EPS);
-    if (outside && ROOMS[outside.code].open) { if (inside.code !== 'bath' && inside.code !== 'storage') door(w, Math.min(1.6, w.length - 0.4), 'glass'); continue; }
+    if (!street && outside && ROOMS[outside.code].open) { if (inside.code !== 'bath' && inside.code !== 'storage') door(w, Math.min(1.6, w.length - 0.4), 'glass'); continue; }
     if (street && floorNo === 1) { if (inside.code === 'garage') door(w, Math.min(3, w.length - 0.4), 'garage'); else door(w, 1.2, 'front'); continue; }
     if (side && party) continue;
-    if (ROOMS[inside.code].window && w.length >= 1.4) door(w, round(Math.min(1.6, w.length - 0.6)), 'window');
+    const [cap, sill, top] = WINDOW_SIZES[plan.windows ?? 'normal'];
+    if (ROOMS[inside.code].window && w.length >= 1.4) w.openings.push({ at: round(w.length / 2), width: round(Math.min(cap, w.length - 0.6)), kind: 'window', sill, top });
     else if (inside.code === 'bath' && w.length >= 1) door(w, 0.6, 'window');
   }
   // Every room must be reachable: a room with no door gets one to any neighbour.
@@ -424,4 +473,29 @@ export function readPlanText(text) {
     }
   }
   return fields;
+}
+
+/**
+ * Flights of the stairs in a stair room going up one floor (plan metres). Straight: one flight along the right side.
+ * U: two flights side by side with a half landing at the back, when the room is at least 2.2 x 2.6 m.
+ * Returns { flights: [{ x, y, w, d, up: 1 | -1, from, to }], landing, opening } where up is the direction along y,
+ * from/to the share of the floor height, and opening the hole the flights need in the floor above.
+ */
+export function stairFlights(r, height, type = 'straight') {
+  const steps = Math.max(6, Math.round(height / 0.17));
+  if (type === 'u' && r.w >= 2.2 && r.d >= 2.6) {
+    const fw = Math.min(1.2, r.w / 2), right = r.x + r.w;
+    const run = Math.min(r.d - fw, (steps / 2) * 0.27);
+    return {
+      steps,
+      flights: [
+        { x: right - fw, y: r.y, w: fw, d: run, up: 1, from: 0, to: 0.5 },
+        { x: right - 2 * fw, y: r.y, w: fw, d: run, up: -1, from: 0.5, to: 1 },
+      ],
+      landing: { x: right - 2 * fw, y: r.y + run, w: 2 * fw, d: fw, at: 0.5 },
+      opening: { x: right - 2 * fw, y: r.y, w: 2 * fw, d: run },
+    };
+  }
+  const fw = Math.min(1.2, r.w), run = Math.min(r.d, steps * 0.27);
+  return { steps, flights: [{ x: r.x + r.w - fw, y: r.y, w: fw, d: run, up: 1, from: 0, to: 1 }], landing: null, opening: { x: r.x + r.w - fw, y: r.y, w: fw, d: run } };
 }

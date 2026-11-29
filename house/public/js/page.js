@@ -61,7 +61,13 @@ if (canvas && data?.plan) {
   else {
     if (data.demo) view.setLabels(false);
     $('floor-pick')?.addEventListener('change', (ev) => view.setFloor(ev.target.value));
-    $('time-pick')?.addEventListener('change', (ev) => view.setTime(ev.target.value));
+    const hour = $('hour-pick'), out = $('hour-out');
+    hour?.addEventListener('input', () => { view.setHour(hour.value); const h = Number(hour.value); out.textContent = `${Math.floor(h)}:${h % 1 ? '30' : '00'}`; });
+    // Walk-through: on the floor picked (floor 1 for the whole house), with on-screen buttons for touch screens.
+    for (const b of document.querySelectorAll('[data-walk]')) {
+      b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); view.walkPush(Number(b.dataset.walk)); });
+      for (const end of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(end, () => view.walkPush(0));
+    }
     $('labels-pick')?.addEventListener('change', (ev) => view.setLabels(ev.target.checked));
   }
   window.__house = view; // read by the browser test
@@ -80,7 +86,7 @@ document.addEventListener('click', async (ev) => {
   const svgBtn = ev.target.closest('[data-download-svg]');
   if (svgBtn) {
     const svg = svgBtn.closest('figure').querySelector('svg');
-    download(new Blob([svg.outerHTML], { type: 'image/svg+xml' }), `${slug()}-${svgBtn.dataset.downloadSvg === 'elevation' ? 'mat-dung' : 'tang-' + (Number(svgBtn.dataset.downloadSvg) + 1)}.svg`);
+    download(new Blob([svg.outerHTML], { type: 'image/svg+xml' }), `${slug()}-${({ elevation: 'mat-dung-chinh', side: 'mat-dung-ben', roof: 'mat-bang-mai' })[svgBtn.dataset.downloadSvg] ?? 'tang-' + (Number(svgBtn.dataset.downloadSvg) + 1)}.svg`);
   }
   const copy = ev.target.closest('[data-copy]');
   if (copy) {
@@ -92,6 +98,14 @@ document.addEventListener('click', async (ev) => {
   }
   const act = ev.target.closest('[data-act]');
   if (act && view) {
+    if (act.dataset.act === 'walk') {
+      const on = act.getAttribute('aria-pressed') !== 'true';
+      act.setAttribute('aria-pressed', String(on));
+      act.textContent = on ? 'Thoát đi bộ' : 'Đi trong nhà';
+      const pick = $('floor-pick').value;
+      view.setWalk(on, pick === 'all' ? 1 : Number(pick));
+      $('walkpad').hidden = !on;
+    }
     if (act.dataset.act === 'shot') { const url = view.snapshot(); download(await (await fetch(url)).blob(), `${slug()}.png`); }
     if (act.dataset.act === 'gltf') { act.disabled = true; try { download(await view.exportGlb(), `${slug()}.glb`); } finally { act.disabled = false; } }
   }

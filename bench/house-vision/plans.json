@@ -1,0 +1,624 @@
+{
+  "about": "Floor plans with known answers for the Nhà Mơ vision test. Coordinates in metres from the front-left corner of the lot (street side), y going back. flip: the drawing puts the street at the top.",
+  "plans": [
+    {
+      "id": "tube-4x16",
+      "title": "Nhà ống 1 tầng 4x16",
+      "lot": [
+        4,
+        16
+      ],
+      "flip": false,
+      "floors": [
+        [
+          {
+            "code": "garage",
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "d": 4
+          },
+          {
+            "code": "living",
+            "x": 0,
+            "y": 4,
+            "w": 4,
+            "d": 5
+          },
+          {
+            "code": "kitchen",
+            "x": 0,
+            "y": 9,
+            "w": 4,
+            "d": 4
+          },
+          {
+            "code": "bath",
+            "x": 0,
+            "y": 13,
+            "w": 1.5,
+            "d": 3
+          },
+          {
+            "code": "laundry",
+            "x": 1.5,
+            "y": 13,
+            "w": 2.5,
+            "d": 3
+          }
+        ]
+      ]
+    },
+    {
+      "id": "town-5x18",
+      "title": "Nhà phố 2 tầng 5x18",
+      "lot": [
+        5,
+        18
+      ],
+      "flip": false,
+      "floors": [
+        [
+          {
+            "code": "garage",
+            "x": 0,
+            "y": 0,
+            "w": 5,
+            "d": 4.5
+          },
+          {
+            "code": "living",
+            "x": 0,
+            "y": 4.5,
+            "w": 5,
+            "d": 4.5
+          },
+          {
+            "code": "stairs",
+            "x": 0,
+            "y": 9,
+            "w": 1.2,
+            "d": 4.5
+          },
+          {
+            "code": "kitchen",
+            "x": 1.2,
+            "y": 9,
+            "w": 3.8,
+            "d": 4.5
+          },
+          {
+            "code": "bath",
+            "x": 0,
+            "y": 13.5,
+            "w": 2,
+            "d": 2
+          },
+          {
+            "code": "dining",
+            "x": 2,
+            "y": 13.5,
+            "w": 3,
+            "d": 2
+          },
+          {
+            "code": "yard",
+            "x": 0,
+            "y": 15.5,
+            "w": 5,
+            "d": 2.5
+          }
+        ],
+        [
+          {
+            "code": "balcony",
+            "x": 0,
+            "y": 0,
+            "w": 5,
+            "d": 1.2
+          },
+          {
+            "code": "bedroom",
+            "x": 0,
+            "y": 1.2,
+            "w": 5,
+            "d": 4.3
+          },
+          {
+            "code": "hall",
+            "x": 0,
+            "y": 5.5,
+            "w": 3,
+            "d": 3.5
+          },
+          {
+            "code": "bath",
+            "x": 3,
+            "y": 5.5,
+            "w": 2,
+            "d": 3.5
+          },
+          {
+            "code": "stairs",
+            "x": 0,
+            "y": 9,
+            "w": 1.2,
+            "d": 4.5
+          },
+          {
+            "code": "bedroom",
+            "x": 1.2,
+            "y": 9,
+            "w": 3.8,
+            "d": 4.5
+          },
+          {
+            "code": "terrace",
+            "x": 0,
+            "y": 13.5,
+            "w": 5,
+            "d": 4.5
+          }
+        ]
+      ]
+    },
+    {
+      "id": "garden-10x12-flipped",
+      "title": "Nhà vườn 10x12 (mặt đường ở trên)",
+      "lot": [
+        10,
+        12
+      ],
+      "flip": true,
+      "floors": [
+        [
+          {
+            "code": "living",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "d": 5
+          },
+          {
+            "code": "kitchen",
+            "x": 6,
+            "y": 0,
+            "w": 4,
+            "d": 5
+          },
+          {
+            "code": "bedroom",
+            "x": 0,
+            "y": 5,
+            "w": 4,
+            "d": 4
+          },
+          {
+            "code": "bath",
+            "x": 4,
+            "y": 5,
+            "w": 2,
+            "d": 2
+          },
+          {
+            "code": "hall",
+            "x": 4,
+            "y": 7,
+            "w": 2,
+            "d": 2
+          },
+          {
+            "code": "bedroom",
+            "x": 6,
+            "y": 5,
+            "w": 4,
+            "d": 4
+          },
+          {
+            "code": "yard",
+            "x": 0,
+            "y": 9,
+            "w": 10,
+            "d": 3
+          }
+        ]
+      ]
+    },
+    {
+      "id": "house-7x14",
+      "title": "Nhà 2 tầng 7x14",
+      "lot": [
+        7,
+        14
+      ],
+      "flip": false,
+      "floors": [
+        [
+          {
+            "code": "living",
+            "x": 0,
+            "y": 0,
+            "w": 7,
+            "d": 5
+          },
+          {
+            "code": "kitchen",
+            "x": 0,
+            "y": 5,
+            "w": 5,
+            "d": 4
+          },
+          {
+            "code": "stairs",
+            "x": 5,
+            "y": 5,
+            "w": 2,
+            "d": 4
+          },
+          {
+            "code": "bath",
+            "x": 0,
+            "y": 9,
+            "w": 2,
+            "d": 2
+          },
+          {
+            "code": "storage",
+            "x": 0,
+            "y": 11,
+            "w": 2,
+            "d": 1
+          },
+          {
+            "code": "dining",
+            "x": 2,
+            "y": 9,
+            "w": 5,
+            "d": 3
+          },
+          {
+            "code": "yard",
+            "x": 0,
+            "y": 12,
+            "w": 7,
+            "d": 2
+          }
+        ],
+        [
+          {
+            "code": "bedroom",
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "d": 5
+          },
+          {
+            "code": "office",
+            "x": 4,
+            "y": 0,
+            "w": 3,
+            "d": 5
+          },
+          {
+            "code": "hall",
+            "x": 0,
+            "y": 5,
+            "w": 5,
+            "d": 2
+          },
+          {
+            "code": "stairs",
+            "x": 5,
+            "y": 5,
+            "w": 2,
+            "d": 4
+          },
+          {
+            "code": "bath",
+            "x": 0,
+            "y": 7,
+            "w": 2,
+            "d": 2
+          },
+          {
+            "code": "bedroom",
+            "x": 2,
+            "y": 7,
+            "w": 3,
+            "d": 5
+          },
+          {
+            "code": "laundry",
+            "x": 0,
+            "y": 9,
+            "w": 2,
+            "d": 3
+          },
+          {
+            "code": "storage",
+            "x": 5,
+            "y": 9,
+            "w": 2,
+            "d": 3
+          }
+        ]
+      ]
+    },
+    {
+      "id": "villa-20x26",
+      "title": "Biệt thự 3 tầng 20x26",
+      "lot": [
+        20,
+        26
+      ],
+      "flip": false,
+      "floors": [
+        [
+          {
+            "code": "yard",
+            "x": 0,
+            "y": 0,
+            "w": 20,
+            "d": 4
+          },
+          {
+            "code": "garage",
+            "x": 0,
+            "y": 4,
+            "w": 6,
+            "d": 7
+          },
+          {
+            "code": "living",
+            "x": 6,
+            "y": 4,
+            "w": 9,
+            "d": 7
+          },
+          {
+            "code": "office",
+            "x": 15,
+            "y": 4,
+            "w": 5,
+            "d": 4
+          },
+          {
+            "code": "bath",
+            "x": 15,
+            "y": 8,
+            "w": 2,
+            "d": 3
+          },
+          {
+            "code": "storage",
+            "x": 17,
+            "y": 8,
+            "w": 3,
+            "d": 3
+          },
+          {
+            "code": "dining",
+            "x": 0,
+            "y": 11,
+            "w": 6,
+            "d": 6
+          },
+          {
+            "code": "stairs",
+            "x": 6,
+            "y": 11,
+            "w": 3,
+            "d": 6
+          },
+          {
+            "code": "kitchen",
+            "x": 9,
+            "y": 11,
+            "w": 6,
+            "d": 6
+          },
+          {
+            "code": "bedroom",
+            "x": 15,
+            "y": 11,
+            "w": 5,
+            "d": 6
+          },
+          {
+            "code": "laundry",
+            "x": 0,
+            "y": 17,
+            "w": 4,
+            "d": 4
+          },
+          {
+            "code": "bath",
+            "x": 4,
+            "y": 17,
+            "w": 3,
+            "d": 4
+          },
+          {
+            "code": "hall",
+            "x": 7,
+            "y": 17,
+            "w": 2,
+            "d": 4
+          },
+          {
+            "code": "worship",
+            "x": 9,
+            "y": 17,
+            "w": 6,
+            "d": 4
+          },
+          {
+            "code": "bath",
+            "x": 15,
+            "y": 17,
+            "w": 5,
+            "d": 4
+          },
+          {
+            "code": "yard",
+            "x": 0,
+            "y": 21,
+            "w": 20,
+            "d": 5
+          }
+        ],
+        [
+          {
+            "code": "balcony",
+            "x": 0,
+            "y": 2.8,
+            "w": 20,
+            "d": 1.2
+          },
+          {
+            "code": "bedroom",
+            "x": 0,
+            "y": 4,
+            "w": 7,
+            "d": 7
+          },
+          {
+            "code": "bath",
+            "x": 7,
+            "y": 4,
+            "w": 3,
+            "d": 4
+          },
+          {
+            "code": "hall",
+            "x": 7,
+            "y": 8,
+            "w": 3,
+            "d": 3
+          },
+          {
+            "code": "bedroom",
+            "x": 10,
+            "y": 4,
+            "w": 5,
+            "d": 7
+          },
+          {
+            "code": "bedroom",
+            "x": 15,
+            "y": 4,
+            "w": 5,
+            "d": 7
+          },
+          {
+            "code": "office",
+            "x": 0,
+            "y": 11,
+            "w": 6,
+            "d": 6
+          },
+          {
+            "code": "stairs",
+            "x": 6,
+            "y": 11,
+            "w": 3,
+            "d": 6
+          },
+          {
+            "code": "living",
+            "x": 9,
+            "y": 11,
+            "w": 6,
+            "d": 6
+          },
+          {
+            "code": "bath",
+            "x": 15,
+            "y": 11,
+            "w": 5,
+            "d": 3
+          },
+          {
+            "code": "storage",
+            "x": 15,
+            "y": 14,
+            "w": 5,
+            "d": 3
+          },
+          {
+            "code": "bedroom",
+            "x": 0,
+            "y": 17,
+            "w": 6,
+            "d": 4
+          },
+          {
+            "code": "bath",
+            "x": 6,
+            "y": 17,
+            "w": 3,
+            "d": 4
+          },
+          {
+            "code": "terrace",
+            "x": 9,
+            "y": 17,
+            "w": 11,
+            "d": 4
+          }
+        ],
+        [
+          {
+            "code": "terrace",
+            "x": 0,
+            "y": 4,
+            "w": 20,
+            "d": 3
+          },
+          {
+            "code": "worship",
+            "x": 0,
+            "y": 7,
+            "w": 6,
+            "d": 4
+          },
+          {
+            "code": "hall",
+            "x": 6,
+            "y": 7,
+            "w": 3,
+            "d": 4
+          },
+          {
+            "code": "bedroom",
+            "x": 9,
+            "y": 7,
+            "w": 11,
+            "d": 4
+          },
+          {
+            "code": "laundry",
+            "x": 0,
+            "y": 11,
+            "w": 6,
+            "d": 6
+          },
+          {
+            "code": "stairs",
+            "x": 6,
+            "y": 11,
+            "w": 3,
+            "d": 6
+          },
+          {
+            "code": "terrace",
+            "x": 9,
+            "y": 11,
+            "w": 11,
+            "d": 6
+          }
+        ]
+      ]
+    }
+  ]
+}

@@ -70,3 +70,8 @@ section h2{font-size:clamp(1.5rem,2.8vw,2.1rem);margin-bottom:16px;color:var(--g
 .saved{padding-left:1.1rem}.saved li{margin:6px 0}
 @media (max-width:720px){.top nav a:not(.cta){display:none}.hero::after{background:linear-gradient(180deg,#f6f3ec00 20%,#f6f3ecf0 70%)}.hero-copy{padding:180px 0 40px}#house3d:not(.hero-canvas){height:58vh}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.tools3d .hour{display:inline-flex;align-items:center;gap:6px}.tools3d input[type=range]{width:110px;accent-color:var(--green)}
+.tools3d [data-act=walk][aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+.walkpad{position:absolute;right:12px;top:12px;display:flex;gap:6px;align-items:center}
+.walkpad button{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:#ffffffee;font-size:1.1rem;touch-action:none}
+.walkpad span{background:#ffffffe6;border-radius:999px;padding:4px 10px;font-size:.8rem;color:var(--muted)}

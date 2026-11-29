@@ -17,7 +17,7 @@ const JS = 'text/javascript; charset=utf-8';
 // Shared modules are served as they are, so the browser runs the same code as the server.
 const STATIC = {
   '/js/core.js': ['./core.js', JS], '/js/drawing.js': ['./drawing.js', JS], '/js/discovery.js': ['./discovery.js', JS],
-  '/js/resolve.js': ['./resolve.js', JS], '/js/panels.js': ['./panels.js', JS],
+  '/js/resolve.js': ['./resolve.js', JS], '/js/panels.js': ['./panels.js', JS], '/js/roof.js': ['./roof.js', JS],
   '/js/page.js': ['../public/js/page.js', JS], '/js/view3d.js': ['../public/js/view3d.js', JS], '/js/paste.js': ['../public/js/paste.js', JS],
   '/css/house.css': ['../public/css/house.css', 'text/css; charset=utf-8'],
   '/vendor/three.js': ['../public/vendor/three.js', JS], '/vendor/THREE-LICENSE.txt': ['../public/vendor/THREE-LICENSE.txt', 'text/plain; charset=utf-8'],
@@ -44,20 +44,22 @@ function viewer(data) {
   // Tabs: 3D first; the drawings are in the HTML too, so they show without JavaScript and agents can read them.
   return `<section class="viewer">
   <div class="tabs" role="tablist" aria-label="Cách xem">
-    <button type="button" role="tab" aria-selected="true" data-tab="3d">Nhà 3D</button><button type="button" role="tab" aria-selected="false" data-tab="plans">Mặt bằng</button><button type="button" role="tab" aria-selected="false" data-tab="elevation">Mặt đứng</button><button type="button" role="tab" aria-selected="false" data-tab="numbers">Số liệu</button><button type="button" role="tab" aria-selected="false" data-tab="text">Bản thiết kế</button>
+    <button type="button" role="tab" aria-selected="true" data-tab="3d">Nhà 3D</button><button type="button" role="tab" aria-selected="false" data-tab="plans">Mặt bằng</button><button type="button" role="tab" aria-selected="false" data-tab="elevation">Mặt đứng</button><button type="button" role="tab" aria-selected="false" data-tab="roof">Mái</button><button type="button" role="tab" aria-selected="false" data-tab="numbers">Số liệu</button><button type="button" role="tab" aria-selected="false" data-tab="text">Bản thiết kế</button>
   </div>
   <div class="panel panel-3d" data-panel="3d">
     <canvas id="house3d" aria-label="Ngôi nhà 3D. Kéo để xoay, cuộn để phóng to."></canvas>
     <div class="tools3d">
       <label>Tầng <select id="floor-pick"><option value="all">Cả nhà</option>${(data?.plan.floors ?? []).map((_, i) => `<option value="${i + 1}">Tầng ${i + 1}</option>`).join('')}</select></label>
-      <label>Giờ <select id="time-pick"><option value="day">Ban ngày</option><option value="dusk">Hoàng hôn</option><option value="night">Ban đêm</option></select></label>
+      <label class="hour">Giờ <input type="range" id="hour-pick" min="5" max="21" step="0.5" value="10" aria-label="Giờ trong ngày"><output id="hour-out">10:00</output></label>
       <label class="check"><input type="checkbox" id="labels-pick" checked> Tên phòng</label>
-      <button type="button" class="btn small" data-act="shot">Chụp ảnh</button><button type="button" class="btn small" data-act="gltf">Tải 3D (.glb)</button>
+      <button type="button" class="btn small" data-act="walk" aria-pressed="false">Đi trong nhà</button><button type="button" class="btn small" data-act="shot">Chụp ảnh</button><button type="button" class="btn small" data-act="gltf">Tải 3D (.glb)</button>
     </div>
+    <div class="walkpad" id="walkpad" hidden><button type="button" data-walk="1" aria-label="Đi tới">▲</button><button type="button" data-walk="-1" aria-label="Lùi">▼</button><span>Kéo để nhìn quanh · phím mũi tên hoặc W A S D</span></div>
     <p class="nogl" id="nogl" hidden>Máy này chưa chạy được đồ họa 3D. Xem các tab Mặt bằng và Mặt đứng.</p>
   </div>
   <div class="panel" data-panel="plans" hidden>${data ? data.panels.plans : ''}</div>
   <div class="panel" data-panel="elevation" hidden>${data ? data.panels.elevation : ''}</div>
+  <div class="panel" data-panel="roof" hidden>${data ? data.panels.roof : ''}</div>
   <div class="panel" data-panel="numbers" hidden>${data ? data.panels.numbers : ''}</div>
   <div class="panel" data-panel="text" hidden>${data ? data.panels.text : ''}</div>
 </section>`;

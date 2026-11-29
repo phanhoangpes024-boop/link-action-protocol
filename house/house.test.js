@@ -6,7 +6,9 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { serve } from '@hono/node-server';
 import { createHouseApp } from './src/app.js';
-import { ROOMS, ROOM_CODES, floorWalls, planFields, planText, readPlan, readPlanText } from './src/core.js';
+import { NUMBERS, OPTIONS, ROOFS, ROOMS, ROOM_CODES, floorWalls, planFields, planText, readPlan, readPlanText, stairFlights } from './src/core.js';
+import { elevationSvg, roofPlanSvg } from './src/drawing.js';
+import { roofShape } from './src/roof.js';
 import { SAMPLES, planUrl } from './src/discovery.js';
 
 const origin = 'http://house.test';
@@ -74,7 +76,8 @@ test('Sample houses are clean, every room has a door, and the ground floor opens
       const walls = floorWalls(plan, i);
       const doors = walls.filter((w) => w.openings.some((o) => o.kind !== 'window'));
       for (const r of rooms.filter((x) => !ROOMS[x.code].open)) assert.ok(doors.some((w) => w.a === r.id || w.b === r.id), `${s.title}: ${r.id} has a door`);
-      if (i === 0) assert.ok(walls.some((w) => w.y1 === 0 && w.horizontal && w.openings.some((o) => o.kind === 'front' || o.kind === 'garage')), `${s.title}: street door`);
+      const frontY = Math.min(...rooms.filter((r) => !ROOMS[r.code].open).map((r) => r.y));
+      if (i === 0) assert.ok(walls.some((w) => w.y1 === frontY && w.horizontal && w.openings.some((o) => o.kind === 'front' || o.kind === 'garage')), `${s.title}: street door`);
     });
   }
 });
@@ -86,7 +89,7 @@ test('C-04: a broken plan gets issues and a suggestion that opens a clean plan',
     '/plan?lot=6x15&f1=living:0,0,6,5;stairs:0,9,2,4&f2=bedroom:0,0,6,5;stairs:4,9,2,4': /không thẳng hàng/,
     '/plan?lot=5x20&f1=living;kitchen&f2=bedroom': /chưa có cầu thang/,
     '/plan?lot=5x20&f1=living;wc': /dùng "bath"/,
-    '/plan?lot=5x20&f1=living;pool': /chưa có/,
+    '/plan?lot=5x20&f1=living;helipad': /chưa có/,
     '/plan?lot=5x20&f1=living&color=red': /không được hỗ trợ/,
     '/plan?lot=big&f1=living': /lot là rộng x sâu/,
     '/plan?lot=5x20&f1=living&roof=dome': /Mái chưa có/,
@@ -101,6 +104,56 @@ test('C-04: a broken plan gets issues and a suggestion that opens a clean plan',
   }
   const empty = await resolution('/plan');
   assert.equal(empty.status, 'needs_input');
+});
+
+test('Roofs: every type builds closed slopes over the top floor, at the pitch asked, in 3D and in the drawings', () => {
+  for (const roof of Object.keys(ROOFS)) for (const ridge of ['auto', 'width', 'depth']) {
+    const { plan, issues } = readPlan({ lot: '10x14', f1: 'living:6x5;kitchen:4x5;bedroom:5x4;bedroom:5x4;yard:10x2', roof, ridge, pitch: '35', overhang: '0.8' });
+    assert.deepEqual(issues, [], roof);
+    const shape = roofShape(plan);
+    if (roof === 'flat') { assert.equal(shape.faces.length, 0); continue; }
+    const slopes = shape.faces.filter((f) => f.kind === 'roof');
+    assert.ok(slopes.length >= 1, `${roof} has slopes`);
+    for (const f of shape.faces) for (const [x, y, z] of f.pts) {
+      assert.ok(x > -1.6 && x < 11.6 && z > -1.6 && z < 15.6 && y >= plan.height - 2.5 && y < plan.height + 12, `${roof}/${ridge} point inside the lot`);
+    }
+    assert.ok(shape.top > 0.5, `${roof} rises`);
+    assert.match(elevationSvg(plan), /polygon/);
+    assert.match(elevationSvg(plan, { side: 'side' }), /MẶT ĐỨNG BÊN PHẢI/);
+    assert.match(roofPlanSvg(plan), /MẶT BẰNG MÁI/);
+  }
+  // The ridge follows the long side unless the link says otherwise.
+  const long = readPlan({ lot: '6x20', f1: 'living;kitchen;bath', roof: 'gable' }).plan;
+  assert.equal(roofShape(long).alongZ, true);
+  assert.equal(roofShape({ ...long, ridge: 'width' }).alongZ, false);
+});
+
+test('Options: codes and numbers are checked, kept in the plan text, and the lift lines up like the stairs', () => {
+  const fields = { lot: '12x22', f1: 'garage;living;stairs;elevator;kitchen;pool', f2: 'bedroom;stairs;elevator;bedroom;bath' };
+  for (const [key, spec] of Object.entries(OPTIONS)) for (const code of Object.keys(spec.codes)) {
+    const { plan, issues } = readPlan({ ...fields, [key]: code });
+    assert.deepEqual(issues, [], `${key}=${code}`);
+    assert.equal(plan[key], code);
+    if (code !== spec.default) assert.equal(planFields(plan)[key], code, `${key}=${code} kept in the plan text`);
+  }
+  const bad = readPlan({ ...fields, roof_color: 'pink', pitch: '80', facade: 'glass' }).issues.map((i) => i.param);
+  assert.deepEqual(bad.sort(), ['facade', 'pitch', 'roof_color']);
+  const { plan } = readPlan(fields);
+  const lifts = plan.floors.map((f) => f.find((r) => r.code === 'elevator'));
+  assert.deepEqual([lifts[0].x, lifts[0].y], [lifts[1].x, lifts[1].y]);
+  const moved = readPlan({ lot: '12x22', f1: 'living:0,0,12,6;stairs:0,6,3,4;elevator:3,6,2,2', f2: 'bedroom:0,0,12,6;stairs:0,6,3,4;elevator:9,6,2,2' }).issues;
+  assert.ok(moved.some((i) => /Thang máy tầng 1 và tầng 2 không thẳng hàng/.test(i.message)));
+  // U stairs: two flights and a landing, all inside the stair room.
+  const st = stairFlights({ x: 0, y: 9, w: 5, d: 3 }, 3.3, 'u');
+  assert.equal(st.flights.length, 2);
+  for (const f of [...st.flights, st.landing]) assert.ok(f.x >= 0 && f.x + f.w <= 5.001 && f.y >= 9 && f.y + f.d <= 12.001);
+  assert.ok(NUMBERS.pitch.default > 0);
+});
+
+test('Upper floors start over the ground floor, not over the front yard (a balcony may stick out)', () => {
+  const { plan } = readPlan({ lot: '10x20', f1: 'yard:10x5;living;stairs;kitchen', f2: 'balcony:10x1.5;bedroom;stairs;bedroom' });
+  const front = Math.min(...plan.floors[0].filter((r) => r.code !== 'yard').map((r) => r.y));
+  for (const r of plan.floors[1]) assert.ok(r.y >= front - (r.code === 'balcony' ? 1.6 : 0.01), `${r.id} at ${r.y}`);
 });
 
 test('PROTOCOL 3.4: tracking names chat apps add do not break a link', async () => {
@@ -171,6 +224,11 @@ test('Chrome: the 3D house builds, a floor can be cut open, .glb export works, a
   const stats = await page.evaluate(() => window.__house.stats());
   assert.ok(stats.meshes > 100, `meshes ${stats.meshes}`);
   await page.select('#floor-pick', '1');
+  // Walk-through and the hour of day work without errors.
+  await page.click('[data-act=walk]');
+  assert.equal(await page.evaluate(() => window.__house.stats().walking), true);
+  await page.evaluate(() => { const h = document.getElementById('hour-pick'); h.value = '20'; h.dispatchEvent(new Event('input')); });
+  await page.click('[data-act=walk]');
   const glb = await page.evaluate(async () => (await window.__house.exportGlb()).size);
   assert.ok(glb > 10000, `glb ${glb} bytes`);
 

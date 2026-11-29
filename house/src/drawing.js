@@ -1,6 +1,7 @@
 // Technical drawings as SVG strings: a plan per floor and the front elevation. Pure functions, shared by the server
 // (pages that work without JavaScript) and the browser (pasted plans kept in localStorage).
-import { ROOMS, WALLS, WALL_T, floorWalls, fmt } from './core.js';
+import { OPTIONS, ROOFS, ROOMS, WALLS, WALL_T, floorWalls, fmt, stairFlights } from './core.js';
+import { roofShape } from './roof.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const INK = '#23262d', SOFT = '#7d8490';
@@ -21,17 +22,24 @@ export function floorPlanSvg(plan, index, { width = 640 } = {}) {
   for (const r of rooms) {
     out.push(`<rect x="${X(r.x)}" y="${Y(r.y + r.d)}" width="${(r.w * s).toFixed(1)}" height="${(r.d * s).toFixed(1)}" fill="${ROOMS[r.code].color}" opacity="0.75"/>`);
   }
-  // Stairs: treads across a 1.2 m flight on the right of the stair band, arrow pointing up the flight.
+  // Stairs: treads of each flight (straight or U, as the 3D view builds them), an arrow up each flight.
   for (const r of rooms.filter((x) => x.code === 'stairs')) {
-    const fw = Math.min(1.2, r.w), x0 = r.x + r.w - fw, steps = Math.max(6, Math.round(plan.height / 0.17));
-    const run = Math.min(r.d, steps * 0.27);
-    for (let i = 0; i <= steps; i++) {
-      const y = r.y + (run * i) / steps;
-      out.push(`<line x1="${X(x0)}" y1="${Y(y)}" x2="${X(x0 + fw)}" y2="${Y(y)}" stroke="${SOFT}" stroke-width="0.8"/>`);
+    const st = stairFlights(r, plan.height, plan.stair_type);
+    for (const f of st.flights) {
+      const n = Math.max(3, Math.round(st.steps * (f.to - f.from)));
+      for (let i = 0; i <= n; i++) {
+        const y = f.y + (f.d * i) / n;
+        out.push(`<line x1="${X(f.x)}" y1="${Y(y)}" x2="${X(f.x + f.w)}" y2="${Y(y)}" stroke="${SOFT}" stroke-width="0.8"/>`);
+      }
+      const [y0, y1] = f.up > 0 ? [f.y + 0.2, f.y + f.d - 0.2] : [f.y + f.d - 0.2, f.y + 0.2];
+      out.push(`<line x1="${X(f.x + f.w / 2)}" y1="${Y(y0)}" x2="${X(f.x + f.w / 2)}" y2="${Y(y1)}" stroke="${INK}" stroke-width="1.2" marker-end="url(#arrow${index})"/>`);
     }
-    out.push(`<line x1="${X(x0 + fw / 2)}" y1="${Y(r.y + 0.2)}" x2="${X(x0 + fw / 2)}" y2="${Y(r.y + run - 0.2)}" stroke="${INK}" stroke-width="1.2" marker-end="url(#arrow${index})"/>`);
-    out.push(`<text x="${X(x0 + fw / 2)}" y="${Y(r.y) + 13}" font-size="10" text-anchor="middle" fill="${INK}">LÊN</text>`);
+    if (st.landing) out.push(`<rect x="${X(st.landing.x)}" y="${Y(st.landing.y + st.landing.d)}" width="${(st.landing.w * s).toFixed(1)}" height="${(st.landing.d * s).toFixed(1)}" fill="none" stroke="${SOFT}" stroke-width="0.8"/>`);
+    const f0 = st.flights[0];
+    out.push(`<text x="${X(f0.x + f0.w / 2)}" y="${Y(f0.y) + 13}" font-size="10" text-anchor="middle" fill="${INK}">LÊN</text>`);
   }
+  // Lift: the shaft drawn with its cross.
+  for (const r of rooms.filter((x) => x.code === 'elevator')) out.push(`<path d="M ${X(r.x + 0.15)} ${Y(r.y + 0.15)} L ${X(r.x + r.w - 0.15)} ${Y(r.y + r.d - 0.15)} M ${X(r.x + r.w - 0.15)} ${Y(r.y + 0.15)} L ${X(r.x + 0.15)} ${Y(r.y + r.d - 0.15)}" stroke="${SOFT}" stroke-width="0.8" fill="none"/>`);
   // Walls with their openings left out, then door swings and window marks.
   for (const w of walls) {
     const t = (w.outer ? WALL_T.outer : WALL_T.inner) * s;
@@ -95,43 +103,105 @@ export function floorPlanSvg(plan, index, { width = 640 } = {}) {
   return out.join('');
 }
 
-/** Front elevation: each floor's street face with its windows and doors, then the roof. */
-export function elevationSvg(plan, { width = 640 } = {}) {
-  const [lotW] = plan.lot;
+/**
+ * Elevation from the street (side 'front') or from the right (side 'side'): each floor's face with its openings, then
+ * the roof projected from the same polygons the 3D view uses, farthest faces first.
+ */
+export function elevationSvg(plan, { width = 640, side = 'front' } = {}) {
+  const [lotW, lotD] = plan.lot;
   const floors = plan.floors.length, h = plan.height;
-  const roofH = plan.roof === 'flat' ? 0.9 : Math.min(3, lotW * 0.35);
-  const totalH = floors * h + roofH + 0.3;
+  const shape = roofShape(plan);
+  const front = side === 'front';
+  const spanLen = front ? lotW : lotD;
+  // Horizontal axis: x seen from the street; seen from the right side, the street is on the right.
+  const hOf = ([x, , z]) => (front ? x : lotD - z);
+  const depthOf = ([x, , z]) => (front ? z : -x);
+  const faceTop = shape ? Math.max(0, ...shape.faces.flatMap((f) => f.pts.map((p) => p[1]))) : 0;
+  const roofTop = Math.max(floors * h + (shape && !shape.faces.length ? 0.9 : 0), faceTop);
+  const totalH = roofTop + 0.4;
   const pad = { l: 64, r: 40, t: 30, b: 70 };
-  const s = Math.min((width - pad.l - pad.r) / lotW, 520 / totalH, 60);
-  const W = Math.round(lotW * s + pad.l + pad.r), H = Math.round(totalH * s + pad.t + pad.b);
-  const X = (x) => +(pad.l + x * s).toFixed(1), Z = (z) => +(pad.t + (totalH - 0.3 - z) * s).toFixed(1);
-  const wallColor = WALLS[plan.wall].color;
-  const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="plan-svg" role="img" aria-label="Mặt đứng chính" font-family="Segoe UI, Arial, sans-serif"><rect width="${W}" height="${H}" fill="#fbfaf7"/>`];
+  const s = Math.min((width - pad.l - pad.r) / (spanLen + 1.6), 520 / totalH, 60);
+  const W = Math.round((spanLen + 1.6) * s + pad.l + pad.r), H = Math.round(totalH * s + pad.t + pad.b);
+  const X = (u) => +(pad.l + (u + 0.8) * s).toFixed(1), Z = (z) => +(pad.t + (totalH - 0.2 - z) * s).toFixed(1);
+  const wallColor = WALLS[plan.wall].color, roofColor = OPTIONS.roof_color.colors[plan.roof_color ?? 'red'];
+  const label = front ? 'MẶT ĐỨNG CHÍNH' : 'MẶT ĐỨNG BÊN PHẢI';
+  const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="plan-svg" role="img" aria-label="${label}" font-family="Segoe UI, Arial, sans-serif"><rect width="${W}" height="${H}" fill="#fbfaf7"/>`];
   for (let i = 0; i < floors; i++) {
-    const z0 = i * h, rooms = plan.floors[i];
+    const z0 = i * h, rooms = plan.floors[i].filter((r) => !ROOMS[r.code].open);
     if (!rooms.length) continue;
-    const front = Math.min(...rooms.map((r) => r.y));
-    const span = rooms.filter((r) => Math.abs(r.y - front) < 0.05);
-    const x0 = Math.min(...span.map((r) => r.x)), x1 = Math.max(...span.map((r) => r.x + r.w));
-    out.push(`<rect x="${X(x0)}" y="${Z(z0 + h)}" width="${((x1 - x0) * s).toFixed(1)}" height="${(h * s).toFixed(1)}" fill="${wallColor}" stroke="${INK}" stroke-width="1.4"/>`);
-    out.push(`<line x1="${X(x0)}" y1="${Z(z0 + h)}" x2="${X(x1)}" y2="${Z(z0 + h)}" stroke="${INK}" stroke-width="3"/>`);
-    for (const w of floorWalls(plan, i).filter((w) => w.horizontal && Math.abs(w.y1 - front) < 0.05)) {
-      if (w.railing) { out.push(`<rect x="${X(w.x1)}" y="${Z(z0 + 1.05)}" width="${(w.length * s).toFixed(1)}" height="${(1.05 * s).toFixed(1)}" fill="none" stroke="${INK}" stroke-width="1"/>`); continue; }
+    // The floor's outline as seen from this side, then the openings on its outermost wall.
+    const u0 = Math.min(...rooms.map((r) => (front ? r.x : lotD - r.y - r.d))), u1 = Math.max(...rooms.map((r) => (front ? r.x + r.w : lotD - r.y)));
+    out.push(`<rect x="${X(u0)}" y="${Z(z0 + h)}" width="${((u1 - u0) * s).toFixed(1)}" height="${(h * s).toFixed(1)}" fill="${wallColor}" stroke="${INK}" stroke-width="1.4"/>`);
+    out.push(`<line x1="${X(u0)}" y1="${Z(z0 + h)}" x2="${X(u1)}" y2="${Z(z0 + h)}" stroke="${INK}" stroke-width="3"/>`);
+    const face = front ? Math.min(...rooms.map((r) => r.y)) : Math.max(...rooms.map((r) => r.x + r.w));
+    for (const w of floorWalls(plan, i)) {
+      const onFace = front ? w.horizontal && Math.abs(w.y1 - face) < 0.05 : !w.horizontal && Math.abs(w.x1 - face) < 0.05;
+      if (!onFace) continue;
+      if (w.railing) { const a = front ? w.x1 : lotD - w.y2; out.push(`<rect x="${X(a)}" y="${Z(z0 + 1.05)}" width="${(w.length * s).toFixed(1)}" height="${(1.05 * s).toFixed(1)}" fill="none" stroke="${INK}" stroke-width="1"/>`); continue; }
       for (const o of w.openings) {
-        const ox = w.x1 + o.at - o.width / 2;
+        const a = front ? w.x1 + o.at - o.width / 2 : lotD - (w.y1 + o.at + o.width / 2);
         const fill = o.kind === 'window' || o.kind === 'glass' ? '#bcd7ee' : o.kind === 'garage' ? '#b9bcc2' : '#a77b56';
-        out.push(`<rect x="${X(ox)}" y="${Z(z0 + o.top)}" width="${(o.width * s).toFixed(1)}" height="${((o.top - o.sill) * s).toFixed(1)}" fill="${fill}" stroke="${INK}" stroke-width="1"/>`);
+        out.push(`<rect x="${X(a)}" y="${Z(z0 + o.top)}" width="${(o.width * s).toFixed(1)}" height="${((o.top - o.sill) * s).toFixed(1)}" fill="${fill}" stroke="${INK}" stroke-width="1"/>`);
+        if (plan.canopy === 'yes' && o.kind !== 'door') out.push(`<rect x="${X(a - 0.2)}" y="${Z(z0 + o.top + 0.2)}" width="${((o.width + 0.4) * s).toFixed(1)}" height="${(0.08 * s).toFixed(1)}" fill="#cfcac2" stroke="${INK}" stroke-width="0.8"/>`);
       }
     }
   }
-  // Roof seen from the street: parapet, gable end or hipped slope.
-  const top = floors * h, rx0 = 0, rx1 = lotW;
-  if (plan.roof === 'flat') out.push(`<rect x="${X(rx0)}" y="${Z(top + 0.9)}" width="${(lotW * s).toFixed(1)}" height="${(0.9 * s).toFixed(1)}" fill="${wallColor}" stroke="${INK}" stroke-width="1.4"/>`);
-  else if (plan.roof === 'gable') out.push(`<polygon points="${X(rx0 - 0.3)},${Z(top)} ${X(lotW / 2)},${Z(top + roofH)} ${X(rx1 + 0.3)},${Z(top)}" fill="#b8573d" stroke="${INK}" stroke-width="1.4"/>`);
-  else out.push(`<polygon points="${X(rx0 - 0.3)},${Z(top)} ${X(lotW * 0.3)},${Z(top + roofH)} ${X(lotW * 0.7)},${Z(top + roofH)} ${X(rx1 + 0.3)},${Z(top)}" fill="#b8573d" stroke="${INK}" stroke-width="1.4"/>`);
-  out.push(`<line x1="${X(-1)}" y1="${Z(0)}" x2="${X(lotW + 1)}" y2="${Z(0)}" stroke="${INK}" stroke-width="2.4"/>`);
+  if (shape && shape.faces.length) {
+    const faces = [...shape.faces].sort((a, b) => Math.max(...b.pts.map(depthOf)) - Math.max(...a.pts.map(depthOf)));
+    for (const f of faces) out.push(`<polygon points="${f.pts.map((p) => `${X(hOf(p))},${Z(p[1])}`).join(' ')}" fill="${f.kind === 'roof' ? roofColor : wallColor}" stroke="${INK}" stroke-width="1.1" stroke-linejoin="round"/>`);
+  } else if (shape) {
+    const fp = shape.footprint, a = front ? fp.x0 : lotD - fp.z1, b = front ? fp.x1 : lotD - fp.z0;
+    out.push(`<rect x="${X(a)}" y="${Z(fp.base + 0.9)}" width="${((b - a) * s).toFixed(1)}" height="${(0.9 * s).toFixed(1)}" fill="${wallColor}" stroke="${INK}" stroke-width="1.4"/>`);
+  }
+  out.push(`<line x1="${X(-0.8)}" y1="${Z(0)}" x2="${X(spanLen + 0.8)}" y2="${Z(0)}" stroke="${INK}" stroke-width="2.4"/>`);
   for (let i = 0; i <= floors; i++) out.push(`<text x="${pad.l - 10}" y="${Z(i * h) + 4}" font-size="10" text-anchor="end" fill="${SOFT}">+${fmt(i * h)}</text>`);
-  out.push(`<text x="${pad.l}" y="${H - 24}" font-size="13" font-weight="700" fill="${INK}">MẶT ĐỨNG CHÍNH</text>`);
+  if (shape && shape.faces.length) out.push(`<text x="${pad.l - 10}" y="${Z(roofTop) + 4}" font-size="10" text-anchor="end" fill="${SOFT}">+${fmt(roofTop)}</text>`);
+  if (!front) out.push(`<text x="${X(spanLen)}" y="${Z(0) + 16}" font-size="10" text-anchor="end" fill="${SOFT}">ĐƯỜNG ▶</text>`);
+  out.push(`<text x="${pad.l}" y="${H - 24}" font-size="13" font-weight="700" fill="${INK}">${label}</text>`);
   out.push(`<text x="${pad.l}" y="${H - 9}" font-size="9" fill="${SOFT}">Bản vẽ minh họa, không dùng để thi công</text></svg>`);
+  return out.join('');
+}
+
+/** Roof plan seen from above: slopes, ridge and hip lines, an arrow down each slope, the pitch and the material. */
+export function roofPlanSvg(plan, { width = 640 } = {}) {
+  const [lotW, lotD] = plan.lot;
+  const shape = roofShape(plan);
+  const pad = { l: 40, r: 40, t: 40, b: 80 };
+  const s = Math.min((width - pad.l - pad.r) / (lotW + 2), 900 / (lotD + 2), 60);
+  const W = Math.round((lotW + 2) * s + pad.l + pad.r), H = Math.round((lotD + 2) * s + pad.t + pad.b);
+  const X = (x) => +(pad.l + (x + 1) * s).toFixed(1), Y = (z) => +(pad.t + (lotD + 1 - z) * s).toFixed(1); // street at the bottom
+  const roofColor = OPTIONS.roof_color.colors[plan.roof_color ?? 'red'];
+  const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="plan-svg" role="img" aria-label="Mặt bằng mái" font-family="Segoe UI, Arial, sans-serif"><rect width="${W}" height="${H}" fill="#fbfaf7"/>`];
+  out.push(`<defs><marker id="slope" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="${INK}"/></marker></defs>`);
+  out.push(`<rect x="${X(0)}" y="${Y(lotD)}" width="${(lotW * s).toFixed(1)}" height="${(lotD * s).toFixed(1)}" fill="none" stroke="${SOFT}" stroke-dasharray="6 5"/>`);
+  let note;
+  if (!shape) note = 'Tầng trên cùng không có phòng kín nên không có mái.';
+  else if (!shape.faces.length) {
+    const fp = shape.footprint;
+    out.push(`<rect x="${X(fp.x0)}" y="${Y(fp.z1)}" width="${(fp.w * s).toFixed(1)}" height="${(fp.d * s).toFixed(1)}" fill="#e6e2da" stroke="${INK}" stroke-width="${(0.15 * s).toFixed(1)}"/>`);
+    out.push(`<line x1="${X(fp.x0 + fp.w / 2)}" y1="${Y(fp.z0 + fp.d * 0.7)}" x2="${X(fp.x0 + fp.w / 2)}" y2="${Y(fp.z0 + fp.d * 0.3)}" stroke="${INK}" stroke-width="1.2" marker-end="url(#slope)"/>`);
+    note = 'Mái bằng bê tông, tường chắn mái cao 0,9 m, dốc thoát nước khoảng 2%.';
+  } else {
+    for (const f of shape.faces.filter((x) => x.kind === 'roof')) {
+      out.push(`<polygon points="${f.pts.map((p) => `${X(p[0])},${Y(p[2])}`).join(' ')}" fill="${roofColor}" fill-opacity="0.55" stroke="${INK}" stroke-width="1.2" stroke-linejoin="round"/>`);
+      // Downhill: the horizontal part of the upward face normal points down the slope.
+      const [a, b, c] = f.pts;
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      if (n[1] < 0) n = n.map((x) => -x);
+      const len = Math.hypot(n[0], n[2]);
+      if (len < 1e-6) continue;
+      const cx = f.pts.reduce((t, p) => t + p[0], 0) / f.pts.length, cz = f.pts.reduce((t, p) => t + p[2], 0) / f.pts.length;
+      const dx = (n[0] / len) * 0.9, dz = (n[2] / len) * 0.9;
+      out.push(`<line x1="${X(cx - dx / 2)}" y1="${Y(cz - dz / 2)}" x2="${X(cx + dx / 2)}" y2="${Y(cz + dz / 2)}" stroke="${INK}" stroke-width="1.2" marker-end="url(#slope)"/>`);
+    }
+    for (const [p, q] of shape.lines) out.push(`<line x1="${X(p[0])}" y1="${Y(p[2])}" x2="${X(q[0])}" y2="${Y(q[2])}" stroke="${INK}" stroke-width="2"/>`);
+    const fp = shape.footprint;
+    out.push(`<rect x="${X(fp.x0)}" y="${Y(fp.z1)}" width="${(fp.w * s).toFixed(1)}" height="${(fp.d * s).toFixed(1)}" fill="none" stroke="${INK}" stroke-dasharray="4 3" stroke-width="0.8"/>`);
+    note = `${ROOFS[plan.roof].name}, độ dốc ${fmt(plan.roof === 'shed' && plan.pitch === 30 ? 12 : plan.pitch)}°, vươn ${fmt(plan.overhang)} m, ${OPTIONS.roof_material.codes[plan.roof_material].toLowerCase()} màu ${OPTIONS.roof_color.codes[plan.roof_color].toLowerCase()}. Nét đậm: đường nóc, đường bờ; nét đứt: mép tường.`;
+  }
+  out.push(`<text x="${(X(0) + X(lotW)) / 2}" y="${H - 52}" font-size="11" text-anchor="middle" fill="${SOFT}" letter-spacing="2">▲ MẶT TIỀN · ĐƯỜNG</text>`);
+  out.push(`<text x="${pad.l}" y="${H - 30}" font-size="13" font-weight="700" fill="${INK}">MẶT BẰNG MÁI</text>`);
+  out.push(`<text x="${pad.l}" y="${H - 12}" font-size="9" fill="${SOFT}">${esc(note)}</text></svg>`);
   return out.join('');
 }
