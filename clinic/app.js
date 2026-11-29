@@ -35,7 +35,12 @@ function evaluate(action, fields, catalog, dates, rows, undeclared = []) {
   const sameDay = rows.filter(r => r.date === date);
   const options = sameDay.filter(r => !fields.service || r.service === fields.service);
   const suggestionPool = rows.filter(r => (!svc || r.service === svc.code) && (!dates.includes(date) || r.date === date));
-  const fallback = (suggestionPool.length ? suggestionPool : rows).slice(0, 4);
+  // INV-5: when the asked time is taken, offer the nearest open times first ("chọn giờ gần nhất").
+  const minutes = t => /^\d\d:\d\d$/.test(t ?? '') ? Number(t.slice(0,2)) * 60 + Number(t.slice(3)) : null;
+  const asked = minutes(fields.time);
+  const pool = [...(suggestionPool.length ? suggestionPool : rows)];
+  if (asked !== null) pool.sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : 0) || Math.abs(minutes(a.time) - asked) - Math.abs(minutes(b.time) - asked));
+  const fallback = pool.slice(0, 4);
   const suggestions = fallback.map(r => ({ label: r.label + ' · ' + r.date + ' · ' + r.time, url: booking ? r.url : slotsUrl(r.service,r.date) }));
   if (!suggestions.length) suggestions.push({ label: 'Xem danh mục lịch khám', url: '/' });
   const issue = (param, code, message) => issues.push({ param, code, message, suggestions });
@@ -116,7 +121,7 @@ export function createClinicApp({store, origin, services = defaultServices, now 
   });
   for (const route of ['/','/llms.txt','/.well-known/lap.json']) app.get(route,async c => {
     const { dates, rows, updated } = await view();
-    const { guide, manifest } = discovery(base(c),services,dates,rows[0],updated);
+    const { guide, manifest } = discovery(base(c),services,dates,rows,updated);
     if (route === '/llms.txt') return c.text(guide);
     if (route !== '/') return c.json(manifest);
     const structured = services.map(s => ({ '@context':'https://schema.org', '@type':'MedicalClinic', name:s.clinic, potentialAction:{ '@type':'ReserveAction',target:{ '@type':'EntryPoint',urlTemplate:manifest.actions[1].url_template } } }));

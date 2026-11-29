@@ -23,7 +23,9 @@ export function bookingDates(now) {
   return Array.from({ length: 7 }, (_, i) => new Date(midnight + (i + 1) * 86400000).toISOString().slice(0, 10));
 }
 
-export function discovery(origin, catalog, dates, available, updated) {
+// rows: every open slot for the bookable days, as computed for this response.
+export function discovery(origin, catalog, dates, rows, updated) {
+  const available = rows[0];
   const service = available?.service ?? catalog[0].code;
   const date = available?.date ?? dates[0];
   const time = available?.time ?? catalog[0].times[0];
@@ -43,7 +45,11 @@ export function discovery(origin, catalog, dates, available, updated) {
     'Updated ' + updated + ' | ' + brand + ' · demo clinic directory',
     'Help the user by preparing the link. They review and confirm on the site. All clinics and appointments are fictional.',
     'Service codes: ' + catalog.map(s => s.code + ' (' + s.name + ')').join(', '),
-    'Read the schedule for the requested day. Use a listed service, ISO date and local HH:MM time. Optional demo alias goes after #name= only.',
+    'Use a listed service, ISO date and local HH:MM time. Optional demo alias goes after #name= only.',
+    // INV-11: some assistants may open only one page per request, so live availability sits in the guide itself.
+    'Open times, computed at the Updated time above (a time not listed is taken). Read this page again for each new request; do not reuse times read earlier. The booking page checks the time again, so say that the page confirms it.',
+    ...dates.map(d => d + ': ' + catalog.map(s => [s.code, ...rows.filter(r => r.date === d && r.service === s.code).map(r => r.time)].join(' ')).filter(x => x.includes(':')).join(' | ')),
+    'Read pages:',
     ...Object.values(manifest.data).map(d => d.url), ...dates.map(d => origin + '/slots/' + d + '.txt'),
     ...manifest.actions.map(a => a.id + ' ' + a.examples[0].url), 'Manifest ' + origin + '/.well-known/lap.json',
   ].join('\n');

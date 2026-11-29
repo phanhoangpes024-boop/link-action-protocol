@@ -143,6 +143,28 @@ test('C-19 / PROTOCOL 3.4: undeclared names get an issue, codes are normalized, 
   assert.equal(malformed.issues[0].code, 'invalid_param');
 });
 
+test('INV-11: the guide carries live open times, a booked time leaves it at once, and a taken time suggests the nearest first', async t => {
+  const { app } = fixture(t);
+  const day = new URL(await example(app)).searchParams.get('date');
+  const link = '/book?service=eyes&date=' + day + '&time=14:30';
+  const guide = async () => (await request(app, '/llms.txt')).text();
+  const line = text => text.split('\n').find(l => l.startsWith(day + ': '));
+  assert.match(line(await guide()), /eyes 08:00 10:30 14:30/);
+  const home = await (await request(app, '/')).text();
+  assert.ok(home.includes(line(await guide())), 'the home page shows the same open times');
+
+  const seen = await resolution(app, link);
+  assert.equal((await commit(app, { service: 'eyes', date: day, time: '14:30', seen_version: seen.understood.seen_version })).status, 201);
+  const after = await guide();
+  assert.match(line(after), /eyes 08:00 10:30(?! 14:30)/);
+  assert.match(after, /Read this page again for each new request/);
+  assert.ok(after.length < 6000, 'guide stays short (about 1,500 tokens)');
+
+  const taken = await resolution(app, link);
+  assert.equal(taken.status, 'unavailable');
+  assert.match(taken.issues[0].suggestions[0].url, /time=10:30/);
+});
+
 test('C-07/08/09: consent, stale review, replay, contention and private receipts', async t => {
   const { app, db } = fixture(t);
   const body = await reviewed(app);
