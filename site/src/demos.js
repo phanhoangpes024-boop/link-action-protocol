@@ -3,6 +3,7 @@
 
 const SHOP = 'https://shop.linkactionprotocol.com';
 const CLINIC = 'https://clinic.linkactionprotocol.com';
+const MAZE = 'https://maze.linkactionprotocol.com';
 
 export const DEMOS = [
   {
@@ -151,6 +152,67 @@ export const DEMOS = [
           en: `Read ${CLINIC} and book an eye exam at 14:30 tomorrow. If that time is taken, pick the nearest open time.`,
         },
         expect: { vi: 'Nếu giờ đã kín, trang báo rõ và gợi ý sẵn link các giờ khác còn trống.', en: 'If the time is taken, the page says so and offers ready links to other open times.' },
+      },
+    ],
+  },
+  {
+    slug: 'maze',
+    origin: MAZE,
+    source: 'https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/maze',
+    // Screenshots made in headless Chrome with WebGL (the game is 3D).
+    preview: { desktop: '/images/demo/maze-desktop.webp', mobile: '/images/demo/maze-mobile.webp' },
+    marks: [0.1, 0.3, 0.52, 0.8],
+    name: { vi: 'Mê Lộ, mê cung 3D', en: 'Mê Lộ 3D maze' },
+    tagline: {
+      vi: 'Trò chơi mê cung 3D góc nhìn thứ nhất: AI tạo màn bằng một link ngắn, gửi link là gửi thử thách, AI giải thì trang chấm.',
+      en: 'A first-person 3D maze: the AI makes a level with one short link, sending the link sends the challenge, and the page grades AI solutions.',
+    },
+    lead: {
+      vi: 'Bạn nhờ ChatGPT, Claude hay Gemini tạo một mê cung. AI chỉ viết một link ngắn cỡ 15 token: seed, kích thước, chủ đề, số cửa khóa. Mở link là vào mê cung 3D, không cần xác nhận gì. Gửi link cho bạn bè là gửi luôn màn chơi. Không có tài khoản, không lưu gì: link chính là màn chơi.',
+      en: 'Ask ChatGPT, Claude or Gemini for a maze. The AI writes one short link, about 15 tokens: seed, size, theme, locked doors. Open it and you are in a 3D maze, nothing to confirm. Send the link to a friend and you send the level. No account, nothing stored: the link is the level.',
+    },
+    steps: [
+      { vi: 'Bạn xin một màn chơi', en: 'You ask for a level' },
+      { vi: 'AI viết một link ngắn', en: 'The AI writes a short link' },
+      { vi: 'Bạn mở link, mê cung 3D hiện ra', en: 'You open it; the 3D maze appears' },
+      { vi: 'Thoát ra, gửi link thách bạn bè', en: 'Escape, then send the link to a friend' },
+    ],
+    phone: {
+      brand: 'Mê Lộ',
+      ask: { vi: 'Tạo cho mình một mê cung neon khó, có 2 cửa khóa, đặt tên Thành phố neon', en: 'Make me a hard neon maze with 2 locked doors, called Neon City' },
+      reply: { vi: 'Màn của bạn đây, 25x25 ô, 2 chìa khóa. Mở là chơi:', en: 'Here is your level, 25x25 cells, 2 keys. Open it to play:' },
+      link: 'maze.linkactionprotocol.com/play?seed=neon-dem&size=12&theme=neon&keys=2',
+      title: { vi: 'Thành phố neon', en: 'Neon City' },
+      total: { vi: '25x25 · 2 cửa khóa · ngắn nhất 272 bước', en: '25x25 · 2 locked doors · shortest 272 steps' },
+      button: { vi: 'Bắt đầu', en: 'Start' },
+      done: { vi: 'Thoát rồi!', en: 'You escaped!' },
+      receipt: { vi: '286 bước · 4:12 · gửi link thách bạn bè', en: '286 steps · 4:12 · send the link to a friend' },
+      images: ['/images/demo/maze-photo.webp'],
+    },
+    prompts: [
+      {
+        title: { vi: 'Tạo một màn chơi', en: 'Make a level' },
+        prompt: {
+          vi: `Đọc ${MAZE} rồi tạo cho mình một mê cung lâu đài cỡ vừa, có 2 cửa khóa, đặt tên "Hầm ngục của Minh". Cho mình link chơi.`,
+          en: `Read ${MAZE} and make me a medium castle maze with 2 locked doors, called "Minh's Dungeon". Give me the link to play.`,
+        },
+        expect: { vi: 'Một link ngắn có seed, size, theme, keys và title. Mở là chơi ngay, không cần xác nhận.', en: 'A short link with seed, size, theme, keys and title. Open it and play at once, nothing to confirm.' },
+      },
+      {
+        title: { vi: 'Để AI tự vẽ mê cung', en: 'Let the AI draw a maze' },
+        prompt: {
+          vi: `Đọc ${MAZE} rồi tự vẽ tay một mê cung 9x9 hình chữ S cho mình chơi.`,
+          en: `Read ${MAZE} and hand-draw a 9x9 S-shaped maze for me to play.`,
+        },
+        expect: { vi: 'Link có grid=... do AI vẽ. Nếu AI vẽ hỏng (hàng lệch, không có đường ra), trang tự sửa và báo rõ đã sửa gì.', en: 'A link with grid=... drawn by the AI. If the drawing is broken (uneven rows, no way out), the page repairs it and says what changed.' },
+      },
+      {
+        title: { vi: 'Thách AI giải đố', en: 'Challenge the AI to solve it' },
+        prompt: {
+          vi: `Giải giúp mình màn này rồi gửi link lời giải để mình xem lại: ${MAZE}/play?seed=rung-xanh&size=9&theme=forest&keys=1`,
+          en: `Solve this level and send me the solution link so I can watch it: ${MAZE}/play?seed=rung-xanh&size=9&theme=forest&keys=1`,
+        },
+        expect: { vi: 'AI đọc bản đồ dạng chữ trên trang rồi trả link có moves=... Trang tự chạy lại để chấm đúng sai, rồi cho xem lại cả đường đi trong 3D.', en: 'The AI reads the text map on the page and returns a link with moves=... The page replays it, says right or wrong, and shows the run in 3D.' },
       },
     ],
   },

@@ -24,10 +24,12 @@
   "scripts": {
     "dev": "node --disable-warning=ExperimentalWarning --watch-path=site/src site/src/index.js",
     "start": "node --disable-warning=ExperimentalWarning site/src/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js clinic/clinic.test.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js clinic/clinic.test.js maze/maze.test.js",
     "shop": "node --disable-warning=ExperimentalWarning shop/src/index.js",
     "shop:dev": "node --disable-warning=ExperimentalWarning --watch-path=shop/src shop/src/index.js",
-    "bench": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning bench/run.mjs"
+    "bench": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning bench/run.mjs",
+    "maze": "node maze/src/index.js",
+    "maze:dev": "node --watch-path=maze/src --watch-path=maze/public maze/src/index.js"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
