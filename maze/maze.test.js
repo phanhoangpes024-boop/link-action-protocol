@@ -126,6 +126,28 @@ test('C-04: bad input gets an issue and a working suggestion, never a blank page
   assert.equal(wrong.understood.result.reason, 'wall');
 });
 
+test('seed=random sends every visit to a new, fixed maze link and keeps the other parameters', async () => {
+  const seen = new Set();
+  for (let i = 0; i < 20; i++) {
+    const r = await get('/play?seed=random&size=6&theme=neon&level=2&utm_source=chatgpt.com');
+    assert.equal(r.status, 302);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    const to = new URL(r.headers.get('location'));
+    assert.equal(to.origin, origin);
+    assert.notEqual(to.searchParams.get('seed'), 'random');
+    assert.equal(to.searchParams.get('theme'), 'neon');
+    assert.equal(to.searchParams.get('level'), '2');
+    seen.add(to.searchParams.get('seed'));
+  }
+  assert.equal(seen.size, 20, 'twenty visits, twenty different seeds');
+  const json = await get('/play?seed=RANDOM&size=5&lap=json');
+  assert.equal(json.status, 302);
+  const landed = await resolution(new URL(json.headers.get('location')).pathname + new URL(json.headers.get('location')).search);
+  assert.equal(landed.status, 'ready');
+  const guide = await (await get('/llms.txt')).text();
+  assert.match(guide.split('\n').slice(0, 4).join('\n'), /seed=random/);
+});
+
 test('PROTOCOL 3.4: tracking names chat apps add do not break a link', async () => {
   const plain = await resolution('/play?seed=lan&size=6');
   const tracked = await resolution('/play?seed=lan&size=6&utm_source=chatgpt.com&fbclid=x');
@@ -158,7 +180,10 @@ test('C-20 / C-21: the guide comes first, is short, and an agent can write every
   assert.ok(!/<details/.test(main.slice(0, main.indexOf('hero'))), 'guide is plain visible text, not collapsed');
   for (const url of guide.match(/https?:\/\/\S+/g)) {
     if (url.includes('WORD') || url.includes('TEXT')) continue;
-    assert.equal((await get(url.replace(/[).,]+$/, ''))).status, 200, url);
+    let r = await get(url.replace(/[).,]+$/, ''));
+    // seed=random is a redirect to the fixed link of a new maze; that page must open.
+    if (url.includes('seed=random')) { assert.equal(r.status, 302, url); r = await get(r.headers.get('location')); }
+    assert.equal(r.status, 200, url);
   }
 });
 

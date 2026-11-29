@@ -1,5 +1,5 @@
 // Mê Lộ: a LAP render provider. Every route is GET and read-only (INV-1); there is no database.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { BRAND, KEYS, LEGEND, LIMITS, THEMES, THEME_CODES } from './core.js';
@@ -64,7 +64,7 @@ function homePage({ guide, demo, randomSeed }) {
     `Giải giúp mình màn này rồi gửi link lời giải để mình xem lại: https://maze.linkactionprotocol.com${playUrl(SAMPLES[4])}`,
   ];
   const body = `
-<header class="top"><div class="wrap top-in">${brandLink}<nav aria-label="Điều hướng"><a href="#levels">Màn mẫu</a><a href="#ai">Chơi cùng AI</a><a class="cta" href="${e(playUrl({ seed: randomSeed, size: 8 }))}">Chơi ngay</a></nav></div></header>
+<header class="top"><div class="wrap top-in">${brandLink}<nav aria-label="Điều hướng"><a href="#levels">Màn mẫu</a><a href="#ai">Chơi cùng AI</a><a class="cta" href="/play?seed=random&amp;size=8&amp;rooms=2">Chơi ngay</a></nav></div></header>
 <main>
 ${guideBlock(guide)}
 <section class="hero t-neon">
@@ -75,13 +75,13 @@ ${guideBlock(guide)}
     <p class="eyebrow">Mê cung 3D · góc nhìn thứ nhất</p>
     <h1>Cả màn chơi<br>nằm trong <em>một đường link.</em></h1>
     <p class="lead">Nhờ trợ lý AI tạo màn, mở link là chơi, gửi link cho bạn bè là gửi luôn thử thách. Không cần tài khoản, không lưu gì cả.</p>
-    <p class="hero-ctas"><a class="btn primary" href="${e(playUrl({ seed: randomSeed, size: 8 }))}">Chơi một màn ngẫu nhiên</a><a class="btn ghost" href="#create">Tự tạo màn</a></p>
+    <p class="hero-ctas"><a class="btn primary" href="/play?seed=random&amp;size=8&amp;rooms=2&amp;extras=plates,teleport">Chơi một màn ngẫu nhiên</a><a class="btn ghost" href="/play?seed=random&amp;level=1">Chuỗi 50 màn</a><a class="btn ghost" href="#create">Tự tạo màn</a></p>
   </div>
 </section>
 <section class="wrap create" id="create">
   <h2>Tạo màn của bạn</h2>
   <form class="create-form" action="/play" method="get">
-    <label>Seed<input name="seed" value="${e(randomSeed)}" maxlength="${LIMITS.seed}" required autocomplete="off" spellcheck="false"><small>Một từ bất kỳ. Cùng seed là cùng mê cung.</small></label>
+    <label>Seed<input name="seed" value="${e(randomSeed)}" maxlength="${LIMITS.seed}" required autocomplete="off" spellcheck="false"><small>Một từ bất kỳ. Cùng seed là cùng mê cung; gõ random để lấy màn mới.</small></label>
     <label>Kích thước<select name="size">${option(sizes, 8, (v) => `${2 * v + 1} x ${2 * v + 1}`)}</select></label>
     <label>Chủ đề<select name="theme">${option(THEME_CODES, 'castle', (c) => THEMES[c].name)}</select></label>
     <label>Cửa khóa<select name="keys">${option([0, 1, 2, 3], 0, (v) => (v ? `${v} cửa` : 'Không'))}</select></label>
@@ -163,7 +163,12 @@ function pickPage(resolution) {
   return layout({ title: `Chọn màn · ${BRAND}`, body });
 }
 
-const randomWord = () => ['rong', 'lua', 'gio', 'trang', 'sao', 'may', 'suong', 'da', 'ngoc', 'bao'][Math.floor(Math.random() * 10)] + '-' + Math.floor(100 + Math.random() * 900);
+// A fresh seed: a word people can read plus 4 random characters (about 1.7 million per word), from a secure source.
+const WORDS = ['rong', 'lua', 'gio', 'trang', 'sao', 'may', 'suong', 'da', 'ngoc', 'bao', 'hang', 'thap', 'rung', 'bien', 'den', 'mua'];
+export const randomSeed = () => {
+  const bytes = randomBytes(5);
+  return WORDS[bytes[0] % WORDS.length] + '-' + [...bytes.subarray(1)].map((b) => (b % 36).toString(36)).join('');
+};
 
 export function createMazeApp({ origin, now = () => new Date() } = {}) {
   const app = new Hono();
@@ -184,7 +189,7 @@ export function createMazeApp({ origin, now = () => new Date() } = {}) {
     const { guide } = surfaces(c);
     // The hero shows a live maze walking itself; same resolver as /play, so it is a real level.
     const { level } = resolvePlay({ seed: 'hero', size: '7', theme: 'neon', keys: '1' }, base(c));
-    return c.html(homePage({ guide, demo: level, randomSeed: randomWord() }));
+    return c.html(homePage({ guide, demo: level, randomSeed: randomSeed() }));
   });
   app.get('/llms.txt', (c) => c.text(surfaces(c).guide));
   app.get('/levels.txt', (c) => c.text(surfaces(c).levels));
@@ -206,6 +211,14 @@ export function createMazeApp({ origin, now = () => new Date() } = {}) {
 
   app.get('/play', (c) => {
     const params = query(c);
+    // seed=random: pick a fresh seed and send the browser to the fixed link, which is the one to share.
+    // Read-only (INV-1): nothing is stored, the redirect only fills in the seed.
+    if ((params.seed ?? '').trim().toLowerCase() === 'random') {
+      const target = new URL(c.req.url);
+      target.searchParams.set('seed', randomSeed());
+      c.header('Cache-Control', 'no-store');
+      return c.redirect(base(c) + '/play?' + target.searchParams.toString().replaceAll('%2C', ',').replaceAll('%3A', ':'), 302);
+    }
     const { resolution, level } = resolvePlay(params, base(c), { samples: SAMPLES });
     if (wantsJson(c)) return c.json(resolution);
     return c.html(level ? playPage({ resolution, level }) : pickPage(resolution));

@@ -15,7 +15,7 @@ export const SAMPLES = [
 export function discovery(origin, updated, samples = SAMPLES) {
   const themeParam = { type: 'enum', enum: THEME_CODES, default: 'castle', description: 'Chủ đề hình ảnh.', meaning: Object.fromEntries(THEME_CODES.map((c) => [c, THEMES[c].name])) };
   const params = {
-    seed: { type: 'string', description: `Từ bất kỳ, tối đa ${LIMITS.seed} ký tự. Cùng các tham số là cùng một mê cung.` },
+    seed: { type: 'string', description: `Từ bất kỳ, tối đa ${LIMITS.seed} ký tự. Cùng các tham số là cùng một mê cung. seed=random: trang chọn seed mới rồi chuyển sang link cố định của màn đó.` },
     level: { type: 'integer', minimum: LIMITS.level.min, maximum: LIMITS.level.max, description: 'Chuỗi màn khó dần; level tự chọn size, rooms, keys và extras.' },
     size: { type: 'integer', minimum: LIMITS.size.min, maximum: LIMITS.size.max, default: LIMITS.size.default, description: 'Số phòng mỗi cạnh; lưới là 2*size+1 ô.' },
     theme: themeParam,
@@ -59,9 +59,10 @@ export function discovery(origin, updated, samples = SAMPLES) {
   const guide = [
     `Updated ${updated} | ${BRAND}: 3D maze game made from a link`,
     'Write the link; the user opens it and plays at once. Nothing to confirm. Sending the link to a friend sends the level.',
-    `New maze: ${origin}/play?seed=WORD&size=8&theme=castle&keys=1&rooms=2&title=TEXT`,
-    `Level chain (easy to hard): ${origin}/play?seed=WORD&level=1 (level ${LIMITS.level.min}-${LIMITS.level.max} picks size, rooms, keys and extras itself).`,
-    `  seed: any word (same parameters = same maze). size: ${LIMITS.size.min}-${LIMITS.size.max} rooms per side. theme: ${THEME_CODES.join(' | ')}. keys: ${LIMITS.keys.min}-${LIMITS.keys.max} locked doors. rooms: ${LIMITS.rooms.min}-${LIMITS.rooms.max} open halls. extras: any of ${EXTRA_CODES.join(',')} (${EXTRA_CODES.map((c) => `${c} = ${EXTRAS[c].en}`).join('; ')}). title: up to ${LIMITS.title} characters. Only seed is required.`,
+    `New maze: ${origin}/play?seed=random&size=8&theme=castle&keys=1&rooms=2&title=TEXT`,
+    `Level chain (easy to hard): ${origin}/play?seed=random&level=1 (level ${LIMITS.level.min}-${LIMITS.level.max} picks size, rooms, keys and extras itself).`,
+    'seed=random gives a different maze every time: the page picks a seed and moves to that fixed address, which is the link to share. If you write your own seed, add a random number (seed=castle-4821) so the same request does not give the same maze twice.',
+    `  seed: random or any word (same parameters = same maze). size: ${LIMITS.size.min}-${LIMITS.size.max} rooms per side. theme: ${THEME_CODES.join(' | ')}. keys: ${LIMITS.keys.min}-${LIMITS.keys.max} locked doors. rooms: ${LIMITS.rooms.min}-${LIMITS.rooms.max} open halls. extras: any of ${EXTRA_CODES.join(',')} (${EXTRA_CODES.map((c) => `${c} = ${EXTRAS[c].en}`).join('; ')}). title: up to ${LIMITS.title} characters. Only seed is required.`,
     `Draw your own (${LIMITS.grid.min}-${LIMITS.grid.max} cells per side): ${origin}/play?grid=xxxxx-xs.ex-xxxxx (x wall, . floor, s start, e exit, rows joined by -). The page repairs a broken drawing.`,
     'Every maze has up to 3 stars on dead ends and a medal for the steps taken (gold within 110% of the shortest way, silver within 150%).',
     'Solve a maze: open the maze link the user gave you; the page shows the text map (rows top to bottom, s start, e exit, a/b/c keys, A/B/C doors, p plate, G gate, t/T teleport pads). Then give the same link plus &moves=R3D2L (U up, D down, L left, R right, a number repeats the step). The page replays it, says whether it reaches the exit and gives the medal.',
