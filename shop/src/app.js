@@ -36,6 +36,9 @@ export function teePricing() {
   return { ...TEE_PRICING, palette: Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, c.hex])), colorNames: Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, c.name])) };
 }
 
+// Names chat apps and ads append on their own (ChatGPT adds utm_source=chatgpt.com); spec 3.4 says ignore them.
+const TRACKING = /^(utm_[a-z0-9_]*|fbclid|gclid|gbraid|wbraid|dclid|msclkid|yclid|twclid|ttclid|li_fat_id|igshid|mc_cid|mc_eid|_ga|_gl|ref|ref_src|srsltid|si)$/i;
+
 export function createShop({ dbPath = ':memory:', publicBaseUrl = '', secret = 'dev-secret', now = () => Date.now(), ipHeader = '', db: givenDb } = {}) {
   const app = new Hono();
   const db = givenDb ?? openDb(dbPath, { now: now() });
@@ -64,8 +67,14 @@ export function createShop({ dbPath = ':memory:', publicBaseUrl = '', secret = '
     status: ready ? 'ready' : issues.some((i) => i.code === 'unknown_code' || i.code === 'invalid_param') ? 'invalid' : issues.some((i) => i.code === 'unavailable') ? 'unavailable' : 'needs_input',
     summary, ...(understood ? { understood } : {}), ...(effects ? { effects } : {}),
     issues: issues.map(({ code, param, value, message, suggestions }) => ({ code, ...(param ? { param: wireName(c.req.path, param) } : {}), ...(value !== undefined ? { value } : {}), message, ...(suggestions?.length ? { suggestions } : {}) })),
-    risk, ...(commit ? { commit } : {}), ...(canonical ? { canonical_url: c.req.url.replace(/([?&])lap=json&?/, '$1').replace(/[?&]$/, '') } : {}), ...(next ? { next } : {}),
+    risk, ...(commit ? { commit } : {}), ...(canonical ? { canonical_url: canonicalOf(c) } : {}), ...(next ? { next } : {}),
   });
+  // Spec 3.4: the public origin (behind a proxy the request URL says http://127.0.0.1), without lap and tracking names.
+  const canonicalOf = (c) => {
+    const u = new URL(c.req.url);
+    const params = [...u.searchParams].filter(([k]) => k !== 'lap' && !TRACKING.test(k));
+    return baseOf(c) + u.pathname + (params.length ? '?' + new URLSearchParams(params).toString().replaceAll('%2C', ',').replaceAll('%3A', ':') : '');
+  };
 
   // ---------- Headers ----------
   app.use('*', async (c, next) => {

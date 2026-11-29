@@ -108,6 +108,7 @@ Paths, parameter names, fragment keys and codes are an interface for agents, not
 - Where a name in the table below fits, Providers MUST use it rather than invent another. The same name MUST keep the same meaning across all actions of a Provider.
 - Text for people stays in the site's language: labels, messages, summaries and item names. A `meaning` map MAY give localized labels for codes.
 - Providers SHOULD normalize case and surrounding spaces in codes, and MUST answer a name they do not declare with an issue naming the declared one (INV-5), never with a silent default.
+- Exception: names that chat apps, ads and share buttons append on their own carry no meaning for the action. Providers MUST ignore them, without an issue, and leave them out of `canonical_url`: at least `utm_*`, `fbclid`, `gclid`, `gbraid`, `wbraid`, `dclid`, `msclkid`, `yclid`, `twclid`, `ttclid`, `igshid`, `mc_cid`, `mc_eid`, `_ga`, `_gl`, `ref`, `ref_src`, `srsltid`, `si`. Reason: some assistants add `utm_source` to every link they show, so a Provider that rejects it rejects every link the agent wrote. Providers MUST NOT declare parameters with these names.
 
 Standard names:
 

@@ -78,6 +78,24 @@ export function lintManifest(m, origin) {
  * Check one website. Returns a report to store and display (structured, truncated data only).
  * @param {string} input any URL of the website (its origin is used)
  */
+/**
+ * PROTOCOL 3.4: chat apps append their own names to links (ChatGPT adds utm_source=chatgpt.com).
+ * A ready example must stay ready with such a name added; otherwise every link the assistant writes fails.
+ */
+async function checkTrackingNames(ex, get, report) {
+  const status = async (url) => {
+    url.searchParams.set('lap', 'json');
+    const r = await get(url.href, 'application/vnd.lap+json');
+    try { return JSON.parse(r.body).status; } catch { return null; }
+  };
+  const plain = await status(new URL(ex.url));
+  if (plain !== 'ready') return;
+  const tracked = new URL(ex.url);
+  tracked.searchParams.set('utm_source', 'chatgpt.com');
+  const after = await status(tracked);
+  if (after !== 'ready') report.warnings.push(`${ex.id}: the example stops working when a chat app adds utm_source=chatgpt.com (status "${after}"). Ignore tracking names such as utm_*, fbclid and gclid (PROTOCOL 3.4).`);
+}
+
 export async function checkSite(input, { fetchImpl = safeFetch, fetchOptions = {}, maxExamples = 8 } = {}) {
   const report = { checked_at: new Date().toISOString(), origin: null, ok: false, level: null, errors: [], warnings: [], provider: null, actions: [], llms_txt: false, suggested_category: null };
   let origin;
@@ -124,12 +142,13 @@ export async function checkSite(input, { fetchImpl = safeFetch, fetchOptions = {
     // 2. Open the example links (GET is safe by INV-1), same origin only.
     if (!report.errors.length) {
       const examples = [];
-      for (const a of manifest.actions) for (const ex of a.examples ?? []) examples.push({ id: a.id, url: new URL(ex.url, origin) });
+      for (const a of manifest.actions) for (const [i, ex] of (a.examples ?? []).entries()) examples.push({ id: a.id, url: new URL(ex.url, origin), json: i === 0 && a.resolve?.json === true });
       for (const ex of examples.slice(0, maxExamples)) {
         try {
           const r = await get(ex.url.origin + ex.url.pathname + ex.url.search, 'text/html,application/json');
           if (new URL(r.url).origin !== origin) report.errors.push(`${ex.id}: example redirects outside the domain.`);
           else if (r.status >= 400) report.errors.push(`${ex.id}: example ${ex.url.pathname}${ex.url.search} returned HTTP ${r.status}.`);
+          else if (ex.json) await checkTrackingNames(ex, get, report);
         } catch (e) {
           report.errors.push(`${ex.id}: could not open the example (${e.message}).`);
         }

@@ -468,3 +468,13 @@ test('A tee link that leaves out the back text prints nothing on the back (found
   assert.equal(r.understood.print_back, 0);
   assert.equal(r.understood.total, 12 * (115000 + 22000) + 80000, 'one printed side, one setup fee');
 });
+
+test('Spec 3.4: tracking names a chat app adds keep a link ready and stay out of canonical_url, which uses the public origin', async () => {
+  const { json } = makeShop();
+  const plain = await json('/hold?items=DM03-cream-M&branch=Q3');
+  const tracked = await json('/hold?items=DM03-cream-M&branch=Q3&utm_source=chatgpt.com&fbclid=x');
+  assert.equal(plain.status, 'ready');
+  assert.equal(tracked.status, 'ready');
+  assert.equal(tracked.canonical_url, BASE + '/hold?items=DM03-cream-M&branch=Q3');
+  assert.equal(plain.canonical_url, tracked.canonical_url);
+});

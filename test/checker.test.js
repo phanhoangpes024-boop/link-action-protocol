@@ -79,3 +79,32 @@ test('WFA level follows the kinds of action', () => {
   assert.equal(computeLevel(a('propose', { resolve: { json: true }, receipt: { json: true } })), 'action_plus');
   assert.equal(computeLevel(a('execute')), 'autonomous');
 });
+
+test('A site that rejects tracking names chat apps add (utm_source) gets a warning; the clinic demo does not', async () => {
+  const { createClinic } = await import('../clinic/app.js');
+  const origin = 'https://clinic.example';
+  // A strict provider: any undeclared name, utm_source included, makes the resolution invalid.
+  const strict = createClinic({ origin });
+  const strictFetch = async (url, { accept } = {}) => {
+    const u = new URL(url);
+    const tracked = u.searchParams.has('utm_source');
+    u.searchParams.delete('utm_source');
+    const r = await strict.app.request(u.href, { headers: accept ? { accept } : {} });
+    let body = await r.text();
+    if (tracked && u.searchParams.get('lap') === 'json') body = JSON.stringify({ ...JSON.parse(body), status: 'invalid' });
+    return { status: r.status, headers: Object.fromEntries(r.headers), body, url };
+  };
+  const strictReport = await checkSite(origin, { fetchImpl: strictFetch });
+  strict.db.close();
+  assert.match(strictReport.warnings.join(), /utm_source=chatgpt\.com/);
+
+  const clinic = createClinic({ origin });
+  const clinicFetch = async (url, { accept } = {}) => {
+    const r = await clinic.app.request(url, { headers: accept ? { accept } : {} });
+    return { status: r.status, headers: Object.fromEntries(r.headers), body: await r.text(), url };
+  };
+  const report = await checkSite(origin, { fetchImpl: clinicFetch });
+  clinic.db.close();
+  assert.equal(report.ok, true, report.errors.join('; '));
+  assert.deepEqual(report.warnings, []);
+});

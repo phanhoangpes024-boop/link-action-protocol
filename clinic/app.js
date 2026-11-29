@@ -17,6 +17,9 @@ function openSlots(catalog, date, taken) {
 }
 
 const declaredParams = { [readId]: ['service','date'], [bookId]: ['service','date','time'] };
+// Names that chat apps, ads and share buttons append on their own (ChatGPT adds utm_source=chatgpt.com).
+// They carry no meaning for the action, so they are dropped, not reported (PROTOCOL 3.4).
+const tracking = /^(utm_[a-z0-9_]*|fbclid|gclid|gbraid|wbraid|dclid|msclkid|yclid|twclid|ttclid|li_fat_id|igshid|mc_cid|mc_eid|_ga|_gl|ref|ref_src|srsltid|si)$/i;
 
 // PROTOCOL 3.4: normalize case and surrounding spaces in codes, and pad H:MM to HH:MM.
 function normalize(query, names) {
@@ -134,7 +137,7 @@ export function createClinicApp({store, origin, services = defaultServices, now 
     const query = c.req.query();
     const names = declaredParams[action];
     const args = normalize(query,names);
-    const undeclared = Object.keys(query).filter(k => k !== 'lap' && !names.includes(k));
+    const undeclared = Object.keys(query).filter(k => k !== 'lap' && !names.includes(k) && !tracking.test(k));
     const r = evaluate(action,args,services,dates,rows,undeclared);
     if (r.status === 'ready') r.canonical_url = base(c) + (action === bookId ? bookUrl(args.service,args.date,args.time) : '/slots?' + new URLSearchParams(Object.entries({ service:args.service, date:r.understood.date }).filter(([,v]) => v)));
     if (wantsJson(c)) return c.json(r);

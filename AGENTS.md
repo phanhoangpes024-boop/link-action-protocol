@@ -62,6 +62,7 @@ Name actions `noun.verb` (`booking.create`, `post.publish`, `note.create`, `ligh
 - Names are English, whatever the site's language (PROTOCOL 3.4): paths (`/book`, `/hold`, `/search`), parameter names (`^[a-z][a-z0-9_]*$`, for example `max_price`) and codes (`white`, `wedding`; opaque ids like `SM01` are fine). Use the standard names in PROTOCOL 3.4 (`q`, `items`, `qty`, `date`, `time`, `branch`, `budget`, ...) before inventing one. Text for people stays in the site's language.
 - Params: plain-text values, codes from a data source. Prefer formats agents already know: comma-separated codes, `YYYY-MM-DD`, `HH:MM`, ASCII grids, Markdown, CSV.
 - Keep typical links under 500 characters (PROTOCOL 3.3).
+- Answer an undeclared name with an issue naming the declared one, but ignore tracking names that chat apps append (`utm_*`, `fbclid`, `gclid` and the rest of the list in PROTOCOL 3.4). ChatGPT adds `utm_source=chatgpt.com` to every link it shows.
 - Mark agent-supplied values the server must not trust with `trusted: false` (for example an expected value the agent quotes).
 - Fragment keys only for personal prefill (exactly `name`, `phone`, `email`, `address`, `note`; name your form fields the same) or client-side payloads.
 

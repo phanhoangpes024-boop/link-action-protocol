@@ -122,6 +122,17 @@ test('C-19 / PROTOCOL 3.4: undeclared names get an issue, codes are normalized, 
   assert.equal(named.code, 'invalid_param');
   assert.match(named.message, /service/);
 
+  // Chat apps append their own tracking names (ChatGPT: utm_source=chatgpt.com); they must not block a link.
+  for (const extra of ['utm_source=chatgpt.com', 'utm_medium=referral&utm_campaign=x', 'fbclid=abc', 'gclid=abc']) {
+    for (const link of ['/slots?service=' + service + '&date=' + date, '/book?service=' + service + '&date=' + date + '&time=' + time]) {
+      const tracked = await resolution(app, link + '&' + extra);
+      assert.equal(tracked.status, 'ready', link + '&' + extra);
+      assert.ok(!tracked.canonical_url.includes(extra.split('=')[0]), 'canonical link drops tracking names');
+      const page = await request(app, link + '&' + extra);
+      assert.doesNotMatch(await page.text(), /không được hỗ trợ/);
+    }
+  }
+
   const loose = await resolution(app, '/book?' + new URLSearchParams({ service: ' ' + service.toUpperCase() + ' ', date, time: time.replace(/^0/, '') }));
   assert.equal(loose.status, 'ready');
   assert.equal(loose.canonical_url, origin + '/book?service=' + service + '&date=' + date + '&time=' + time);
