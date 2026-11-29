@@ -38,15 +38,16 @@ test('The sitemap lists every public page in both languages with alternates, and
   const res = await get('/sitemap.xml');
   assert.match(res.headers.get('content-type'), /xml/);
   const xml = await res.text();
-  const paths = ['/', '/protocol', '/protocol/origins', '/showcase', ...DEMOS.map((d) => `/showcase/${d.slug}`), '/about', '/blog', '/blog/first-post', '/blog/english-only', '/submit'];
+  const paths = ['/', '/protocol', '/protocol/origins', '/showcase', ...DEMOS.map((d) => `/showcase/${d.slug}`), '/directory', '/blog', '/blog/first-post', '/blog/english-only', '/submit'];
   for (const p of paths) for (const lang of ['vi', 'en']) assert.ok(xml.includes(`<loc>${BASE}${p}?lang=${lang}</loc>`), `${p} ${lang}`);
-  assert.ok(xml.includes(`hreflang="x-default" href="${BASE}/about"`));
+  assert.ok(xml.includes(`hreflang="x-default" href="${BASE}/directory"`));
+  assert.ok(!xml.includes('/about'));
   assert.ok(!xml.includes('/blog/hidden'));
   assert.ok(xml.includes('<lastmod>2026-11-01</lastmod>'));
 });
 
 test('Indexable pages carry a canonical per language, hreflang alternates, a social card and valid JSON-LD', async () => {
-  for (const p of ['/', '/protocol', '/showcase', `/showcase/${DEMOS[0].slug}`, '/about', '/blog', '/blog/first-post']) {
+  for (const p of ['/', '/protocol', '/showcase', `/showcase/${DEMOS[0].slug}`, '/directory', '/blog', '/blog/first-post']) {
     for (const lang of ['vi', 'en']) {
       const html = await text(`${p}?lang=${lang}`);
       assert.ok(html.includes(`<link rel="canonical" href="${BASE}${p}?lang=${lang}">`), `${p} ${lang} canonical`);
@@ -62,18 +63,28 @@ test('Indexable pages carry a canonical per language, hreflang alternates, a soc
 });
 
 test('Search results and pages that are not public are not indexed', async () => {
-  assert.match(await text('/?q=booking'), /<meta name="robots" content="noindex/);
+  assert.match(await text('/directory?q=booking'), /<meta name="robots" content="noindex/);
   assert.match(await text('/nope'), /<meta name="robots" content="noindex/);
   assert.doesNotMatch(await text('/nope'), /rel="canonical"/);
 });
 
-test('The About page states the facts and answers common questions in structured data', async () => {
-  const html = await text('/about?lang=en');
-  assert.match(html, /<h1>About the Link Action Protocol<\/h1>/);
+test('The home page is the intro: flow, demo apps, facts, questions; /about redirects to it', async () => {
+  const html = await text('/?lang=en');
+  assert.match(html, /<h1>Any AI can get things done on the web/);
+  assert.ok(html.includes('landing-flow'));
+  for (const d of DEMOS) assert.ok(html.includes(`href="/showcase/${d.slug}"`), d.slug);
   assert.ok(html.includes('Hoang Phan'));
   const types = ldOf(html).flatMap((g) => g['@graph'] ?? [g]).map((n) => n['@type']);
-  for (const t of ['WebSite', 'Organization', 'Person', 'AboutPage', 'FAQPage', 'BreadcrumbList']) assert.ok(types.includes(t), t);
-  assert.match(await text('/about?lang=vi'), /<h1>Giới thiệu Link Action Protocol<\/h1>/);
+  for (const t of ['WebSite', 'Organization', 'Person', 'WebPage', 'FAQPage']) assert.ok(types.includes(t), t);
+  assert.match(await text('/?lang=vi'), /<h1>Bất kỳ AI nào cũng làm được việc trên web/);
+  const r = await get('/about?lang=vi');
+  assert.equal(r.status, 301);
+  assert.equal(r.headers.get('location'), '/?lang=vi');
+});
+
+test('Menu order: intro, protocol, showcase, directory, blog', async () => {
+  const nav = /<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/.exec(await text('/blog?lang=en'))[1];
+  assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['/', '/protocol', '/showcase', '/directory', '/blog']);
 });
 
 test('Blog: list, post with table of contents, fallback language, drafts hidden, 404 for unknown posts', async () => {
@@ -103,7 +114,7 @@ test('RSS and llms.txt list the posts from the same files', async () => {
   const llms = await text('/llms.txt');
   assert.ok(llms.startsWith('# '), 'guide still comes first');
   assert.ok(llms.includes(`- First post: ${BASE}/blog/first-post`));
-  assert.ok(llms.includes(`${BASE}/about`));
+  assert.ok(llms.includes(`${BASE}/directory?category=bookings`));
 });
 
 test('Markdown is escaped and only safe links survive', () => {

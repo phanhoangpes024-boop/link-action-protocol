@@ -40,14 +40,15 @@ test('Full flow: submit, automated check, pending (not listed), approve, listed,
     const row = db.prepare('SELECT * FROM sites WHERE slug = ?').get(slug);
     assert.equal(row.status, 'pending');
     assert.equal(row.level, 'action');
-    assert.ok(!(await (await app.request('/')).text()).includes('Test Studio'), 'not listed before approval');
+    assert.ok(!(await (await app.request('/directory')).text()).includes('Test Studio'), 'not listed before approval');
     assert.match((await (await app.request(`/site/${slug}`)).text()), /noindex/);
 
     const cookie = await login();
     assert.equal((await adm(cookie, `/api/admin/sites/${row.id}/approve`, { category: 'bookings' })).status, 200);
-    const home = await (await app.request('/')).text();
+    const home = await (await app.request('/directory')).text();
     assert.ok(home.includes('Test Studio'));
-    assert.ok((await (await app.request('/?q=studio')).text()).includes('Test Studio'));
+    assert.ok((await (await app.request('/directory?q=studio')).text()).includes('Test Studio'));
+    assert.ok((await (await app.request('/?q=studio')).text()).includes('Test Studio'), 'old links still answer as the directory');
     assert.ok(!(await (await app.request('/?category=tools')).text()).includes('Test Studio'));
     assert.ok((await (await app.request('/?q=test+studio')).text()).includes('Test Studio'));
     assert.ok((await (await app.request('/?q=book')).text()).includes('Test Studio'), 'matches action names');
@@ -55,6 +56,7 @@ test('Full flow: submit, automated check, pending (not listed), approve, listed,
     assert.match(svg, /Action/);
     const json = await (await app.request('/?q=studio&lap=json')).json();
     assert.equal(json.results.length, 1);
+    assert.equal((await (await app.request('/directory?lap=json')).json()).results.length, 1);
     assert.equal(json.results[0].level, 'action');
     assert.ok(!('description' in json.results[0]), 'AI never receives the free-text description (threat #12)');
     await adm(cookie, `/api/admin/sites/${row.id}/showcase`, { on: true });
@@ -180,7 +182,7 @@ test('Changing the directory tagline updates the home page, manifest and llms.tx
   const original = SITE.tagline;
   try {
     SITE.tagline = { ...original, en: 'A shared test description.' };
-    const home = await (await app.request('/?lang=en')).text();
+    const home = await (await app.request('/directory?lang=en')).text();
     const manifest = await (await app.request('/.well-known/lap.json')).json();
     const docs = await (await app.request('/llms.txt')).text();
     assert.ok(home.includes(SITE.tagline.en));

@@ -4,7 +4,7 @@
 import { SITE, CATEGORIES, CATEGORY } from './catalog.js';
 import { LANGS, LOCALE, TIMEZONE, t, actionName } from './i18n.js';
 import { DEMOS, ASSISTANTS } from './demos.js';
-import { alternateTags, socialTags, jsonLd, projectNodes, breadcrumb, pageUrl, ids } from './seo.js';
+import { alternateTags, socialTags, jsonLd, breadcrumb, pageUrl, ids } from './seo.js';
 
 export const e = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** Only https links (or internal paths) may go into an href attribute. */
@@ -51,7 +51,7 @@ export function layout(ctx, { title, body, active = '', noindex = false, descrip
   const base = ctx.base ?? '';
   const pathname = new URL(ctx.here ?? '/', 'https://x.invalid').pathname;
   const desc = description ?? SITE.tagline[lang];
-  const nav = [['/', 'nav.directory'], ['/protocol', 'nav.protocol'], ['/showcase', 'nav.showcase'], ['/blog', 'nav.blog'], ['/about', 'foot.about']];
+  const nav = [['/', 'foot.about'], ['/protocol', 'nav.protocol'], ['/showcase', 'nav.showcase'], ['/directory', 'nav.directory'], ['/blog', 'nav.blog']];
   // Indexable pages get a canonical URL per language, hreflang alternates, a social card and structured data.
   const seo = noindex ? '<meta name="robots" content="noindex, nofollow">' : [
     '<meta name="robots" content="max-image-preview:large">',
@@ -92,7 +92,7 @@ ${body}
 <footer class="foot">
   <div class="wrap foot-in">
     <p class="foot-title">${icon('link')} ${e(SITE.protocol)}</p>
-    <div class="foot-links"><a href="/about">${e(t(lang, 'foot.about'))}</a><a href="/blog">${e(t(lang, 'nav.blog'))}</a><a href="/spec/PROTOCOL.md">${e(t(lang, 'foot.spec'))}</a><a href="/llms.txt">${e(t(lang, 'foot.ai'))}</a><a href="/data/sites.json">${e(t(lang, 'foot.data'))}</a></div>
+    <div class="foot-links"><a href="/directory">${e(t(lang, 'nav.directory'))}</a><a href="/blog">${e(t(lang, 'nav.blog'))}</a><a href="/spec/PROTOCOL.md">${e(t(lang, 'foot.spec'))}</a><a href="/llms.txt">${e(t(lang, 'foot.ai'))}</a><a href="/data/sites.json">${e(t(lang, 'foot.data'))}</a></div>
   </div>
 </footer>
 </body>
@@ -156,7 +156,7 @@ export function homePage(ctx, { sites, q, category, total }) {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (key) params.set('category', key);
-    return `<a href="/${params.size ? '?' + e(params.toString()) : ''}"${category === key ? ' aria-current="true"' : ''}>${e(key ? categoryLabel(lang, key) : t(lang, 'home.all'))}</a>`;
+    return `<a href="/directory${params.size ? '?' + e(params.toString()) : ''}"${category === key ? ' aria-current="true"' : ''}>${e(key ? categoryLabel(lang, key) : t(lang, 'home.all'))}</a>`;
   }).join('');
   const caption = filtered ? t(lang, sites.length === 1 ? 'home.result' : 'home.results', { n: sites.length }) : t(lang, total === 1 ? 'home.totalOne' : 'home.total', { n: total });
   const body = `<div class="wrap directory">
@@ -165,7 +165,7 @@ export function homePage(ctx, { sites, q, category, total }) {
         <p class="hero-actions"><a class="btn-submit" href="/submit">${e(t(lang, 'nav.submit'))}${icon('arrow')}</a><a class="hero-more" href="/protocol">${e(t(lang, 'home.addLap'))}</a></p></div>
       <iframe class="atlas-globe" src="/images/atlas-globe.html" loading="lazy" aria-hidden="true" title="${e(t(lang, 'home.globe'))}" tabindex="-1"></iframe>
     </section>
-    <form class="directory-search" method="get" action="/" role="search">
+    <form class="directory-search" method="get" action="/directory" role="search">
       ${icon('search')}<input type="search" name="q" aria-label="${e(t(lang, 'home.search'))}" placeholder="${e(t(lang, 'home.search'))}…" value="${e(q)}" maxlength="80">
       ${category ? `<input type="hidden" name="category" value="${e(category)}">` : ''}
       <button type="submit">${e(t(lang, 'home.searchButton'))}</button>
@@ -173,14 +173,16 @@ export function homePage(ctx, { sites, q, category, total }) {
     <nav class="directory-filters" aria-label="${e(t(lang, 'home.filters'))}">${filters}</nav>
     <section class="directory-results" aria-labelledby="results-heading">
       <div class="directory-caption"><h2 id="results-heading">${e(caption)}</h2>
-      ${filtered ? `<a href="/">${e(t(lang, 'home.clear'))}</a>` : ''}</div>
+      ${filtered ? `<a href="/directory">${e(t(lang, 'home.clear'))}</a>` : ''}</div>
       ${sites.length ? `<ol class="directory-list">${sites.map((s) => searchResult(lang, s)).join('')}</ol>` :
       `<div class="directory-empty">${icon(filtered ? 'search' : 'link')}<div><h3>${e(t(lang, filtered ? 'home.noMatch' : 'home.empty'))}</h3>
       <p>${t(lang, filtered ? 'home.noMatchHint' : 'home.emptyHint')}</p></div></div>`}
     </section>
   </div>`;
   // Filtered result pages are for people; only the plain directory is indexed.
-  return layout(ctx, { title: `${t(lang, 'home.title')} · ${SITE.protocol}`, body, active: '/', noindex: filtered, jsonld: projectNodes(ctx.base ?? '', SITE.tagline[lang]) });
+  const base = ctx.base ?? '';
+  const jsonld = [{ '@type': 'CollectionPage', url: pageUrl(base, '/directory', lang), name: t(lang, 'home.title'), description: SITE.tagline[lang], inLanguage: lang, isPartOf: { '@id': ids(base).site } }, breadcrumb(base, lang, [['LAP', '/'], [t(lang, 'home.title'), '/directory']])];
+  return layout(ctx, { title: `${t(lang, 'home.title')} · ${SITE.protocol}`, body, active: '/directory', noindex: filtered, jsonld });
 }
 
 export function sitePage(ctx, { s, reports = 0 }) {
@@ -190,7 +192,7 @@ export function sitePage(ctx, { s, reports = 0 }) {
   const time = r.checked_at ? new Date(r.checked_at).toLocaleString(LOCALE[lang], { timeZone: TIMEZONE[lang] }) + (lang === 'en' ? ' UTC' : '') : '';
   const body = `
 <section class="wrap detail">
-  <p class="crumb"><a href="/">${e(t(lang, 'site.crumb'))}</a> / ${e(new URL(s.origin).host)}</p>
+  <p class="crumb"><a href="/directory">${e(t(lang, 'site.crumb'))}</a> / ${e(new URL(s.origin).host)}</p>
   <div class="detail-head">
     <div>
       <h1>${e(s.name)}</h1>
@@ -267,15 +269,19 @@ function browserShot(src, host, cls = '') {
   return `<figure class="browser ${cls}"><div class="browser-bar"><i></i><i></i><i></i><span>${e(host)}</span></div><img src="${e(src)}" alt="" loading="lazy" width="1280" height="800"></figure>`;
 }
 
-export function showcasePage(ctx, { sites }) {
-  const { lang } = ctx;
-  const demoCards = DEMOS.map((d) => `<a class="demo-card" href="/showcase/${e(d.slug)}">
+/** Demo app cards (one source, demos.js): the showcase and the intro page. */
+export function demoCards(lang) {
+  return DEMOS.map((d) => `<a class="demo-card" href="/showcase/${e(d.slug)}">
     ${browserShot(d.preview.desktop, new URL(d.origin).host, 'browser-card')}
     <span class="eyebrow">${e(t(lang, 'demo.label'))}</span>
     <strong>${e(d.name[lang])}</strong>
     <span>${e(d.tagline[lang])}</span>
     <span class="demo-card-go">${e(t(lang, 'showcase.openDemo'))} ${icon('arrow')}</span>
   </a>`).join('');
+}
+
+export function showcasePage(ctx, { sites }) {
+  const { lang } = ctx;
   const body = `
 <section class="hero hero-sm">
   <div class="wrap">
@@ -286,7 +292,7 @@ export function showcasePage(ctx, { sites }) {
 </section>
 <section class="wrap list">
   <h2>${e(t(lang, 'showcase.demos'))}</h2>
-  <div class="demo-cards">${demoCards}</div>
+  <div class="demo-cards">${demoCards(lang)}</div>
   ${sites.length ? `<h2>${e(t(lang, 'showcase.listed'))}</h2><div class="grid">${sites.map((s) => siteCard(lang, s)).join('')}</div>` : ''}
 </section>`;
   const base = ctx.base ?? '';

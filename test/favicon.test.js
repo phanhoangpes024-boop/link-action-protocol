@@ -44,7 +44,7 @@ test('Approved sites show their stored icon from /icons/, sandboxed; others keep
   add('noicon', 'approved', null);
   add('waiting', 'pending', { bytes: PNG, type: 'image/png' });
   const app = createApp({ db, config: { dbPath: ':memory:', publicBaseUrl: 'https://hub.example', sessionSecret: 's' }, checker: async () => ({}) });
-  const home = await (await app.request('/')).text();
+  const home = await (await app.request('/directory')).text();
   assert.match(home, /<img class="result-icon" src="\/icons\/withicon\?v=\d+"/);
   assert.match(home, /result-initial[^>]*>n</, 'a site without an icon keeps its letter');
   const r = await app.request('/icons/withicon');

@@ -78,7 +78,7 @@ const STRINGS = {
   'home.clear': { vi: 'Xóa bộ lọc', en: 'Clear filters' },
   'home.noMatch': { vi: 'Chưa tìm thấy website phù hợp', en: 'No matching websites yet' },
   'home.empty': { vi: 'Danh bạ đang chờ website đầu tiên', en: 'The directory is waiting for its first website' },
-  'home.noMatchHint': { vi: 'Thử từ khóa khác hoặc <a href="/">xem tất cả website</a>.', en: 'Try other keywords or <a href="/">see all websites</a>.' },
+  'home.noMatchHint': { vi: 'Thử từ khóa khác hoặc <a href="/directory">xem tất cả website</a>.', en: 'Try other keywords or <a href="/directory">see all websites</a>.' },
   'home.emptyHint': { vi: '<a href="/submit">Nộp website của bạn</a> để được kiểm tra.', en: '<a href="/submit">Submit your website</a> to have it checked.' },
   'home.profile': { vi: 'Hồ sơ LAP', en: 'LAP profile' },
   'home.profileOf': { vi: 'Hồ sơ LAP của {name}', en: 'LAP profile of {name}' },
@@ -186,7 +186,7 @@ const STRINGS = {
   'admin.signOut': { vi: 'Đăng xuất', en: 'Sign out' },
 
   'notFound.title': { vi: 'Không có trang này', en: 'Page not found' },
-  'notFound.back': { vi: 'Về danh bạ', en: 'Back to the directory' },
+  'notFound.back': { vi: 'Về trang chủ', en: 'Back to the home page' },
 
   'api.bad_body': { vi: 'Dữ liệu không hợp lệ.', en: 'Invalid request body.' },
   'api.captcha_required': { vi: 'Bấm "Tôi không phải robot" trước khi nộp.', en: 'Click "I am not a robot" before submitting.' },

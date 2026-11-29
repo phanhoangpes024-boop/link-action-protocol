@@ -14,7 +14,7 @@ import { createCaptcha } from './captcha.js';
 import { createAdminAuth } from './admin.js';
 import { RateLimiter, log } from './util.js';
 import { protocolPage, CHAPTER_PATHS } from './protocol-docs.js';
-import { aboutPage, blogIndexPage, blogPostPage } from './pages.js';
+import { homePage, blogIndexPage, blogPostPage } from './pages.js';
 import { loadPosts, versionFor } from './blog.js';
 import { robotsTxt, sitemapXml, rssXml } from './seo.js';
 import * as view from './render.js';
@@ -161,17 +161,27 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
     actions: (s.report?.actions ?? []).map((a) => ({ id: a.id, kind: a.kind, risk: a.risk, example: a.example })),
   });
 
+  // The intro page is the home page. The directory lives at /directory; links an agent wrote for the old
+  // address (/?q=...&category=...&lap=json) still answer as the directory, so nothing already shared breaks.
+  const wantsJson = (c) => c.req.query('lap') === 'json' || /application\/vnd\.lap\+json/.test(c.req.header('accept') ?? '');
   app.get('/', (c) => {
+    if (c.req.query('q') !== undefined || c.req.query('category') !== undefined || wantsJson(c)) return directory(c);
+    return c.html(homePage(ctxOf(c), { posts: posts() }));
+  });
+  app.get('/directory', (c) => directory(c));
+  // /about was the intro page for a few days: send it home, keeping the language.
+  app.get('/about', (c) => c.redirect(LANGS.includes(c.req.query('lang')) ? `/?lang=${c.req.query('lang')}` : '/', 301));
+  function directory(c) {
     const q = String(c.req.query('q') ?? '').trim().slice(0, 80);
     const category = CATEGORY[c.req.query('category')] ? c.req.query('category') : '';
     const sites = search({ q, category });
-    if (c.req.query('lap') === 'json' || /application\/vnd\.lap\+json/.test(c.req.header('accept') ?? '')) {
+    if (wantsJson(c)) {
       const base = baseOf(c);
       return c.json({ lap: '1.0', action: 'directory.search', status: 'ready', summary: `${sites.length} sites`, issues: [], risk: 'R0', results: sites.map((s) => machine(s, base)) });
     }
     const total = db.prepare("SELECT COUNT(*) n FROM sites WHERE status = 'approved'").get().n;
     return c.html(view.homePage(ctxOf(c), { sites, q, category, total }));
-  });
+  }
 
   app.get('/protocol', (c) => c.html(protocolPage(ctxOf(c))));
   app.get('/protocol/:chapter', (c) => {
@@ -210,7 +220,6 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
 
   // ---------- About, blog, and files for search and answer engines (seo.js) ----------
   const posts = () => loadPosts(blogDir);
-  app.get('/about', (c) => c.html(aboutPage(ctxOf(c), { posts: posts() })));
   app.get('/blog', (c) => c.html(blogIndexPage(ctxOf(c), { posts: posts() })));
   app.get('/blog/feed.xml', (c) => {
     const lang = c.get('lang');
@@ -229,7 +238,7 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
     const day = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : undefined);
     const entries = [
       { path: '/' }, ...CHAPTER_PATHS.map((p) => ({ path: p })), { path: '/showcase' }, ...Object.keys(DEMO).map((s) => ({ path: `/showcase/${s}` })),
-      { path: '/about' }, { path: '/blog', lastmod: posts()[0]?.updated }, ...posts().map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.updated })),
+      { path: '/directory' }, { path: '/blog', lastmod: posts()[0]?.updated }, ...posts().map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.updated })),
       { path: '/submit' },
       ...db.prepare("SELECT slug, checked_at, approved_at FROM sites WHERE status = 'approved' ORDER BY approved_at DESC LIMIT 5000").all().map((s) => ({ path: `/site/${s.slug}`, lastmod: day(s.checked_at ?? s.approved_at) })),
     ];

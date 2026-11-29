@@ -21,7 +21,7 @@ test('Showcase lists every demo app with a link to its page, in both languages',
 
 test('The directory page lists websites only: demo apps live on /showcase', async () => {
   for (const lang of ['vi', 'en']) {
-    const page = await html(`/?lang=${lang}`);
+    const page = await html(`/directory?lang=${lang}`);
     assert.ok(!page.includes('demo-card'), lang);
     for (const d of DEMOS) assert.ok(!page.includes(`href="/showcase/${d.slug}"`), `${lang}: ${d.slug}`);
     assert.ok(page.includes('href="/showcase"'), `${lang}: menu still links to the showcase`);
