@@ -65,8 +65,6 @@ const STRINGS = {
 
   'home.title': { vi: 'Danh bạ website', en: 'Website directory' },
   'home.h1': { vi: 'Danh bạ <em>website</em>', en: 'Website <em>directory</em>' },
-  'home.demos': { vi: 'Ứng dụng mẫu: thử ngay với trợ lý AI của bạn', en: 'Demo apps: try them with your AI assistant' },
-  'home.demosAll': { vi: 'Xem tất cả ứng dụng', en: 'All demo apps' },
   'home.addLap': { vi: 'Cách thêm LAP vào website', en: 'How to add LAP to a website' },
   'home.globe': { vi: 'Địa cầu LAP', en: 'LAP globe' },
   'home.search': { vi: 'Tìm website hoặc hành động', en: 'Search websites or actions' },

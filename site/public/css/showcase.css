@@ -79,7 +79,6 @@
 /* Share content tracks within each card row, including wrapped titles and buttons. */
 @supports (grid-template-rows: subgrid) {
   .demo-card { display: grid; grid-row: span 5; grid-template-rows: subgrid; min-width: 0; }
-  .home-demos .demo-card { grid-row: span 4; }
   .prompt-card { display: grid; grid-row: span 4; grid-template-rows: subgrid; min-width: 0; }
   .prompt-actions { align-content: start; }
   .demo-card-go { align-self: start; }

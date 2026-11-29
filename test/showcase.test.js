@@ -19,16 +19,13 @@ test('Showcase lists every demo app with a link to its page, in both languages',
   }
 });
 
-test('The home page shows every demo app with a link to its page, and hides them while searching', async () => {
+test('The directory page lists websites only: demo apps live on /showcase', async () => {
   for (const lang of ['vi', 'en']) {
-    const page = unescape(await html(`/?lang=${lang}`));
-    assert.ok(page.includes('class="home-demos"'), lang);
-    for (const d of DEMOS) {
-      assert.ok(page.includes(`href="/showcase/${d.slug}"`), `${lang}: ${d.slug}`);
-      assert.ok(page.includes(d.name[lang]), `${lang}: name of ${d.slug}`);
-    }
+    const page = await html(`/?lang=${lang}`);
+    assert.ok(!page.includes('demo-card'), lang);
+    for (const d of DEMOS) assert.ok(!page.includes(`href="/showcase/${d.slug}"`), `${lang}: ${d.slug}`);
+    assert.ok(page.includes('href="/showcase"'), `${lang}: menu still links to the showcase`);
   }
-  assert.ok(!(await html('/?q=shop')).includes('class="home-demos"'));
 });
 
 test('A demo page has the walkthrough, every prompt with copy and open buttons, and links to the app', async () => {

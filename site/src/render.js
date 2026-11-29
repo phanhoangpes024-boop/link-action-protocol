@@ -165,7 +165,6 @@ export function homePage(ctx, { sites, q, category, total }) {
         <p class="hero-actions"><a class="btn-submit" href="/submit">${e(t(lang, 'nav.submit'))}${icon('arrow')}</a><a class="hero-more" href="/protocol">${e(t(lang, 'home.addLap'))}</a></p></div>
       <iframe class="atlas-globe" src="/images/atlas-globe.html" loading="lazy" aria-hidden="true" title="${e(t(lang, 'home.globe'))}" tabindex="-1"></iframe>
     </section>
-    ${filtered ? '' : homeDemos(lang)}
     <form class="directory-search" method="get" action="/" role="search">
       ${icon('search')}<input type="search" name="q" aria-label="${e(t(lang, 'home.search'))}" placeholder="${e(t(lang, 'home.search'))}…" value="${e(q)}" maxlength="80">
       ${category ? `<input type="hidden" name="category" value="${e(category)}">` : ''}
@@ -181,21 +180,7 @@ export function homePage(ctx, { sites, q, category, total }) {
     </section>
   </div>`;
   // Filtered result pages are for people; only the plain directory is indexed.
-  return layout(ctx, { title: `${t(lang, 'home.title')} · ${SITE.protocol}`, body, active: '/', noindex: filtered, jsonld: projectNodes(ctx.base ?? '', SITE.tagline[lang]), head: filtered ? '' : '<link rel="stylesheet" href="/css/showcase.css">' });
-}
-
-/** Demo apps on the home page: the same cards as /showcase (one source, demos.js), so people try LAP first. */
-function homeDemos(lang) {
-  const cards = DEMOS.map((d) => `<a class="demo-card" href="/showcase/${e(d.slug)}">
-    ${browserShot(d.preview.desktop, new URL(d.origin).host, 'browser-card')}
-    <strong>${e(d.name[lang])}</strong>
-    <span>${e(d.tagline[lang])}</span>
-    <span class="demo-card-go">${e(t(lang, 'showcase.openDemo'))} ${icon('arrow')}</span>
-  </a>`).join('');
-  return `<section class="home-demos" aria-labelledby="demos-heading">
-      <div class="directory-caption"><h2 id="demos-heading">${e(t(lang, 'home.demos'))}</h2><a href="/showcase">${e(t(lang, 'home.demosAll'))}</a></div>
-      <div class="demo-cards">${cards}</div>
-    </section>`;
+  return layout(ctx, { title: `${t(lang, 'home.title')} · ${SITE.protocol}`, body, active: '/', noindex: filtered, jsonld: projectNodes(ctx.base ?? '', SITE.tagline[lang]) });
 }
 
 export function sitePage(ctx, { s, reports = 0 }) {
