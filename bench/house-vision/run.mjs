@@ -50,8 +50,11 @@ const iou = (a, b) => {
 };
 
 /** Score a predicted plan against the answer: lot, floors, and every room matched by code at the best overlap. */
-export function score(truth, fields) {
+export function score(truthIn, fields) {
   const { plan, issues } = readPlan(fields);
+  // Answers are kept as drawn. With the street at the top of the drawing, the house seen from the street is the
+  // mirror image (left and right swap), so the true plan is mirrored before comparing.
+  const truth = truthIn.flip ? { ...truthIn, floors: truthIn.floors.map((f) => f.map((r) => ({ ...r, x: truthIn.lot[0] - r.x - r.w }))) } : truthIn;
   const D = truth.lot[1];
   const W = truth.lot[0];
   const flipped = (r) => ({ ...r, y: D - r.y - r.d });

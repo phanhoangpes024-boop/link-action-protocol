@@ -1,5 +1,5 @@
 // INV-9: the manifest, the agent guide (home page and llms.txt) and the read page come from this one config.
-import { BRAND, LIMITS, NUMBERS, OPTIONS, ROOFS, ROOMS, ROOM_CODES, WALLS } from './core.js';
+import { BRAND, LIMITS, NUMBERS, OPENING_KINDS, OPTIONS, ROOFS, ROOMS, ROOM_CODES, STREETS, WALLS } from './core.js';
 
 export const ACTION = 'plan.render';
 
@@ -12,7 +12,7 @@ export const SAMPLES = [
   { title: 'Biệt thự hai tầng', note: 'Lô 12x16, mái bốn mái', fields: { lot: '12x16', f1: 'garage:5x6;living:7x6;stairs;kitchen:6x4;dining:6x4;yard', f2: 'bedroom:6x5;bedroom:6x5;stairs;bedroom:5x4;bath:3x4;office:4x4;balcony', roof: 'hip', wall: 'grey' } },
 ];
 
-const ORDER = ['lot', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'roof', ...Object.keys(NUMBERS), ...Object.keys(OPTIONS), 'wall', 'height', 'title'];
+const ORDER = ['lot', 'street', 'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'roof', ...Object.keys(NUMBERS), ...Object.keys(OPTIONS), 'wall', 'wall_t', 'height', 'title'];
 /** A plan link; ';', ':' and ',' stay readable so agents can copy the format. */
 export function planUrl(fields) {
   const params = ORDER.filter((k) => fields[k] !== undefined && fields[k] !== '').map((k) => [k, String(fields[k])]);
@@ -22,7 +22,10 @@ export function planUrl(fields) {
 export function discovery(origin, updated, samples = SAMPLES) {
   const floorParam = (n) => ({ type: 'string', description: `Tầng ${n}: các phòng nối bằng dấu ;. Mỗi phòng: mã, mã:rộngxsâu, hoặc mã:x,y,rộng,sâu (mét, gốc ở góc trước bên trái lô, y tăng dần vào trong).` });
   const params = {
-    lot: { type: 'string', required: true, pattern: '^[0-9.]+x[0-9.]+$', description: `Lô đất rộng x sâu (mét), ${LIMITS.lot.min} đến ${LIMITS.lot.max} m mỗi cạnh.` },
+    lot: { type: 'string', required: true, pattern: '^[0-9.]+x[0-9.]+$', description: `Lô đất rộng x sâu (mét), ${LIMITS.lot.min} đến ${LIMITS.lot.max} m mỗi cạnh. Có street thì là rộng x cao của bản vẽ.` },
+    street: { type: 'enum', enum: Object.keys(STREETS), default: 'front', meaning: STREETS, description: 'Chép bản vẽ: đường nằm phía nào; tọa độ đo từ góc trên bên trái của bản vẽ như nó đang nằm, trang tự xoay.' },
+    ...Object.fromEntries(Array.from({ length: LIMITS.floors }, (_, i) => [`o${i + 1}`, { type: 'string', description: `Cửa tầng ${i + 1} đúng như bản vẽ: kind:x,y[,rộng] nối bằng dấu ;, kind là ${Object.keys(OPENING_KINDS).join(', ')}. Có o thì trang không tự thêm cửa ở tầng đó.` }])),
+    wall_t: { type: 'string', pattern: '^[0-9.]+,[0-9.]+$', description: 'Độ dày tường ngoài,trong (mét hoặc mm), ví dụ 0.22,0.11.' },
     ...Object.fromEntries(Array.from({ length: LIMITS.floors }, (_, i) => [`f${i + 1}`, floorParam(i + 1)])),
     roof: { type: 'enum', enum: Object.keys(ROOFS), default: 'flat', meaning: Object.fromEntries(Object.entries(ROOFS).map(([k, v]) => [k, v.name])) },
     wall: { type: 'enum', enum: Object.keys(WALLS), default: 'white', meaning: Object.fromEntries(Object.entries(WALLS).map(([k, v]) => [k, v.name])) },
@@ -53,7 +56,8 @@ export function discovery(origin, updated, samples = SAMPLES) {
     'Write the link; the user opens it and sees the house at once. Nothing to confirm.',
     `From a description: ${origin}/plan?lot=5x20&f1=garage;living;stairs;kitchen;bath&f2=bedroom;bath;stairs;bedroom;balcony&roof=flat`,
     `From a drawing: give every room its place in metres, origin at the front-left corner of the lot (street side), y going back: ${origin}/plan?lot=6x15&f1=living:0,0,6,5;kitchen:0,5,4,4;bath:4,5,2,2`,
-    '  Left and right are as seen from the street looking at the house: with the street at the bottom of the drawing, x starts at its left edge; with the street at the top, turn the drawing first.',
+    `Copying a drawing as it lies: add street=top|bottom|left|right (where the street is on the drawing) and give lot as drawing width x height and every room's x,y,w,d from the drawing's top-left corner (x to the right, y down). The page turns it; do not mirror anything yourself.`,
+    `  Keep the drawing's names: code:x,y,w,d:LABEL (hall:3,12,2,2.6:S.CHUNG; family is a common living room, P.SHC). Doors and windows as drawn: o1=front:x,y,w;garage:x,y,w;door:x,y;window:x,y,w;glass:x,y,w (points on the walls, same frame as the rooms). Wall thickness: wall_t=0.22,0.11.`,
     `  lot=WIDTHxDEPTH (metres). f1..f${LIMITS.floors} = floors, rooms joined by ; as code, code:WxD or code:x,y,w,d. roof: ${Object.keys(ROOFS).join(' | ')}. wall: ${Object.keys(WALLS).join(' | ')}. height: floor height (default ${LIMITS.height.default}). title: a name.`,
     `Room codes: ${codes}.`,
     `Optional looks (defaults first): pitch ${NUMBERS.pitch.min}-${NUMBERS.pitch.max} degrees (${NUMBERS.pitch.default}), overhang ${NUMBERS.overhang.min}-${NUMBERS.overhang.max} m (${NUMBERS.overhang.default}), ${Object.entries(OPTIONS).map(([k, v]) => `${k}: ${Object.keys(v.codes).join(' | ')}`).join('; ')}.`,

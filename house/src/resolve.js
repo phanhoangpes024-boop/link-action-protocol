@@ -1,9 +1,10 @@
 // Resolve plan fields into a resolution (PROTOCOL 5.2) and the data the page draws. Pure, so the browser runs the
 // same checks on a plan pasted into localStorage. Read-only: nothing is stored on the server (INV-1).
 import { BRAND, LIMITS, NUMBERS, OPTIONS, ROOFS, WALLS, fmt, planFields, readPlan, summary } from './core.js';
+// Openings per floor (o1..o6), the street side of a copied drawing and wall thickness come after the rooms.
 import { ACTION, planUrl } from './discovery.js';
 
-export const PARAMS = ['lot', ...Array.from({ length: LIMITS.floors }, (_, i) => `f${i + 1}`), 'roof', ...Object.keys(NUMBERS), ...Object.keys(OPTIONS), 'wall', 'height', 'title'];
+export const PARAMS = ['lot', 'street', ...Array.from({ length: LIMITS.floors }, (_, i) => `f${i + 1}`), ...Array.from({ length: LIMITS.floors }, (_, i) => `o${i + 1}`), 'roof', ...Object.keys(NUMBERS), ...Object.keys(OPTIONS), 'wall', 'wall_t', 'height', 'title'];
 // PROTOCOL 3.4: names chat apps append on their own (ChatGPT adds utm_source=chatgpt.com) are ignored.
 export const TRACKING = /^(utm_[a-z0-9_]*|fbclid|gclid|gbraid|wbraid|dclid|msclkid|yclid|twclid|ttclid|li_fat_id|igshid|mc_cid|mc_eid|_ga|_gl|ref|ref_src|srsltid|si)$/i;
 

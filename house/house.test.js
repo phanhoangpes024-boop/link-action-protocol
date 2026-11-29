@@ -156,6 +156,41 @@ test('Upper floors start over the ground floor, not over the front yard (a balco
   for (const r of plan.floors[1]) assert.ok(r.y >= front - (r.code === 'balcony' ? 1.6 : 0.01), `${r.id} at ${r.y}`);
 });
 
+test('Copying a drawing: street=top|bottom|left|right turns the drawing so the same house comes out, labels and doors kept', () => {
+  const front = { lot: '6x10', f1: 'garage:0,0,4,4;bath:4,0,2,2;hall:4,2,2,2:S.CHUNG;family:0,4,6,6:P.SHC', o1: 'garage:2,0,3;door:5,2;window:6,7,1.2' };
+  const want = readPlan(front);
+  const key = (p) => p.floors[0].map((r) => [r.code, r.x, r.y, r.w, r.d, r.label].join()).sort().join('|');
+  const doors = (p) => floorWalls(p, 0).flatMap((w) => w.openings.map((o) => `${o.kind}:${w.x1 + (w.horizontal ? o.at : 0)},${w.y1 + (w.horizontal ? 0 : o.at)}`)).sort().join('|');
+  // How the same house looks on paper with the street on each side (x right, y down from the top-left corner).
+  const draw = {
+    top: ({ x, y, w, d }) => ({ x: 6 - x - w, y, w, d }), bottom: ({ x, y, w, d }) => ({ x, y: 10 - y - d, w, d }),
+    left: ({ x, y, w, d }) => ({ x: y, y: x, w: d, d: w }), right: ({ x, y, w, d }) => ({ x: 10 - y - d, y: 6 - x - w, w: d, d: w }),
+  };
+  for (const [street, f] of Object.entries(draw)) {
+    const rooms = want.plan.floors[0].map((r) => { const q = f(r); return `${r.code}:${q.x},${q.y},${q.w},${q.d}${r.custom ? ':' + r.custom : ''}`; }).join(';');
+    const pt = (x, y) => { const q = f({ x, y, w: 0, d: 0 }); return `${q.x},${q.y}`; };
+    const o1 = `garage:${pt(2, 0)},3;door:${pt(5, 2)};window:${pt(6, 7)},1.2`;
+    const got = readPlan({ lot: street === 'left' || street === 'right' ? '10x6' : '6x10', street, f1: rooms, o1 });
+    assert.deepEqual(got.issues, [], street);
+    assert.equal(key(got.plan), key(want.plan), street);
+    assert.equal(doors(got.plan), doors(want.plan), street + ' doors');
+  }
+  assert.equal(want.plan.floors[0].find((r) => r.code === 'family').label, 'P.SHC');
+  assert.match(planFields(want.plan).f1, /hall:4,2,2,2:S\.CHUNG/);
+});
+
+test('Drawn openings sit on their walls, replace the automatic ones, and a point off every wall is reported', () => {
+  const { plan, issues } = readPlan({ lot: '6x10', f1: 'living:0,0,6,5;bedroom:0,5,6,5', o1: 'front:3,0,1.4;door:3,5;window:9,9', wall_t: '220,110' });
+  assert.equal(issues.length, 1);
+  assert.match(issues[0].message, /không nằm trên bức tường nào/);
+  const kinds = floorWalls(plan, 0).flatMap((w) => w.openings.map((o) => o.kind)).sort();
+  assert.deepEqual(kinds, ['door', 'front']);
+  assert.deepEqual(plan.wallT, { outer: 0.22, inner: 0.11 });
+  assert.equal(planFields(plan).wall_t, '0.22,0.11');
+  assert.ok(readPlan({ lot: '6x10', f1: 'living', wall_t: 'thick' }).issues.some((i) => i.param === 'wall_t'));
+  assert.ok(readPlan({ lot: '6x10', f1: 'living', street: 'north' }).issues.some((i) => i.param === 'street'));
+});
+
 test('PROTOCOL 3.4: tracking names chat apps add do not break a link', async () => {
   const link = planUrl(SAMPLES[0].fields);
   const tracked = await resolution(link + '&utm_source=chatgpt.com&fbclid=x');

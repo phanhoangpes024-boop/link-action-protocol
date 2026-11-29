@@ -42,7 +42,7 @@ export function floorPlanSvg(plan, index, { width = 640 } = {}) {
   for (const r of rooms.filter((x) => x.code === 'elevator')) out.push(`<path d="M ${X(r.x + 0.15)} ${Y(r.y + 0.15)} L ${X(r.x + r.w - 0.15)} ${Y(r.y + r.d - 0.15)} M ${X(r.x + r.w - 0.15)} ${Y(r.y + 0.15)} L ${X(r.x + 0.15)} ${Y(r.y + r.d - 0.15)}" stroke="${SOFT}" stroke-width="0.8" fill="none"/>`);
   // Walls with their openings left out, then door swings and window marks.
   for (const w of walls) {
-    const t = (w.outer ? WALL_T.outer : WALL_T.inner) * s;
+    const t = (w.outer ? (plan.wallT ?? WALL_T).outer : (plan.wallT ?? WALL_T).inner) * s;
     const L = w.length, ops = [...w.openings].sort((a, b) => a.at - b.at);
     const pt = (u) => (w.horizontal ? [w.x1 + u, w.y1] : [w.x1, w.y1 + u]);
     if (w.railing) {

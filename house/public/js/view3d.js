@@ -205,7 +205,7 @@ export function mountHouse(canvas, plan, opts = {}) {
         for (let u = 0; u <= w.length; u += 0.12) along(u, Math.min(u + 0.025, w.length), 0.06, 0.95, metalMat, 0.025);
         continue;
       }
-      const thick = w.outer ? WALL_T.outer : WALL_T.inner;
+      const thick = w.outer ? (plan.wallT ?? WALL_T).outer : (plan.wallT ?? WALL_T).inner;
       const material = w.outer ? outerMat : innerMat;
       // Which side is outside: the low side when the room there is missing or open.
       const lowRoom = w.a ? byId.get(w.a) : null;
@@ -254,7 +254,7 @@ export function mountHouse(canvas, plan, opts = {}) {
     for (const r of rooms) furnish(r, e, level);
 
     for (const r of rooms) {
-      if (r.code === 'hall') continue;
+      if (r.code === 'hall' && !r.custom) continue; // plain halls stay unlabelled; a drawing's own name shows
       const l = textLabel(r.label);
       l.position.set(r.x + r.w / 2, e + 1.9, r.y + r.d / 2);
       l.userData.floor = k;

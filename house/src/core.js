@@ -8,6 +8,7 @@ export const BRAND = 'Nhà Mơ';
 // hub: rooms that open onto their neighbours (doors go there); open: no walls of its own, a railing at the edge.
 export const ROOMS = {
   living: { name: 'Phòng khách', color: '#f1e2c4', hub: true, window: true, size: [5, 5] },
+  family: { name: 'Phòng sinh hoạt chung', color: '#efe0c8', hub: true, window: true, size: [5, 4] },
   kitchen: { name: 'Bếp', color: '#f4d8bb', hub: true, window: true, size: [4, 4] },
   dining: { name: 'Phòng ăn', color: '#f3dcc2', hub: true, window: true, size: [4, 3.5] },
   bedroom: { name: 'Phòng ngủ', color: '#d8e5f4', window: true, size: [4, 4] },
@@ -27,7 +28,7 @@ export const ROOMS = {
 };
 export const ROOM_CODES = Object.keys(ROOMS);
 // Words agents often write instead of the declared codes; answered with an issue naming the right one (PROTOCOL 3.4).
-export const ALIASES = { wc: 'bath', toilet: 'bath', bathroom: 'bath', bed: 'bedroom', master: 'bedroom', lounge: 'living', parlor: 'living', stair: 'stairs', staircase: 'stairs', corridor: 'hall', altar: 'worship', study: 'office', garden: 'yard', patio: 'yard', carport: 'garage', roof: 'terrace', lift: 'elevator', swimming: 'pool', swimmingpool: 'pool' };
+export const ALIASES = { wc: 'bath', toilet: 'bath', bathroom: 'bath', bed: 'bedroom', master: 'bedroom', lounge: 'living', parlor: 'living', stair: 'stairs', staircase: 'stairs', corridor: 'hall', altar: 'worship', study: 'office', garden: 'yard', patio: 'yard', carport: 'garage', roof: 'terrace', lift: 'elevator', swimming: 'pool', swimmingpool: 'pool', shc: 'family', familyroom: 'family' };
 
 export const ROOFS = {
   flat: { name: 'Mái bằng, tường chắn mái' }, gable: { name: 'Mái dốc hai mái' }, hip: { name: 'Mái dốc bốn mái' },
@@ -52,6 +53,10 @@ export const WALLS = { white: { name: 'Trắng', color: '#f4f1ea' }, cream: { na
 
 export const LIMITS = { lot: { min: 3, max: 40 }, floors: 6, rooms: 20, height: { min: 2.6, max: 4.5, default: 3.3 }, title: 50 };
 export const WALL_T = { outer: 0.2, inner: 0.11 };
+// Where the street is on a copied drawing: front means coordinates already measured from the street corner.
+export const STREETS = { front: 'Tọa độ tính từ góc trước bên trái lô', top: 'Đường ở phía trên bản vẽ', bottom: 'Đường ở phía dưới bản vẽ', left: 'Đường ở bên trái bản vẽ', right: 'Đường ở bên phải bản vẽ' };
+export const OPENING_KINDS = { door: 'Cửa đi', window: 'Cửa sổ', front: 'Cửa chính', garage: 'Cửa gara', glass: 'Cửa kính' };
+const LABEL_MAX = 30;
 export const EPS = 0.01;
 
 const round = (v) => Math.round(v * 100) / 100;
@@ -71,7 +76,9 @@ export function readFloor(text, floor, issue) {
   const rooms = [];
   const parts = String(text ?? '').split(/[;|]/).map((p) => p.trim()).filter(Boolean);
   for (const part of parts.slice(0, LIMITS.rooms)) {
-    const [rawCode, spec = ''] = part.split(':');
+    // code[:size or x,y,w,d][:Label] - the label keeps the drawing's own name for the room.
+    const [rawCode, spec = '', ...rest] = part.split(':');
+    const custom = rest.join(':').replace(/[;|<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, LABEL_MAX);
     let code = rawCode.trim().toLowerCase();
     if (!ROOMS[code]) {
       const fix = ALIASES[code];
@@ -79,7 +86,7 @@ export function readFloor(text, floor, issue) {
       if (!fix) continue;
       code = fix;
     }
-    const room = { code, floor };
+    const room = { code, floor, ...(custom ? { custom } : {}) };
     const nums = spec.split(',').map((s) => s.trim()).filter(Boolean);
     const size = readSize(spec);
     if (nums.length === 4 && nums.every((v) => !Number.isNaN(num(v)))) [room.x, room.y, room.w, room.d] = nums.map(Number);
@@ -201,7 +208,20 @@ export function readPlan(fields) {
   if (!lot) { if (fields.lot !== undefined) issue('lot', 'invalid_param', 'lot là rộng x sâu (mét), ví dụ lot=5x20.', fields.lot); else issue('lot', 'missing_param', 'Cần lot=rộng x sâu (mét), ví dụ lot=5x20.'); lot = [5, 20]; }
   const clampLot = (v) => Math.min(LIMITS.lot.max, Math.max(LIMITS.lot.min, v));
   if (lot.some((v) => v !== clampLot(v))) { issue('lot', 'out_of_range', `Mỗi cạnh lô đất từ ${LIMITS.lot.min} đến ${LIMITS.lot.max} m.`, fields.lot); lot = lot.map(clampLot); }
-  const [lotW, lotD] = lot;
+  let street = String(fields.street ?? 'front').trim().toLowerCase();
+  if (!STREETS[street]) { issue('street', 'unknown_code', `street chọn: ${Object.keys(STREETS).join(', ')}.`, fields.street); street = 'front'; }
+  // With the street on the left or right of the drawing, the lot's sides swap: lot is always drawing width x height.
+  const [dw, dh] = lot;
+  const [lotW, lotD] = street === 'left' || street === 'right' ? [dh, dw] : [dw, dh];
+  const turnRect = (r) => {
+    const { x, y, w, d } = r;
+    if (street === 'top') return { x: round(dw - x - w), y, w, d };
+    if (street === 'bottom') return { x, y: round(dh - y - d), w, d };
+    if (street === 'left') return { x: y, y: x, w: d, d: w };
+    if (street === 'right') return { x: round(dh - y - d), y: round(dw - x - w), w: d, d: w };
+    return r;
+  };
+  const turnPoint = ([x, y]) => (street === 'top' ? [round(dw - x), y] : street === 'bottom' ? [x, round(dh - y)] : street === 'left' ? [y, x] : street === 'right' ? [round(dh - y), round(dw - x)] : [x, y]);
 
   const floorKeys = Object.keys(fields).filter((k) => /^f\d+$/.test(k)).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
   const floors = [];
@@ -210,6 +230,7 @@ export function readPlan(fields) {
     if (n < 1 || n > LIMITS.floors) { issue(key, 'out_of_range', `Tối đa ${LIMITS.floors} tầng: f1 đến f${LIMITS.floors}.`); continue; }
     floors[n - 1] = readFloor(fields[key], n, issue);
   }
+  if (street !== 'front') for (const r of floors.flat()) if (r && r.x !== undefined) Object.assign(r, turnRect(r));
   if (!floors.length) issue('f1', 'missing_param', 'Cần ít nhất tầng 1, ví dụ f1=garage:5x5;living;kitchen;bath.');
   for (let i = 0; i < floors.length; i++) if (!floors[i]) { issue(`f${i + 1}`, 'missing_param', `Thiếu tầng ${i + 1}; đã để trống.`); floors[i] = []; }
 
@@ -236,6 +257,27 @@ export function readPlan(fields) {
     const v = num(fields[key]);
     if (Number.isNaN(v) || v < spec.min || v > spec.max) issue(key, 'out_of_range', `${key} từ ${spec.min} đến ${spec.max}${spec.unit}.`, fields[key]);
     else options[key] = v;
+  }
+  // Doors and windows as drawn: o1..o6 = kind:x,y[,width]; points on a wall, in the same frame as the rooms.
+  const openings = [];
+  for (const key of Object.keys(fields).filter((k) => /^o\d+$/.test(k))) {
+    const n = Number(key.slice(1));
+    if (n < 1 || n > LIMITS.floors) { issue(key, 'out_of_range', `Cửa chỉ cho tầng o1 đến o${LIMITS.floors}.`); continue; }
+    const list = [];
+    for (const part of String(fields[key]).split(/[;|]/).map((x) => x.trim()).filter(Boolean)) {
+      const [kind, spec = ''] = part.split(':');
+      const v = spec.split(',').map((x) => num(x));
+      if (!OPENING_KINDS[kind?.trim().toLowerCase()] || v.length < 2 || v.slice(0, 3).some(Number.isNaN)) { issue(key, 'invalid_param', `Không đọc được cửa "${part}". Viết kind:x,y hoặc kind:x,y,rộng với kind là ${Object.keys(OPENING_KINDS).join(', ')}.`, part); continue; }
+      const [x, y] = turnPoint([v[0], v[1]]);
+      list.push({ kind: kind.trim().toLowerCase(), x, y, width: v[2] ?? null });
+    }
+    openings[n - 1] = list;
+  }
+  let wallT = { ...WALL_T };
+  if (fields.wall_t !== undefined) {
+    const v = String(fields.wall_t).split(',').map((x) => num(x)).map((x) => (x > 2 ? x / 1000 : x));
+    if (v.length !== 2 || v.some((x) => Number.isNaN(x) || x < 0.05 || x > 0.5)) issue('wall_t', 'invalid_param', 'wall_t là độ dày tường ngoài,trong bằng mét (0.22,0.11) hoặc mm (220,110).', fields.wall_t);
+    else wallT = { outer: v[0], inner: v[1] };
   }
   let title = String(fields.title ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
   if (title.length > LIMITS.title) { issue('title', 'out_of_range', `Tên tối đa ${LIMITS.title} ký tự; đã cắt bớt.`); title = title.slice(0, LIMITS.title); }
@@ -308,15 +350,23 @@ export function readPlan(fields) {
     r.area = round(r.w * r.d);
   }
   const seen = {};
-  for (const r of floors.flat()) { seen[r.code] = (seen[r.code] ?? 0) + 1; r.label = ROOMS[r.code].name + (count[r.code] > 1 && r.code !== 'stairs' ? ' ' + seen[r.code] : ''); r.id = `${r.floor}-${r.code}-${seen[r.code]}`; }
+  for (const r of floors.flat()) { seen[r.code] = (seen[r.code] ?? 0) + 1; r.label = r.custom || ROOMS[r.code].name + (count[r.code] > 1 && r.code !== 'stairs' ? ' ' + seen[r.code] : ''); r.id = `${r.floor}-${r.code}-${seen[r.code]}`; }
 
-  return { plan: { lot: [lotW, lotD], floors, height, roof, wall, title, ...options }, issues };
+  const plan = { lot: [lotW, lotD], floors, height, roof, wall, title, ...options, ...(openings.length ? { openings } : {}), wallT };
+  // Every door or window must sit on a wall of its floor.
+  openings.forEach((list, i) => {
+    if (!list || !plan.floors[i]) return;
+    for (const miss of floorWalls(plan, i).missed ?? []) issue(`o${i + 1}`, 'invalid_param', `Cửa ở (${miss.x}; ${miss.y}) tầng ${i + 1} không nằm trên bức tường nào; đã bỏ qua.`);
+  });
+  return { plan, issues };
 }
 
 /** The plan written back as link fields (every room with coordinates): what an agent copies to edit it. */
 export function planFields(plan) {
   const out = { lot: `${plan.lot[0]}x${plan.lot[1]}` };
-  plan.floors.forEach((rooms, i) => { out[`f${i + 1}`] = rooms.map((r) => `${r.code}:${round(r.x)},${round(r.y)},${round(r.w)},${round(r.d)}`).join(';'); });
+  plan.floors.forEach((rooms, i) => { out[`f${i + 1}`] = rooms.map((r) => `${r.code}:${round(r.x)},${round(r.y)},${round(r.w)},${round(r.d)}${r.custom ? ':' + r.custom : ''}`).join(';'); });
+  (plan.openings ?? []).forEach((list, i) => { if (list?.length) out[`o${i + 1}`] = list.map((o) => `${o.kind}:${round(o.x)},${round(o.y)}${o.width ? ',' + round(o.width) : ''}`).join(';'); });
+  if (plan.wallT && (plan.wallT.outer !== WALL_T.outer || plan.wallT.inner !== WALL_T.inner)) out.wall_t = `${plan.wallT.outer},${plan.wallT.inner}`;
   if (plan.roof !== 'flat') out.roof = plan.roof;
   if (plan.wall !== 'white') out.wall = plan.wall;
   if (plan.height !== LIMITS.height.default) out.height = String(plan.height);
@@ -384,6 +434,29 @@ export function floorWalls(plan, index) {
   const frontY = Math.min(...rooms.filter((r) => !ROOMS[r.code].open).map((r) => r.y), Infinity);
   const party = lotW <= 8; // narrow tube house: the side walls touch the neighbours, so no windows there
   const door = (w, width, kind = 'door') => { if (w.length >= width + 0.3) w.openings.push({ at: round(w.length / 2), width, kind, sill: kind === 'window' ? 0.9 : 0, top: kind === 'garage' ? 2.6 : 2.2 }); };
+  const explicit = plan.openings?.[index];
+  if (explicit?.length) {
+    // Snap each drawn opening to the nearest wall within 0.6 m; widths default by kind.
+    const [, wsill, wtop] = WINDOW_SIZES[plan.windows ?? 'normal'];
+    const widthOf = { door: 0.9, window: 1.4, front: 1.2, garage: 3, glass: 1.6 };
+    walls.missed = [];
+    for (const o of explicit) {
+      let best = null;
+      for (const w of walls) {
+        if (w.railing) continue;
+        const dist = w.horizontal ? Math.abs(o.y - w.y1) : Math.abs(o.x - w.x1);
+        const t = w.horizontal ? o.x - w.x1 : o.y - w.y1;
+        if (t < -0.05 || t > w.length + 0.05 || dist > 0.6) continue;
+        if (!best || dist < best.dist) best = { w, t, dist };
+      }
+      if (!best) { walls.missed.push({ x: o.x, y: o.y }); continue; }
+      const width = round(Math.min(o.width ?? widthOf[o.kind], best.w.length - 0.1));
+      const at = round(Math.min(Math.max(best.t, width / 2 + 0.05), best.w.length - width / 2 - 0.05));
+      best.w.openings.push({ at, width, kind: o.kind, sill: o.kind === 'window' ? wsill : 0, top: o.kind === 'window' ? wtop : o.kind === 'garage' ? 2.6 : o.kind === 'glass' ? 2.4 : 2.2 });
+    }
+    for (const w of walls) { delete w.ra; delete w.rb; }
+    return walls;
+  }
   // Inside doors between rooms that connect, the longest shared wall first.
   const linked = new Set();
   for (const w of [...walls].sort((p, q) => q.length - p.length)) {
