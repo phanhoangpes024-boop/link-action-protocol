@@ -164,8 +164,8 @@ export const DEMOS = [
     marks: [0.1, 0.3, 0.52, 0.8],
     name: { vi: 'Mê Lộ, mê cung 3D', en: 'Mê Lộ 3D maze' },
     tagline: {
-      vi: 'Trò chơi mê cung 3D góc nhìn thứ nhất: AI tạo màn bằng một link ngắn, gửi link là gửi thử thách, AI giải thì trang chấm.',
-      en: 'A first-person 3D maze: the AI makes a level with one short link, sending the link sends the challenge, and the page grades AI solutions.',
+      vi: 'Mê cung 3D góc nhìn thứ nhất: chìa khóa, tấm nén, cổng dịch chuyển, tường bí mật, sao và huy chương, chuỗi 50 màn. AI tạo màn bằng một link ngắn, gửi link là gửi thử thách.',
+      en: 'A first-person 3D maze with keys, floor plates, teleports, secret walls, stars, medals and a 50-level chain. The AI makes a level with one short link; sending the link sends the challenge.',
     },
     lead: {
       vi: 'Bạn nhờ ChatGPT, Claude hay Gemini tạo một mê cung. AI chỉ viết một link ngắn cỡ 15 token: seed, kích thước, chủ đề, số cửa khóa. Mở link là vào mê cung 3D, không cần xác nhận gì. Gửi link cho bạn bè là gửi luôn màn chơi. Không có tài khoản, không lưu gì: link chính là màn chơi.',
@@ -197,6 +197,14 @@ export const DEMOS = [
           en: `Read ${MAZE} and make me a medium castle maze with 2 locked doors, called "Minh's Dungeon". Give me the link to play.`,
         },
         expect: { vi: 'Một link ngắn có seed, size, theme, keys và title. Mở là chơi ngay, không cần xác nhận.', en: 'A short link with seed, size, theme, keys and title. Open it and play at once, nothing to confirm.' },
+      },
+      {
+        title: { vi: 'Chơi chuỗi màn khó dần', en: 'Play a chain of harder levels' },
+        prompt: {
+          vi: `Đọc ${MAZE} rồi cho mình chơi chuỗi màn từ dễ tới khó, bắt đầu từ màn 1, chủ đề rừng.`,
+          en: `Read ${MAZE} and give me a chain of levels from easy to hard, starting at level 1, forest theme.`,
+        },
+        expect: { vi: 'Link có seed và level=1. Thoát xong có nút sang màn tiếp; càng lên cao càng có phòng rộng, chìa khóa, tấm nén, cổng dịch chuyển, tường bí mật.', en: 'A link with seed and level=1. After each escape a button opens the next level; higher levels add halls, keys, plates, teleports and secret walls.' },
       },
       {
         title: { vi: 'Để AI tự vẽ mê cung', en: 'Let the AI draw a maze' },

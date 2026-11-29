@@ -1,4 +1,5 @@
 // Mê Lộ: a LAP render provider. Every route is GET and read-only (INV-1); there is no database.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { BRAND, KEYS, LEGEND, LIMITS, THEMES, THEME_CODES } from './core.js';
@@ -10,7 +11,13 @@ const json = (value) => JSON.stringify(value).replaceAll('<', '\\u003c');
 const file = (path) => readFileSync(new URL(path, import.meta.url));
 const wantsJson = (c) => c.req.query('lap') === 'json' || /application\/vnd\.lap\+json/.test(c.req.header('accept') ?? '');
 
+const MEDAL = { gold: 'Vàng', silver: 'Bạc', bronze: 'Đồng' };
+// KayKit Dungeon Remastered models (CC0, Kay Lousberg), used by the castle theme.
+const KAYKIT = ['torch_mounted', 'banner_patternA_red', 'banner_patternA_blue', 'banner_patternA_green', 'banner_patternA_yellow', 'barrel_large', 'crates_stacked'];
+
 const STATIC = {
+  ...Object.fromEntries(KAYKIT.map((n) => [`/assets/kaykit/${n}.glb`, [`../public/assets/kaykit/${n}.glb`, 'model/gltf-binary']])),
+  '/assets/kaykit/LICENSE.txt': ['../public/assets/kaykit/LICENSE.txt', 'text/plain; charset=utf-8'],
   '/js/core.js': ['./core.js', 'text/javascript; charset=utf-8'],
   '/js/game.js': ['../public/js/game.js', 'text/javascript; charset=utf-8'],
   '/js/home.js': ['../public/js/home.js', 'text/javascript; charset=utf-8'],
@@ -52,6 +59,7 @@ function homePage({ guide, demo, randomSeed }) {
   const sizes = [4, 6, 8, 10, 12, 15, 20];
   const prompts = [
     `Đọc https://maze.linkactionprotocol.com rồi tạo cho mình một mê cung lâu đài cỡ vừa, có 2 cửa khóa, đặt tên "Hầm ngục của Minh".`,
+    `Đọc https://maze.linkactionprotocol.com rồi cho mình chơi chuỗi màn từ dễ tới khó, bắt đầu từ màn 1, chủ đề rừng.`,
     `Đọc https://maze.linkactionprotocol.com rồi vẽ tay một mê cung 9x9 hình chữ S cho mình chơi.`,
     `Giải giúp mình màn này rồi gửi link lời giải để mình xem lại: https://maze.linkactionprotocol.com${playUrl(SAMPLES[4])}`,
   ];
@@ -77,6 +85,8 @@ ${guideBlock(guide)}
     <label>Kích thước<select name="size">${option(sizes, 8, (v) => `${2 * v + 1} x ${2 * v + 1}`)}</select></label>
     <label>Chủ đề<select name="theme">${option(THEME_CODES, 'castle', (c) => THEMES[c].name)}</select></label>
     <label>Cửa khóa<select name="keys">${option([0, 1, 2, 3], 0, (v) => (v ? `${v} cửa` : 'Không'))}</select></label>
+    <label>Phòng rộng<select name="rooms">${option([0, 2, 4, 6], 2, (v) => (v ? `${v} phòng` : 'Không'))}</select></label>
+    <label class="span2">Cơ chế thêm<select name="extras">${option(['', 'plates', 'teleport', 'secret', 'plates,teleport,secret'], 'plates,teleport,secret', (v) => ({ '': 'Không', plates: 'Tấm nén', teleport: 'Cổng dịch chuyển', secret: 'Tường bí mật', 'plates,teleport,secret': 'Tất cả' })[v])}</select></label>
     <label class="wide">Tên màn<input name="title" maxlength="${LIMITS.title}" placeholder="Ví dụ: Hầm ngục của Minh" autocomplete="off"></label>
     <button class="btn primary" type="submit">Tạo và chơi</button>
   </form>
@@ -88,9 +98,9 @@ ${guideBlock(guide)}
 <section class="wrap how">
   <h2>Chơi thế nào</h2>
   <ol class="steps">
-    <li><b>Đi</b>Phím mũi tên hoặc W A S D. Trên điện thoại: vuốt hoặc bấm nút.</li>
-    <li><b>Chìa khóa</b>Nhặt chìa cùng màu để mở cửa khóa.</li>
-    <li><b>Bản đồ</b>Bấm M để bật bản đồ nhỏ. Bí quá thì bấm "Chịu thua" để xem đường.</li>
+    <li><b>Đi</b>Phím mũi tên hoặc W A S D. Trên điện thoại: vuốt hoặc giữ nút. Màu cờ và đèn trên tường cho biết bạn đang ở khu nào.</li>
+    <li><b>Chìa khóa, tấm nén, cổng</b>Chìa cùng màu mở cửa khóa, tấm nén trên sàn hạ song sắt, cổng tím đưa bạn sang chỗ khác. Có tường đi xuyên được, nhìn kỹ màu gạch.</li>
+    <li><b>Sao và huy chương</b>Ba ngôi sao giấu ở ngõ cụt. Đi càng ít bước càng được huy chương cao. Giữ phím để đi liên tục, Shift để chạy, kéo chuột để nhìn quanh, M bật bản đồ.</li>
   </ol>
 </section>
 <section class="wrap ai" id="ai">
@@ -114,9 +124,9 @@ function playPage({ resolution, level }) {
   const u = resolution.understood;
   const result = u.result;
   const verdict = !result ? '' : result.solved
-    ? `<div class="verdict ok" role="status"><b>Lời giải đúng.</b> Thoát sau ${result.steps} bước, đường ngắn nhất là ${u.shortest} bước.<button type="button" class="btn small" data-act="replay">Xem chạy lại</button></div>`
+    ? `<div class="verdict ok" role="status"><b>Lời giải đúng.</b> Thoát sau ${result.steps} bước, đường ngắn nhất là ${u.shortest} bước, huy chương ${MEDAL[result.medal]}.<button type="button" class="btn small" data-act="replay">Xem chạy lại</button></div>`
     : `<div class="verdict bad" role="status"><b>Lời giải sai.</b> ${result.reason === 'wall' ? 'Đụng tường' : result.reason === 'door' ? 'Gặp cửa khóa khi chưa có chìa' : 'Chưa tới lối ra'} ở bước ${result.step}.<button type="button" class="btn small" data-act="replay">Xem chạy lại</button></div>`;
-  const keyInfo = u.keys ? `${u.keys} chìa khóa (${KEYS.slice(0, u.keys).map((k) => k.name).join(', ')})` : 'không có cửa khóa';
+  const keyInfo = level.features.length ? level.features.join(', ') : 'mê cung cơ bản';
   const body = `
 <main class="play t-${e(level.theme)}">
   <section class="stage" aria-label="Màn chơi">
@@ -125,13 +135,13 @@ function playPage({ resolution, level }) {
     <div class="hud">
       <a class="hud-back" href="/" aria-label="Về trang chủ ${BRAND}">←</a>
       <div class="hud-title"><b>${e(level.title)}</b><span>${e(THEMES[level.theme].name)} · ${u.rows}x${u.cols} · ${e(keyInfo)}</span></div>
-      <div class="hud-stats"><span id="steps">0 bước</span><span id="clock">0:00</span><span id="held" aria-label="Chìa khóa đang có"></span></div>
+      <div class="hud-stats"><span id="compass" class="compass" aria-label="Hướng đang nhìn"><i aria-hidden="true"></i><b>Bắc</b></span><span id="steps">0 bước</span><span id="stars" hidden>★ 0/0</span><span id="clock">0:00</span><span id="held" aria-label="Chìa khóa đang có"></span></div>
     </div>
     <canvas id="minimap" width="180" height="180" aria-label="Bản đồ nhỏ"></canvas>
     <div class="hud-tools"><button type="button" class="btn small" data-act="map">Bản đồ (M)</button><button type="button" class="btn small" data-act="sound" aria-pressed="false">Âm thanh</button><button type="button" class="btn small" data-act="giveup">Chịu thua</button><button type="button" class="btn small" data-act="share">Gửi thử thách</button></div>
     <div class="pad" aria-label="Nút điều khiển"><button type="button" data-key="left" aria-label="Quay trái">⟲</button><button type="button" data-key="up" aria-label="Đi tới">▲</button><button type="button" data-key="right" aria-label="Quay phải">⟳</button><button type="button" data-key="down" aria-label="Lùi lại">▼</button></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <div class="win" id="win" hidden><div class="win-card"><p class="eyebrow">Thoát rồi!</p><h2 id="win-title"></h2><p id="win-stats"></p><p class="win-actions"><button type="button" class="btn primary" data-act="share">Thách bạn bè</button><button type="button" class="btn ghost" data-act="restart">Chơi lại</button><a class="btn ghost" id="next-level" href="/">Màn khác</a></p><p class="small" id="win-moves"></p></div></div>
+    <div class="win" id="win" hidden><div class="win-card"><p class="eyebrow">Thoát rồi!</p><h2 id="win-title"></h2><p id="win-medal" class="medal"></p><p id="win-stats"></p><p class="win-actions"><button type="button" class="btn primary" data-act="share">Thách bạn bè</button><button type="button" class="btn ghost" data-act="restart">Chơi lại</button><a class="btn ghost" id="next-level" href="/">Màn khác</a></p><p class="small" id="win-moves"></p></div></div>
     <noscript><p class="nojs">Cần bật JavaScript để chơi 3D. Bản đồ dạng chữ ở bên dưới.</p></noscript>
     <p class="nogl" id="nogl" hidden>Máy này chưa chạy được đồ họa 3D. Bản đồ dạng chữ ở bên dưới vẫn chơi bằng giấy bút được.</p>
   </section>
@@ -165,7 +175,7 @@ export function createMazeApp({ origin, now = () => new Date() } = {}) {
     await next();
     c.header('Referrer-Policy', 'no-referrer');
     c.header('X-Content-Type-Options', 'nosniff');
-    c.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    c.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     if (!c.res.headers.get('Cache-Control')) c.header('Cache-Control', 'no-cache'); // SEC-10
     if (c.req.path === '/play') c.header('X-Robots-Tag', 'noindex');
   });
@@ -182,8 +192,16 @@ export function createMazeApp({ origin, now = () => new Date() } = {}) {
   app.get('/robots.txt', (c) => c.text('User-agent: *\nAllow: /\n'));
   app.get('/favicon.svg', (c) => c.body(FAVICON, 200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' }));
   app.get('/css/themes.css', (c) => c.body(themeCss, 200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'public, max-age=300' }));
+  // Static files: an ETag from the content and no-cache, so a new deploy is picked up at once
+  // (a long max-age once served an old three.js to a new game.js). Unchanged files cost a 304.
   for (const [route, [path, type]] of Object.entries(STATIC)) {
-    app.get(route, (c) => c.body(file(path), 200, { 'Content-Type': type, 'Cache-Control': route.startsWith('/vendor/') ? 'public, max-age=86400' : 'public, max-age=300' }));
+    const body = file(path);
+    const etag = '"' + createHash('sha1').update(body).digest('base64url').slice(0, 16) + '"';
+    app.get(route, (c) => {
+      const headers = { 'Content-Type': type, 'Cache-Control': 'no-cache', ETag: etag };
+      if (c.req.header('if-none-match') === etag) return c.body(null, 304, headers);
+      return c.body(body, 200, headers);
+    });
   }
 
   app.get('/play', (c) => {

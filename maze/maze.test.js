@@ -7,7 +7,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { serve } from '@hono/node-server';
 import { createMazeApp } from './src/app.js';
-import { THEME_CODES, THEMES, compactMoves, expandMoves, generate, repairGrid, replay, solve } from './src/core.js';
+import { THEME_CODES, THEMES, compactMoves, expandMoves, generate, levelPlan, medal, publicMap, repairGrid, replay, solve } from './src/core.js';
 import { SAMPLES, discovery } from './src/discovery.js';
 
 const origin = 'http://maze.test';
@@ -28,8 +28,10 @@ async function resolution(path) {
 
 test('GEN 1 is frozen: a shared link opens the same maze forever', () => {
   // If this hash changes, links people already sent open a different maze. Change GEN instead.
+  // Stars are bonus pickups added later on dead ends; the walls, keys and doors are what must never move.
+  const layout = (level) => level.grid.map((row) => row.replaceAll('*', '.'));
   const digest = createHash('sha256').update(JSON.stringify([
-    generate({ seed: 'lan', size: 8 }).grid, generate({ seed: 'neon-dem', size: 12, keys: 2 }).grid, generate({ seed: 'Mê cung của Minh', size: 20, keys: 3 }).grid,
+    layout(generate({ seed: 'lan', size: 8 })), layout(generate({ seed: 'neon-dem', size: 12, keys: 2 })), layout(generate({ seed: 'Mê cung của Minh', size: 20, keys: 3 })),
   ])).digest('hex');
   assert.equal(digest, FROZEN);
   assert.deepEqual(generate({ seed: 'abc', size: 7 }), generate({ seed: 'abc', size: 7 }));
@@ -191,9 +193,79 @@ test('Chrome: the 3D game loads, moves with the keyboard, and a solution link re
   await page.waitForFunction(() => !document.getElementById('win').hidden, { timeout: 30000 });
   assert.equal(await page.evaluate(() => window.__maze.state.steps), best.moves.length);
 
+  // Mechanics in the real game: a plate lifts its gate, a pad moves you, a secret wall lets you through, stars count.
+  const rich = '/play?seed=browser-rich&size=7&theme=ice&rooms=2&extras=plates,teleport,secret';
+  const level = generate({ seed: 'browser-rich', size: 7, rooms: 2, extras: ['plates', 'teleport', 'secret'] });
+  assert.ok(level.plates && level.teleport, 'the test level has a plate and pads');
+  await page.goto(site + rich, { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => window.__maze);
+  const run = await page.evaluate(async () => {
+    const g = window.__maze; const { solve } = await import('/js/core.js');
+    const at = (ch) => { for (let r = 0; r < g.H; r++) for (let c = 0; c < g.W; c++) if (g.cellAt(r, c) === ch) return [r, c]; return null; };
+    const STEP = { U: [-1, 0], R: [0, 1], D: [1, 0], L: [0, -1] };
+    // Walk next to the first pad and step on it: you must arrive on the other one.
+    const pad = at('t'), other = at('T');
+    const side = Object.entries(STEP).find(([, [dr, dc]]) => !['x', 'h'].includes(g.cellAt(pad[0] - dr, pad[1] - dc)));
+    g.standAt(pad[0] - side[1][0], pad[1] - side[1][1], ['U', 'R', 'D', 'L'].indexOf(side[0]));
+    g.input('up');
+    await new Promise((r) => { const t = setInterval(() => { if (!g.debug().tween) { clearInterval(t); r(); } }, 50); });
+    const teleported = g.state.r === other[0] && g.state.c === other[1];
+    // Then the whole shortest way from the start, which needs the plate before the gate.
+    const best = solve(g.base.map((r) => r.join('')));
+    g.replay([...best.moves]);
+    await new Promise((r) => { const t = setInterval(() => { if (g.state.finished) { clearInterval(t); r(); } }, 100); });
+    return { teleported, plate: (g.state.held & 8) !== 0, steps: g.state.steps, best: best.moves.length, stars: g.state.stars };
+  });
+  assert.equal(run.teleported, true);
+  assert.equal(run.plate, true);
+  assert.equal(run.steps, run.best);
+  assert.match(await page.$eval('#win-medal', (el) => el.textContent), /Huy chương Vàng/);
+
   await page.goto(site + '/', { waitUntil: 'networkidle0' });
   await page.waitForFunction(() => document.getElementById('hero-canvas').classList.contains('on'));
   assert.deepEqual(errors, []);
 });
 
+test('Mechanics: pads, plates and secrets keep every level solvable, locks stay required, and the chain grows', () => {
+  for (let L = 1; L <= 20; L++) {
+    const plan = levelPlan(L);
+    const lvl = generate({ seed: `chain/L${L}`, ...plan });
+    const best = solve(lvl.grid);
+    assert.ok(best, `level ${L} solvable`);
+    assert.deepEqual(replay(lvl.grid, best.moves.split('')), { solved: true, steps: best.moves.length, extra: 0 }, `level ${L} replays`);
+    const shown = solve(publicMap(lvl.grid));
+    assert.ok(shown && shown.moves.length >= best.moves.length, `level ${L}: secrets are only shortcuts`);
+    if (lvl.keys || lvl.plates) assert.equal(solve(lvl.grid.map((r) => r.replace(/[abcp]/g, '.'))), null, `level ${L}: locks needed`);
+    assert.ok(lvl.stars <= 3);
+    if (L > 1) assert.ok(plan.size >= levelPlan(L - 1).size);
+  }
+  assert.deepEqual([medal(10, 10).code, medal(15, 10).code, medal(30, 10).code], ['gold', 'silver', 'bronze']);
+});
+
+test('Level chain and extras through links: next level is offered, codes are checked', async () => {
+  const res = await resolution('/play?seed=hanh-trinh&level=3&theme=forest');
+  assert.equal(res.status, 'ready');
+  assert.equal(res.understood.level, 3);
+  assert.match(res.next[0].url_template, /level=4/);
+  const rich = await resolution('/play?seed=x&size=10&rooms=3&extras=plates,teleport');
+  assert.equal(rich.status, 'ready');
+  assert.ok(rich.understood.map.some((row) => row.includes('p')) && rich.understood.map.some((row) => row.includes('t')));
+  const bad = await resolution('/play?seed=x&extras=lava');
+  assert.equal(bad.issues[0].code, 'unknown_code');
+  const mixed = await resolution('/play?seed=x&level=2&size=9');
+  assert.ok(mixed.issues.some((i) => i.param === 'size'));
+});
+
 const FROZEN = 'e5adb9121ebb751b83ee94659a80150f73f1c0ad27b3d0906c7af8c69236589e';
+
+test('Static files revalidate (ETag, no-cache) and every three.js name the game uses is in the bundle', async () => {
+  const r = await get('/vendor/three.js');
+  assert.equal(r.headers.get('cache-control'), 'no-cache');
+  const etag = r.headers.get('etag');
+  assert.ok(etag);
+  assert.equal((await get('/vendor/three.js', { 'if-none-match': etag })).status, 304);
+  const game = readFileSync(new URL('./public/js/game.js', import.meta.url), 'utf8');
+  const entry = readFileSync(new URL('./scripts/three-entry.js', import.meta.url), 'utf8');
+  for (const name of new Set([...game.matchAll(/THREE\.([A-Z]\w+)/g)].map((m) => m[1]))) assert.ok(entry.split(/[^A-Za-z0-9]+/).includes(name), `three-entry.js exports ${name}`);
+  for (const n of ['torch_mounted', 'barrel_large']) assert.equal((await get(`/assets/kaykit/${n}.glb`)).status, 200);
+});

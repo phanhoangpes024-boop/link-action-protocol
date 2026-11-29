@@ -91,3 +91,18 @@ section h2{font-size:clamp(1.6rem,3vw,2.3rem);margin-bottom:18px}
 @media (max-width:760px){.create-form{grid-template-columns:1fr 1fr}.create-form label:first-child,.create-form .wide{grid-column:1/-1}.steps{grid-template-columns:1fr}.top nav a:not(.cta){display:none}.hero-copy{padding:90px 0 40px}}
 @media (max-width:640px){.hud-title span{display:none}.hud-stats>span#clock{display:none}#minimap{width:132px;height:132px}.hud-tools{bottom:154px}.pad{grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* compass, stars, medals */
+.compass{display:flex;align-items:center;gap:8px}
+.compass i{width:16px;height:16px;border-radius:50%;border:2px solid #ffffff66;position:relative;display:inline-block}
+.compass i::before{content:"";position:absolute;left:50%;top:-1px;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:8px solid #ff5a5a;transform:translateX(-50%)}
+#stars{color:#ffd24a}
+.medal{display:inline-block;margin:2px 0 8px!important;padding:5px 14px;border-radius:999px;font-weight:800;letter-spacing:.02em}
+.medal.gold{background:#ffcf3a;color:#2a1d00}.medal.silver{background:#d7dde5;color:#1d232b}.medal.bronze{background:#cd8a4f;color:#24150a}
+.win-actions .btn.primary{order:-1}
+@media (max-width:640px){.compass b{display:none}#stars{padding:8px 10px}}
+.hud-title{max-width:min(46vw,520px)}.hud-title span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hud-stats>span{white-space:nowrap}
+.create-form{grid-template-columns:repeat(4,minmax(0,1fr))}
+.create-form label:first-child,.create-form .span2{grid-column:span 2}
+.create-form .wide{grid-column:1/4}
+@media (max-width:760px){.create-form{grid-template-columns:1fr 1fr}.create-form .span2,.create-form label:first-child,.create-form .wide{grid-column:1/-1}}
