@@ -11,17 +11,14 @@ body { background: #faf9f5; }
 .brand strong { font: bold italic 39px/1 var(--serif); letter-spacing: -.07em; }
 .brand span { border-left: 1px solid var(--rule); padding-left: 11px; margin-left: 4px; font-size: 11px; line-height: 1.2; font-weight: 650; }
 .nav { display: flex; align-items: center; gap: clamp(15px, 2.6vw, 38px); margin-left: auto; }
-.lang-switch { display: flex; align-items: center; gap: 2px; margin-left: clamp(12px, 1.6vw, 22px); padding: 3px; border: 1px solid var(--rule); border-radius: 6px; font-size: 12px; font-weight: 650; letter-spacing: .04em; }
-.lang-switch a, .lang-switch span { padding: 4px 7px; border-radius: 4px; line-height: 1; }
-.lang-switch a { color: #5a6066; text-decoration: none; }
-.lang-switch a:hover { color: var(--cobalt); background: #edf0ff; }
-.lang-switch span { color: white; background: var(--cobalt); }
+/* Language: a quiet link at the far right, set apart from the menu by a thin rule. */
+.lang-switch { display: inline-flex; align-items: center; gap: 6px; margin-left: clamp(16px, 2vw, 28px); padding: 6px 10px 6px clamp(16px, 2vw, 28px); border-left: 1px solid var(--rule); color: #4c5052; font-size: .88rem; font-weight: 540; text-decoration: none; white-space: nowrap; }
+.lang-switch .ui-icon { width: 17px; height: 17px; color: var(--cobalt); }
+.lang-switch:hover { color: var(--cobalt); }
+.lang-short { display: none; }
 .nav a { position: relative; display: inline-flex; align-items: center; gap: 7px; color: #4c5052; font-size: .92rem; font-weight: 540; text-decoration: none; }
 .nav a:hover, .nav a[aria-current] { color: var(--cobalt); text-decoration: none; }
 .nav a[aria-current]::after { content: ""; position: absolute; inset: auto 0 -7px; height: 2px; background: var(--cobalt); }
-.nav a:last-child { padding: 8px 14px; border: 1px solid #a4afe8; border-radius: 6px; color: var(--cobalt); }
-.nav a:last-child[aria-current]::after { display: none; }
-.nav a:last-child:hover, .nav a:last-child[aria-current] { background: #edf0ff; }
 .nav { flex-wrap: nowrap; }
 .nav a { white-space: nowrap; }
 .ui-icon { flex: none; vertical-align: middle; }
@@ -33,6 +30,14 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .directory-hero h1 { color: #16212b; font: 680 clamp(32px, 3.6vw, 47px)/1.16 var(--sans); letter-spacing: -.045em; margin: 0 0 15px; }
 .directory-hero h1 em { font: inherit; }
 .directory-hero p { margin: 0; max-width: 520px; color: #465363; font-size: clamp(18px,1.45vw,21px); line-height: 1.58; }
+/* Submitting a website belongs to the directory: right under its description. */
+.directory-hero .hero-actions { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; margin-top: 24px; font-size: 1rem; }
+.btn-submit { display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 8px; background: var(--cobalt); color: #fff; font-weight: 620; text-decoration: none; transition: background .15s, transform .15s; }
+.btn-submit:hover { background: #1b31a8; }
+.btn-submit:active { transform: translateY(1px); }
+.btn-submit .ui-icon { width: 17px; height: 17px; }
+.hero-more { color: #3b4150; font-weight: 540; text-decoration-color: #b9c2ee; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.hero-more:hover { color: var(--cobalt); text-decoration-color: var(--cobalt); }
 .atlas-globe { display: block; width: 100%; height: clamp(190px, 18vw, 254px); border: 0; pointer-events: none; }
 .directory-search { display: flex; align-items: center; gap: 14px; max-width: 820px; padding: 5px 6px 5px 18px; border: 1px solid #c4c7cb; border-radius: 28px; background: white; }
 .directory-search:focus-within { border-color: var(--cobalt); box-shadow: 0 0 0 1px var(--cobalt); }
@@ -78,13 +83,11 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 }
 @media (max-width: 960px) {
   .brand span { display: none; }
-  .nav a:last-child { padding: 7px 11px; }
 }
 @media (max-width: 820px) {
   .nav a { font-size: .86rem; }
-  .nav a:last-child svg { display: none; }
 }
-/* Narrow screens: logo, language and submit on the first row, the menu links on the second. */
+/* Narrow screens: logo and language on the first row, the menu links on the second. */
 @media (max-width: 760px) {
   .top-in { height: auto; display: grid; gap: 10px; padding-top: 12px; padding-bottom: 10px; }
   .brand strong { font-size: 30px; }
@@ -92,9 +95,9 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .brand { gap: 4px; }
   .nav { gap: 16px; margin-left: 0; }
   .nav a { font-size: 13px; }
-  .nav a:last-child { position: absolute; right: 20px; top: 13px; padding: 5px 10px; }
-  .nav a:last-child svg { display: none; }
-  .lang-switch { position: absolute; left: 140px; top: 17px; margin: 0; font-size: 11px; }
+  .lang-switch { position: absolute; right: clamp(20px, 4vw, 56px); top: 14px; margin: 0; padding: 6px 2px 6px 10px; border: 0; font-size: 13px; }
+  .lang-long { display: none; }
+  .lang-short { display: inline; font-weight: 650; letter-spacing: .04em; }
 }
 @media (max-width: 620px) {
   .nav a { font-size: 12px; }
@@ -113,7 +116,6 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .top-in { column-gap: 6px; }
   .nav { gap: 13px; }
   .brand .ui-icon { width: 23px; }
-  .lang-switch { left: 128px; }
 }
 
 

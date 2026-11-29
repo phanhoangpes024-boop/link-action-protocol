@@ -14,6 +14,7 @@ const paths = {
   link: '<path d="m10 14 4-4m-5 6-1.4 1.4a3.5 3.5 0 0 1-5-5L7 9a3.5 3.5 0 0 1 5 0m0 6a3.5 3.5 0 0 0 5 0l4.4-4.4a3.5 3.5 0 0 0-5-5L15 7"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 4.5 4.5"/>',
   arrow: '<path d="M4 12h15m-5-5 5 5-5 5"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
   copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V5.5A1.5 1.5 0 0 0 14 4H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -41,6 +42,8 @@ function langHref(here = '/', lang) {
   return u.pathname + u.search + u.hash;
 }
 
+const LANG_NAME = { vi: 'Tiếng Việt', en: 'English' };
+
 export const categoryLabel = (lang, key) => t(lang, `cat.${CATEGORY[key] ? key : 'other'}`);
 
 export function layout(ctx, { title, body, active = '', noindex = false, description, head = '', image, ogType, jsonld, published, modified }) {
@@ -48,7 +51,7 @@ export function layout(ctx, { title, body, active = '', noindex = false, descrip
   const base = ctx.base ?? '';
   const pathname = new URL(ctx.here ?? '/', 'https://x.invalid').pathname;
   const desc = description ?? SITE.tagline[lang];
-  const nav = [['/', 'nav.directory'], ['/protocol', 'nav.protocol'], ['/showcase', 'nav.showcase'], ['/blog', 'nav.blog'], ['/about', 'foot.about'], ['/submit', 'nav.submit']];
+  const nav = [['/', 'nav.directory'], ['/protocol', 'nav.protocol'], ['/showcase', 'nav.showcase'], ['/blog', 'nav.blog'], ['/about', 'foot.about']];
   // Indexable pages get a canonical URL per language, hreflang alternates, a social card and structured data.
   const seo = noindex ? '<meta name="robots" content="noindex, nofollow">' : [
     '<meta name="robots" content="max-image-preview:large">',
@@ -56,9 +59,9 @@ export function layout(ctx, { title, body, active = '', noindex = false, descrip
     socialTags({ base, pathname, lang, title, description: desc, image, type: ogType, published, modified }, e),
     jsonLd(jsonld ?? []),
   ].filter(Boolean).join('\n');
-  const switcher = LANGS.map((l) => l === lang
-    ? `<span aria-current="true">${l.toUpperCase()}</span>`
-    : `<a href="${e(langHref(ctx.here, l))}" hreflang="${l}" lang="${l}">${l.toUpperCase()}</a>`).join('');
+  // Language: one link to the other language, named in that language (people look for their own language's name).
+  const other = LANGS.find((l) => l !== lang);
+  const switcher = `<a class="lang-switch" href="${e(langHref(ctx.here, other))}" hreflang="${other}" lang="${other}" title="${e(t(lang, 'nav.language'))}">${icon('globe')}<span class="lang-long">${LANG_NAME[other]}</span><span class="lang-short">${other.toUpperCase()}</span></a>`;
   return `<!doctype html>
 <html lang="${lang}">
 <head>
@@ -79,8 +82,8 @@ ${head}
 <header class="top">
   <div class="wrap top-in">
     <a class="brand" href="/" aria-label="${e(SITE.protocol)} · ${e(t(lang, 'nav.home'))}">${icon('link')}<strong>LAP</strong><span>Link Action<br>Protocol</span></a>
-    <nav class="nav" aria-label="${e(t(lang, 'nav.main'))}">${nav.map(([h, key]) => `<a href="${h}"${active === h ? ' aria-current="page"' : ''}>${e(t(lang, key))}${h === '/submit' ? icon('arrow') : ''}</a>`).join('')}</nav>
-    <div class="lang-switch" role="group" aria-label="${e(t(lang, 'nav.language'))}">${switcher}</div>
+    <nav class="nav" aria-label="${e(t(lang, 'nav.main'))}">${nav.map(([h, key]) => `<a href="${h}"${active === h ? ' aria-current="page"' : ''}>${e(t(lang, key))}</a>`).join('')}</nav>
+    ${switcher}
   </div>
 </header>
 <main>
@@ -158,7 +161,8 @@ export function homePage(ctx, { sites, q, category, total }) {
   const caption = filtered ? t(lang, sites.length === 1 ? 'home.result' : 'home.results', { n: sites.length }) : t(lang, total === 1 ? 'home.totalOne' : 'home.total', { n: total });
   const body = `<div class="wrap directory">
     <section class="directory-hero">
-      <div><h1>${t(lang, 'home.h1')}</h1><p>${e(SITE.tagline[lang])}</p></div>
+      <div><h1>${t(lang, 'home.h1')}</h1><p>${e(SITE.tagline[lang])}</p>
+        <p class="hero-actions"><a class="btn-submit" href="/submit">${e(t(lang, 'nav.submit'))}${icon('arrow')}</a><a class="hero-more" href="/protocol">${e(t(lang, 'home.addLap'))}</a></p></div>
       <iframe class="atlas-globe" src="/images/atlas-globe.html" loading="lazy" aria-hidden="true" title="${e(t(lang, 'home.globe'))}" tabindex="-1"></iframe>
     </section>
     ${filtered ? '' : homeDemos(lang)}
