@@ -157,7 +157,8 @@ test('INV-11: the guide carries live open times, a booked time leaves it at once
   assert.equal((await commit(app, { service: 'eyes', date: day, time: '14:30', seen_version: seen.understood.seen_version })).status, 201);
   const after = await guide();
   assert.match(line(after), /eyes 08:00 10:30(?! 14:30)/);
-  assert.match(after, /Read this page again for each new request/);
+  assert.match(after, /Retry once only/);
+  assert.ok(after.split('\n').findIndex(l => l.includes('/book?')) < 4, 'the booking link format is near the top');
   assert.ok(after.length < 6000, 'guide stays short (about 1,500 tokens)');
 
   const taken = await resolution(app, link);

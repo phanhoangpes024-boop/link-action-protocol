@@ -41,17 +41,20 @@ export function discovery(origin, catalog, dates, rows, updated) {
     examples: [{ utterance: 'Chuẩn bị một lịch khám mẫu.', url: origin + bookUrl(service,date,time) + '#name=Khach%20mau' }] };
   const manifest = { lap: '1.0', updated, provider: { name: brand, url: origin, locale: 'vi', timezone }, docs: { llms_txt: origin + '/llms.txt' },
     data: { catalog: { url: origin + '/catalog.txt', describes: 'Service codes and clinics' }, slots: { url: origin + '/days.txt', describes: 'Fixed daily availability pages' } }, actions: [read, book] };
+  // Agents read the start of a page most carefully: the link formats come first, details after (PROTOCOL 7.2).
   const guide = [
-    'Updated ' + updated + ' | ' + brand + ' · demo clinic directory',
-    'Help the user by preparing the link. They review and confirm on the site. All clinics and appointments are fictional.',
-    'Service codes: ' + catalog.map(s => s.code + ' (' + s.name + ')').join(', '),
-    'Use a listed service, ISO date and local HH:MM time. Optional demo alias goes after #name= only.',
-    // INV-11: some assistants may open only one page per request, so live availability sits in the guide itself.
-    'Open times, computed at the Updated time above (a time not listed is taken). Read this page again for each new request; do not reuse times read earlier. The booking page checks the time again, so say that the page confirms it.',
+    'Updated ' + updated + ' | ' + brand + ' (demo, fictional clinics)',
+    'Write the link below; the user checks and confirms on the page.',
+    'Book: ' + origin + '/book?service=CODE&date=YYYY-MM-DD&time=HH:MM#name=NAME',
+    'See times: ' + origin + '/slots?service=CODE&date=YYYY-MM-DD',
+    // INV-11: some assistants may open only URLs seen earlier in the same turn; reading the home page again fixes that.
+    'If a link will not open, read ' + origin + '/ again, then open the link once more. Retry once only; if it still fails, give the user the link: the page checks the time.',
+    'Codes: ' + catalog.map(s => s.code + ' (' + s.name + ')').join(', '),
+    'Open times now (a time not listed is taken; use these, not times read earlier):',
     ...dates.map(d => d + ': ' + catalog.map(s => [s.code, ...rows.filter(r => r.date === d && r.service === s.code).map(r => r.time)].join(' ')).filter(x => x.includes(':')).join(' | ')),
-    'Read pages:',
-    ...Object.values(manifest.data).map(d => d.url), ...dates.map(d => origin + '/slots/' + d + '.txt'),
-    ...manifest.actions.map(a => a.id + ' ' + a.examples[0].url), 'Manifest ' + origin + '/.well-known/lap.json',
+    ...manifest.actions.map(a => 'Example ' + a.id + ': ' + a.examples[0].url),
+    'Read pages: ' + [...Object.values(manifest.data).map(d => d.url), ...dates.map(d => origin + '/slots/' + d + '.txt')].join(' '),
+    'Manifest: ' + origin + '/.well-known/lap.json',
   ].join('\n');
   return { manifest, guide };
 }
