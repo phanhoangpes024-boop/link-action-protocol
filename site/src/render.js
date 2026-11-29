@@ -280,7 +280,7 @@ export function showcasePage(ctx, { sites }) {
 export function demoPage(ctx, d) {
   const { lang } = ctx;
   const p = d.phone;
-  // The phone: a chat screen that slides away to the shop's page, then a receipt. Pure CSS animation (demo.css).
+  // The phone: a chat screen that slides away to the app's page, then a receipt. Pure CSS animation (demo.css).
   const phone = `<div class="phone" aria-hidden="true"><div class="phone-screen">
     <div class="ph-chat">
       <div class="ph-head">${e(t(lang, 'demo.ai'))}</div>
@@ -289,7 +289,7 @@ export function demoPage(ctx, d) {
       <div class="ph-msg ph-ai"><small>${e(t(lang, 'demo.ai'))}</small>${e(p.reply[lang])}<span class="ph-link">${e(p.link)}<span class="ph-tap ph-tap1"></span></span></div>
     </div>
     <div class="ph-shop">
-      <div class="ph-shop-head"><b>nếp<em>.</em></b><span>shop.linkactionprotocol.com</span></div>
+      <div class="ph-shop-head"><b>${e(p.brand).replace(/\.$/, '<em>.</em>')}</b><span>${e(new URL(d.origin).host)}</span></div>
       <p class="ph-title">${e(p.title[lang])}</p>
       <div class="ph-items">${p.images.map((src) => `<img src="${e(src)}" alt="" width="64" height="64">`).join('')}</div>
       <p class="ph-total">${e(p.total[lang])}</p>
@@ -323,7 +323,7 @@ export function demoPage(ctx, d) {
       <div>
         <h1>${e(d.name[lang])}</h1>
         <p class="lead">${e(d.lead[lang])}</p>
-        <p class="demo-ctas"><a class="btn" href="${safeHref(d.origin)}" target="_blank" rel="noopener">${e(t(lang, 'demo.open'))} ${icon('external')}</a> <a class="btn ghost" href="${e(d.directory)}">${e(t(lang, 'demo.directory'))}</a></p>
+        <p class="demo-ctas"><a class="btn" href="${safeHref(d.origin)}" target="_blank" rel="noopener">${e(t(lang, 'demo.open'))} ${icon('external')}</a>${d.directory ? ` <a class="btn ghost" href="${e(d.directory)}">${e(t(lang, 'demo.directory'))}</a>` : ''}</p>
       </div>
       <a class="demo-shots" href="${safeHref(d.origin)}" target="_blank" rel="noopener" aria-label="${e(t(lang, 'demo.open'))}">${browserShot(d.preview.desktop, new URL(d.origin).host)}<img class="demo-phone-shot" src="${e(d.preview.mobile)}" alt="" width="390" height="780"></a>
     </div>

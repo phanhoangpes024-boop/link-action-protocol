@@ -1,0 +1,22 @@
+{
+  "name": "lich-moc-lap",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "dev": "node local.js",
+    "start": "node local.js",
+    "build": "node build.mjs",
+    "db:generate": "drizzle-kit generate"
+  },
+  "engines": { "node": ">=22.13" },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.10",
+    "drizzle-orm": "0.45.2",
+    "esbuild": "0.25.12"
+  }
+}
