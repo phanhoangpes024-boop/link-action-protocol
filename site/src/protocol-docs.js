@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import publish from '../../spec/examples/publish.manifest.json' with { type: 'json' };
 import resolution from '../../spec/examples/resolution.example.json' with { type: 'json' };
 import { e, layout } from './render.js';
+import { breadcrumb, ids, pageUrl } from './seo.js';
 import { originsChapter } from './origins.js';
 
 const spec = readFileSync(new URL('../../spec/PROTOCOL.md', import.meta.url), 'utf8');
@@ -177,6 +178,9 @@ const UI = {
   en: { docs: 'Protocol docs', chapters: 'Chapters', reference: 'Reference', spec: 'Specification', schema: 'Manifest schema', contents: 'Contents', mobile: 'Chapters on mobile', crumb: 'Protocol', pager: 'Chapter navigation', prev: '← Previous', next: 'Next →', onPage: 'On this page', draft: 'Draft', suffix: 'LAP docs' },
 };
 
+/** Every chapter path, for the sitemap. */
+export const CHAPTER_PATHS = chapters.map(urlFor);
+
 export function protocolPage(ctx, slug = '') {
   const { lang } = ctx;
   const ui = UI[lang] ?? UI.en;
@@ -203,5 +207,11 @@ export function protocolPage(ctx, slug = '') {
     </article>
     ${wide ? '' : toc}
   </div>${wide ? '' : '<script type="module" src="/js/toc.js"></script>'}${current.script ? `<script type="module" src="${current.script}"></script>` : ''}`;
-  return layout(ctx, { title: `${current.title[lang]} · ${ui.suffix}`, active: root, description: current.lead[lang], body, head: '<link rel="stylesheet" href="/css/protocol.css">' });
+  const base = ctx.base ?? '';
+  const url = pageUrl(base, urlFor(current), lang);
+  const jsonld = [
+    { '@type': 'TechArticle', '@id': url, url, headline: current.title[lang], description: current.lead[lang], inLanguage: lang, author: { '@id': ids(base).person }, publisher: { '@id': ids(base).org }, isPartOf: { '@id': ids(base).site }, about: { '@type': 'Thing', name: 'Link Action Protocol' }, ...(version ? { version } : {}) },
+    breadcrumb(base, lang, [['LAP', '/'], [ui.crumb, root], ...(current.slug ? [[current.nav[lang], urlFor(current)]] : [])]),
+  ];
+  return layout(ctx, { title: `${current.title[lang]} · ${ui.suffix}`, active: root, description: current.lead[lang], body, jsonld, ogType: 'article', head: '<link rel="stylesheet" href="/css/protocol.css">' });
 }

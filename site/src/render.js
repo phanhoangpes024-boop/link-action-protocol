@@ -4,6 +4,7 @@
 import { SITE, CATEGORIES, CATEGORY } from './catalog.js';
 import { LANGS, LOCALE, TIMEZONE, t, actionName } from './i18n.js';
 import { DEMOS, ASSISTANTS } from './demos.js';
+import { alternateTags, socialTags, jsonLd, projectNodes, breadcrumb, pageUrl, ids } from './seo.js';
 
 export const e = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** Only https links (or internal paths) may go into an href attribute. */
@@ -42,9 +43,19 @@ function langHref(here = '/', lang) {
 
 export const categoryLabel = (lang, key) => t(lang, `cat.${CATEGORY[key] ? key : 'other'}`);
 
-export function layout(ctx, { title, body, active = '', noindex = false, description, head = '' }) {
+export function layout(ctx, { title, body, active = '', noindex = false, description, head = '', image, ogType, jsonld, published, modified }) {
   const { lang } = ctx;
-  const nav = [['/', 'nav.directory'], ['/protocol', 'nav.protocol'], ['/showcase', 'nav.showcase'], ['/submit', 'nav.submit']];
+  const base = ctx.base ?? '';
+  const pathname = new URL(ctx.here ?? '/', 'https://x.invalid').pathname;
+  const desc = description ?? SITE.tagline[lang];
+  const nav = [['/', 'nav.directory'], ['/protocol', 'nav.protocol'], ['/showcase', 'nav.showcase'], ['/blog', 'nav.blog'], ['/submit', 'nav.submit']];
+  // Indexable pages get a canonical URL per language, hreflang alternates, a social card and structured data.
+  const seo = noindex ? '<meta name="robots" content="noindex, nofollow">' : [
+    '<meta name="robots" content="max-image-preview:large">',
+    alternateTags(base, pathname, lang, e),
+    socialTags({ base, pathname, lang, title, description: desc, image, type: ogType, published, modified }, e),
+    jsonLd(jsonld ?? []),
+  ].filter(Boolean).join('\n');
   const switcher = LANGS.map((l) => l === lang
     ? `<span aria-current="true">${l.toUpperCase()}</span>`
     : `<a href="${e(langHref(ctx.here, l))}" hreflang="${l}" lang="${l}">${l.toUpperCase()}</a>`).join('');
@@ -54,14 +65,14 @@ export function layout(ctx, { title, body, active = '', noindex = false, descrip
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${e(title)}</title>
-<meta name="description" content="${e(description ?? SITE.tagline[lang])}">
-${noindex ? '<meta name="robots" content="noindex, nofollow">' : ''}
-${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${e(langHref(ctx.here, l))}">`).join('\n')}
+<meta name="description" content="${e(desc)}">
+${seo}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="describedby" href="/.well-known/lap.json" type="application/json" title="${e(SITE.protocol)}">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="${e(t(lang, 'head.llms'))}">
 <link rel="stylesheet" href="/css/site.css">
 <link rel="stylesheet" href="/css/directory.css">
+<link rel="alternate" type="application/rss+xml" href="/blog/feed.xml?lang=${lang}" title="${e(t(lang, 'blog.feed'))}">
 ${head}
 </head>
 <body>
@@ -78,7 +89,7 @@ ${body}
 <footer class="foot">
   <div class="wrap foot-in">
     <p class="foot-title">${icon('link')} ${e(SITE.protocol)}</p>
-    <div class="foot-links"><a href="/spec/PROTOCOL.md">${e(t(lang, 'foot.spec'))}</a><a href="/llms.txt">${e(t(lang, 'foot.ai'))}</a><a href="/data/sites.json">${e(t(lang, 'foot.data'))}</a></div>
+    <div class="foot-links"><a href="/about">${e(t(lang, 'foot.about'))}</a><a href="/blog">${e(t(lang, 'nav.blog'))}</a><a href="/spec/PROTOCOL.md">${e(t(lang, 'foot.spec'))}</a><a href="/llms.txt">${e(t(lang, 'foot.ai'))}</a><a href="/data/sites.json">${e(t(lang, 'foot.data'))}</a></div>
   </div>
 </footer>
 </body>
@@ -165,7 +176,8 @@ export function homePage(ctx, { sites, q, category, total }) {
       <p>${t(lang, filtered ? 'home.noMatchHint' : 'home.emptyHint')}</p></div></div>`}
     </section>
   </div>`;
-  return layout(ctx, { title: `${t(lang, 'home.title')} · ${SITE.protocol}`, body, active: '/', head: filtered ? '' : '<link rel="stylesheet" href="/css/showcase.css">' });
+  // Filtered result pages are for people; only the plain directory is indexed.
+  return layout(ctx, { title: `${t(lang, 'home.title')} · ${SITE.protocol}`, body, active: '/', noindex: filtered, jsonld: projectNodes(ctx.base ?? '', SITE.tagline[lang]), head: filtered ? '' : '<link rel="stylesheet" href="/css/showcase.css">' });
 }
 
 /** Demo apps on the home page: the same cards as /showcase (one source, demos.js), so people try LAP first. */
@@ -288,7 +300,9 @@ export function showcasePage(ctx, { sites }) {
   <div class="demo-cards">${demoCards}</div>
   ${sites.length ? `<h2>${e(t(lang, 'showcase.listed'))}</h2><div class="grid">${sites.map((s) => siteCard(lang, s)).join('')}</div>` : ''}
 </section>`;
-  return layout(ctx, { title: `${t(lang, 'showcase.title')} · ${SITE.name}`, body, active: '/showcase', head: '<link rel="stylesheet" href="/css/showcase.css">' });
+  const base = ctx.base ?? '';
+  const jsonld = [{ '@type': 'CollectionPage', url: pageUrl(base, '/showcase', lang), name: t(lang, 'showcase.h1'), inLanguage: lang, isPartOf: { '@id': ids(base).site }, hasPart: DEMOS.map((d) => ({ '@type': 'WebApplication', name: d.name[lang], url: pageUrl(base, `/showcase/${d.slug}`, lang) })) }, breadcrumb(base, lang, [['LAP', '/'], [t(lang, 'showcase.title'), '/showcase']])];
+  return layout(ctx, { title: `${t(lang, 'showcase.title')} · ${SITE.name}`, body, active: '/showcase', jsonld, description: t(lang, 'showcase.lead'), head: '<link rel="stylesheet" href="/css/showcase.css">' });
 }
 
 /** One demo app: what it is, an animated walkthrough, ready-made prompts with copy and open buttons. */
@@ -362,7 +376,10 @@ export function demoPage(ctx, d) {
   <p class="demo-ctas"><a class="btn ghost" href="${safeHref(d.source)}">${e(t(lang, 'demo.source'))}</a> <a class="btn ghost" href="https://github.com/phanhoangpes024-boop/link-action-protocol/blob/main/AGENTS.md">${e(t(lang, 'demo.agents'))}</a></p>
 </section>
 <script type="module" src="/js/showcase.js"></script>`;
-  return layout(ctx, { title: `${d.name[lang]} · ${t(lang, 'showcase.title')} · ${SITE.name}`, body, active: '/showcase', description: d.tagline[lang], head: '<link rel="stylesheet" href="/css/showcase.css">' });
+  const base = ctx.base ?? '';
+  const jsonld = [{ '@type': 'WebApplication', name: d.name[lang], url: d.origin, description: d.tagline[lang], applicationCategory: 'DemoApplication', operatingSystem: 'Web browser', isAccessibleForFree: true, inLanguage: lang, screenshot: `${base}${d.preview.desktop}`, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, author: { '@id': ids(base).person }, subjectOf: { '@type': 'WebPage', url: pageUrl(base, `/showcase/${d.slug}`, lang) } },
+    breadcrumb(base, lang, [['LAP', '/'], [t(lang, 'showcase.title'), '/showcase'], [d.name[lang], `/showcase/${d.slug}`]])];
+  return layout(ctx, { title: `${d.name[lang]} · ${t(lang, 'showcase.title')} · ${SITE.name}`, body, active: '/showcase', description: d.tagline[lang], image: `/images/og/demo-${d.slug}.jpg`, jsonld, head: '<link rel="stylesheet" href="/css/showcase.css">' });
 }
 
 export function adminPage(ctx) {

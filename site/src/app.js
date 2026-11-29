@@ -5,7 +5,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { ROOT, PUBLIC_DIR } from './config.js';
 import { slugFor, STATUS_TEXT } from './db.js';
-import { CATEGORIES, CATEGORY, hubManifest, hubLlmsTxt } from './catalog.js';
+import { CATEGORIES, CATEGORY, SITE, hubManifest, hubLlmsTxt } from './catalog.js';
 import { LANGS, LANG_COOKIE, detectLang, t, actionName } from './i18n.js';
 import { checkSite, LEVELS } from './checker.js';
 import { refreshIcon } from './favicon.js';
@@ -13,7 +13,10 @@ import { DEMO } from './demos.js';
 import { createCaptcha } from './captcha.js';
 import { createAdminAuth } from './admin.js';
 import { RateLimiter, log } from './util.js';
-import { protocolPage } from './protocol-docs.js';
+import { protocolPage, CHAPTER_PATHS } from './protocol-docs.js';
+import { aboutPage, blogIndexPage, blogPostPage } from './pages.js';
+import { loadPosts, versionFor } from './blog.js';
+import { robotsTxt, sitemapXml, rssXml } from './seo.js';
 import * as view from './render.js';
 import { categoryLabel } from './render.js';
 
@@ -24,7 +27,7 @@ function foldSearch(text) {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd');
 }
 
-export function createApp({ db, config, checker = checkSite, iconFetcher = checker === checkSite ? refreshIcon : async () => null }) {
+export function createApp({ db, config, checker = checkSite, iconFetcher = checker === checkSite ? refreshIcon : async () => null, blogDir }) {
   const app = new Hono();
   const captcha = createCaptcha({ secret: config.sessionSecret || undefined, max: config.captchaMax });
   const admin = createAdminAuth(config);
@@ -40,7 +43,7 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
   };
   // Error codes stay English for machines; the message is in the visitor's language (key in i18n.js).
   const fail = (c, error, messageKey, status, extra = {}) => c.json({ error, ...(messageKey ? { message: t(c.get('lang'), messageKey) } : {}), ...extra }, status);
-  const ctxOf = (c) => ({ lang: c.get('lang'), here: c.req.path + new URL(c.req.url).search });
+  const ctxOf = (c) => ({ lang: c.get('lang'), here: c.req.path + new URL(c.req.url).search, base: baseOf(c) });
 
   // ---------- Check queue: at most 2 sites at a time, each site once (threats #3, #5) ----------
   const queue = [];
@@ -203,7 +206,37 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
 
   // ---------- Outputs for AI: generated from one source (catalog.js) ----------
   app.get('/.well-known/lap.json', (c) => c.json(hubManifest(baseOf(c))));
-  app.get('/llms.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); return c.body(hubLlmsTxt(baseOf(c))); });
+  app.get('/llms.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); return c.body(hubLlmsTxt(baseOf(c), posts().map((p) => ({ slug: p.slug, ...versionFor(p, 'en') })))); });
+
+  // ---------- About, blog, and files for search and answer engines (seo.js) ----------
+  const posts = () => loadPosts(blogDir);
+  app.get('/about', (c) => c.html(aboutPage(ctxOf(c), { posts: posts() })));
+  app.get('/blog', (c) => c.html(blogIndexPage(ctxOf(c), { posts: posts() })));
+  app.get('/blog/feed.xml', (c) => {
+    const lang = c.get('lang');
+    const list = posts().map((p) => ({ slug: p.slug, ...versionFor(p, lang) }));
+    c.header('Content-Type', 'application/rss+xml; charset=utf-8');
+    c.header('Cache-Control', 'public, max-age=600');
+    return c.body(rssXml({ base: baseOf(c), lang, title: t(lang, 'blog.feed'), description: SITE.tagline[lang], posts: list }));
+  });
+  app.get('/blog/:slug', (c) => {
+    const all = posts();
+    const post = all.find((p) => p.slug === c.req.param('slug'));
+    return post ? c.html(blogPostPage(ctxOf(c), { post, posts: all })) : c.html(view.notFoundPage(ctxOf(c)), 404);
+  });
+  app.get('/robots.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); c.header('Cache-Control', 'public, max-age=3600'); return c.body(robotsTxt(baseOf(c))); });
+  app.get('/sitemap.xml', (c) => {
+    const day = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : undefined);
+    const entries = [
+      { path: '/' }, ...CHAPTER_PATHS.map((p) => ({ path: p })), { path: '/showcase' }, ...Object.keys(DEMO).map((s) => ({ path: `/showcase/${s}` })),
+      { path: '/about' }, { path: '/blog', lastmod: posts()[0]?.updated }, ...posts().map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.updated })),
+      { path: '/submit' },
+      ...db.prepare("SELECT slug, checked_at, approved_at FROM sites WHERE status = 'approved' ORDER BY approved_at DESC LIMIT 5000").all().map((s) => ({ path: `/site/${s.slug}`, lastmod: day(s.checked_at ?? s.approved_at) })),
+    ];
+    c.header('Content-Type', 'application/xml; charset=utf-8');
+    c.header('Cache-Control', 'public, max-age=3600');
+    return c.body(sitemapXml(baseOf(c), entries));
+  });
   app.get('/icons/:slug', (c) => {
     const s = db.prepare("SELECT icon, icon_type FROM sites WHERE slug = ? AND status = 'approved'").get(c.req.param('slug'));
     if (!s?.icon || !s.icon_type) return c.notFound();
