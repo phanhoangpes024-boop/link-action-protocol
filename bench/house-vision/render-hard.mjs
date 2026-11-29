@@ -12,6 +12,8 @@ const id = process.argv[2] ?? 'hard-villa-16x24';
 const plan = JSON.parse(fs.readFileSync(path.join(HERE, 'plans.json'), 'utf8')).plans.find((p) => p.id === id);
 const [W, D] = plan.lot, s = 30, H = plan.height ?? 3.3;
 const AXES = 'ABCDEFGHIKLMNOPQRSTUVWXY';
+// Where the street runs on the drawing: top (default for these) or left, as the answer key says.
+const STREET = plan.street ?? 'top';
 
 function furniture(r, X, Y) {
   // Thin grey symbols, in plan metres, drawn from the room's back-left corner (back = away from the street).
@@ -58,8 +60,15 @@ function floorSvg(rooms, n, ox, oy) {
   for (const r of rooms) {
     // Doors: a gap and a swing on the wall towards the street, for closed rooms wide enough.
     if (['yard', 'balcony', 'terrace', 'pool', 'stairs', 'elevator', 'hall'].includes(r.code) || r.w < 1.6) continue;
-    const dx = X(r.x + 0.3), dy = Y(r.y), w = 0.9 * s;
-    out.push(`<line x1="${dx}" y1="${dy}" x2="${dx + w}" y2="${dy}" stroke="#fff" stroke-width="5"/><line x1="${dx}" y1="${dy}" x2="${dx}" y2="${dy + w}" stroke="#000" stroke-width="1.2"/><path d="M ${dx} ${dy + w} A ${w} ${w} 0 0 0 ${dx + w} ${dy}" stroke="#000" stroke-width="0.8" fill="none" stroke-dasharray="3 2"/>`);
+    const w = 0.9 * s;
+    if (STREET === 'left') {
+      // Door in the room's left wall, towards the street, swinging in.
+      const dx = X(r.x), dy = Y(r.y + 0.3);
+      out.push(`<line x1="${dx}" y1="${dy}" x2="${dx}" y2="${dy + w}" stroke="#fff" stroke-width="5"/><line x1="${dx}" y1="${dy}" x2="${dx + w}" y2="${dy}" stroke="#000" stroke-width="1.2"/><path d="M ${dx + w} ${dy} A ${w} ${w} 0 0 1 ${dx} ${dy + w}" stroke="#000" stroke-width="0.8" fill="none" stroke-dasharray="3 2"/>`);
+    } else {
+      const dx = X(r.x + 0.3), dy = Y(r.y);
+      out.push(`<line x1="${dx}" y1="${dy}" x2="${dx + w}" y2="${dy}" stroke="#fff" stroke-width="5"/><line x1="${dx}" y1="${dy}" x2="${dx}" y2="${dy + w}" stroke="#000" stroke-width="1.2"/><path d="M ${dx} ${dy + w} A ${w} ${w} 0 0 0 ${dx + w} ${dy}" stroke="#000" stroke-width="0.8" fill="none" stroke-dasharray="3 2"/>`);
+    }
   }
   for (const r of rooms) {
     const fs1 = Math.max(8, Math.min(13, (r.w * s) / 7));
@@ -73,7 +82,8 @@ function floorSvg(rooms, n, ox, oy) {
     out.push(`<line x1="${X(0)}" y1="${Y(D) + 40}" x2="${X(W)}" y2="${Y(D) + 40}" stroke="#000"/><text x="${X(W / 2)}" y="${Y(D) + 36}" font-size="11" text-anchor="middle" font-family="Arial">${W * 1000}</text>`);
     out.push(`<line x1="${X(W) + 40}" y1="${Y(0)}" x2="${X(W) + 40}" y2="${Y(D)}" stroke="#000"/><text x="${X(W) + 36}" y="${Y(D / 2)}" font-size="11" text-anchor="middle" font-family="Arial" transform="rotate(-90 ${X(W) + 36} ${Y(D / 2)})">${D * 1000}</text>`);
   }
-  out.push(`<text x="${X(W / 2)}" y="${oy - 108}" font-size="12" font-weight="700" text-anchor="middle" font-family="Arial" letter-spacing="2">ĐƯỜNG QUY HOẠCH 12M</text>`);
+  if (STREET === 'left') out.push(`<text x="${ox - 112}" y="${Y(D / 2)}" font-size="12" font-weight="700" text-anchor="middle" font-family="Arial" letter-spacing="2" transform="rotate(-90 ${ox - 112} ${Y(D / 2)})">ĐƯỜNG LÊ LỢI (LỘ GIỚI 16M)</text>`);
+  else out.push(`<text x="${X(W / 2)}" y="${oy - 108}" font-size="12" font-weight="700" text-anchor="middle" font-family="Arial" letter-spacing="2">ĐƯỜNG QUY HOẠCH 12M</text>`);
   out.push(`<text x="${X(1)}" y="${Y(D / 2)}" font-size="9" font-family="Arial" fill="#333">${n === 1 ? '±0.000' : '+' + ((n - 1) * H).toFixed(3)}</text>`);
   out.push(`<text x="${X(0)}" y="${Y(D) + 70}" font-size="14" font-weight="700" font-family="Arial">MB TẦNG ${n}  -  TL 1:100</text>`);
   return out.join('');
@@ -85,8 +95,9 @@ const GRID = {
   ys: [...new Set([0, D, ...all.flatMap((r) => [r.y, r.y + r.d])])].sort((a, b) => a - b),
 };
 const fw = W * s, fh = D * s, gap = 190;
-const width = plan.floors.length * (fw + gap) + 60, height = fh + 330;
-const body = plan.floors.map((rooms, i) => floorSvg(rooms, i + 1, 130 + i * (fw + gap), 195)).join('');
+const width = plan.floors.length * (fw + gap) + (STREET === 'left' ? 90 : 60), height = fh + 330;
+const left0 = STREET === 'left' ? 160 : 130;
+const body = plan.floors.map((rooms, i) => floorSvg(rooms, i + 1, left0 + i * (fw + gap), 195)).join('');
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
 <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#aaa" stroke-width="1"/></pattern>
 <pattern id="water" width="16" height="8" patternUnits="userSpaceOnUse"><path d="M0 4 Q4 0 8 4 T16 4" stroke="#777" fill="none" stroke-width="0.8"/></pattern></defs>

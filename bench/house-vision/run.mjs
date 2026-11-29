@@ -54,7 +54,14 @@ export function score(truthIn, fields) {
   const { plan, issues } = readPlan(fields);
   // Answers are kept as drawn. With the street at the top of the drawing, the house seen from the street is the
   // mirror image (left and right swap), so the true plan is mirrored before comparing.
-  const truth = truthIn.flip ? { ...truthIn, floors: truthIn.floors.map((f) => f.map((r) => ({ ...r, x: truthIn.lot[0] - r.x - r.w }))) } : truthIn;
+  let truth = truthIn.flip ? { ...truthIn, floors: truthIn.floors.map((f) => f.map((r) => ({ ...r, x: truthIn.lot[0] - r.x - r.w }))) } : truthIn;
+  if (truthIn.street) {
+    // Keys kept as drawn with a street side: turn them with the page's own rule, so both sides use one frame.
+    const f = { lot: truthIn.lot.join('x'), street: truthIn.street };
+    truthIn.floors.forEach((rooms, i) => { f[`f${i + 1}`] = rooms.map((r) => `${r.code}:${r.x},${r.y},${r.w},${r.d}`).join(';'); });
+    const turned = readPlan(f).plan;
+    truth = { ...truthIn, lot: turned.lot, floors: turned.floors.map((rooms) => rooms.map(({ code, x, y, w, d }) => ({ code, x, y, w, d }))) };
+  }
   const D = truth.lot[1];
   const W = truth.lot[0];
   const flipped = (r) => ({ ...r, y: D - r.y - r.d });

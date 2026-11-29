@@ -973,6 +973,289 @@
           }
         ]
       ]
+    },
+    {
+      "id": "villa-street-left-20x14",
+      "title": "Biệt thự 3 tầng, đường bên trái bản vẽ (lô 20x14 trên bản vẽ)",
+      "lot": [
+        20,
+        14
+      ],
+      "street": "left",
+      "height": 3.5,
+      "about": "Coordinates as drawn: x to the right, y down from the drawing's top-left corner; the street runs along the left edge.",
+      "floors": [
+        [
+          {
+            "code": "yard",
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "d": 14,
+            "label": "SÂN TRƯỚC"
+          },
+          {
+            "code": "garage",
+            "x": 4,
+            "y": 0,
+            "w": 6,
+            "d": 5,
+            "label": "GARA"
+          },
+          {
+            "code": "living",
+            "x": 4,
+            "y": 5,
+            "w": 6,
+            "d": 9,
+            "label": "P.KHÁCH"
+          },
+          {
+            "code": "stairs",
+            "x": 10,
+            "y": 0,
+            "w": 4,
+            "d": 3,
+            "label": "CẦU THANG"
+          },
+          {
+            "code": "elevator",
+            "x": 14,
+            "y": 0,
+            "w": 2,
+            "d": 3,
+            "label": "TM"
+          },
+          {
+            "code": "office",
+            "x": 16,
+            "y": 0,
+            "w": 4,
+            "d": 3,
+            "label": "P.LÀM VIỆC"
+          },
+          {
+            "code": "hall",
+            "x": 10,
+            "y": 3,
+            "w": 10,
+            "d": 2,
+            "label": "S.CHUNG"
+          },
+          {
+            "code": "kitchen",
+            "x": 10,
+            "y": 5,
+            "w": 5,
+            "d": 5,
+            "label": "BẾP"
+          },
+          {
+            "code": "bath",
+            "x": 15,
+            "y": 5,
+            "w": 2.5,
+            "d": 2.5,
+            "label": "WC"
+          },
+          {
+            "code": "storage",
+            "x": 15,
+            "y": 7.5,
+            "w": 2.5,
+            "d": 2.5,
+            "label": "KHO"
+          },
+          {
+            "code": "laundry",
+            "x": 17.5,
+            "y": 5,
+            "w": 2.5,
+            "d": 5,
+            "label": "GIẶT PHƠI"
+          },
+          {
+            "code": "dining",
+            "x": 10,
+            "y": 10,
+            "w": 5,
+            "d": 4,
+            "label": "P.ĂN"
+          },
+          {
+            "code": "bedroom",
+            "x": 15,
+            "y": 10,
+            "w": 5,
+            "d": 4,
+            "label": "P.NGỦ ÔNG BÀ"
+          }
+        ],
+        [
+          {
+            "code": "balcony",
+            "x": 2.8,
+            "y": 0,
+            "w": 1.2,
+            "d": 14,
+            "label": "BAN CÔNG"
+          },
+          {
+            "code": "bedroom",
+            "x": 4,
+            "y": 0,
+            "w": 6,
+            "d": 7,
+            "label": "P.NGỦ MASTER"
+          },
+          {
+            "code": "bedroom",
+            "x": 4,
+            "y": 7,
+            "w": 6,
+            "d": 7,
+            "label": "P.NGỦ 01"
+          },
+          {
+            "code": "stairs",
+            "x": 10,
+            "y": 0,
+            "w": 4,
+            "d": 3,
+            "label": "CẦU THANG"
+          },
+          {
+            "code": "elevator",
+            "x": 14,
+            "y": 0,
+            "w": 2,
+            "d": 3,
+            "label": "TM"
+          },
+          {
+            "code": "office",
+            "x": 16,
+            "y": 0,
+            "w": 4,
+            "d": 3,
+            "label": "P.ĐỌC SÁCH"
+          },
+          {
+            "code": "hall",
+            "x": 10,
+            "y": 3,
+            "w": 10,
+            "d": 2,
+            "label": "S.CHUNG"
+          },
+          {
+            "code": "family",
+            "x": 10,
+            "y": 5,
+            "w": 6,
+            "d": 5,
+            "label": "P.SHC"
+          },
+          {
+            "code": "bath",
+            "x": 16,
+            "y": 5,
+            "w": 4,
+            "d": 2.5,
+            "label": "WC 1"
+          },
+          {
+            "code": "bath",
+            "x": 16,
+            "y": 7.5,
+            "w": 4,
+            "d": 2.5,
+            "label": "WC 2"
+          },
+          {
+            "code": "bedroom",
+            "x": 10,
+            "y": 10,
+            "w": 5,
+            "d": 4,
+            "label": "P.NGỦ 02"
+          },
+          {
+            "code": "bedroom",
+            "x": 15,
+            "y": 10,
+            "w": 5,
+            "d": 4,
+            "label": "P.NGỦ 03"
+          }
+        ],
+        [
+          {
+            "code": "terrace",
+            "x": 4,
+            "y": 0,
+            "w": 6,
+            "d": 14,
+            "label": "SÂN THƯỢNG"
+          },
+          {
+            "code": "stairs",
+            "x": 10,
+            "y": 0,
+            "w": 4,
+            "d": 3,
+            "label": "CẦU THANG"
+          },
+          {
+            "code": "elevator",
+            "x": 14,
+            "y": 0,
+            "w": 2,
+            "d": 3,
+            "label": "TM"
+          },
+          {
+            "code": "storage",
+            "x": 16,
+            "y": 0,
+            "w": 4,
+            "d": 3,
+            "label": "KHO"
+          },
+          {
+            "code": "hall",
+            "x": 10,
+            "y": 3,
+            "w": 10,
+            "d": 2,
+            "label": "S.CHUNG"
+          },
+          {
+            "code": "worship",
+            "x": 10,
+            "y": 5,
+            "w": 6,
+            "d": 5,
+            "label": "P.THỜ"
+          },
+          {
+            "code": "laundry",
+            "x": 16,
+            "y": 5,
+            "w": 4,
+            "d": 5,
+            "label": "GIẶT PHƠI"
+          },
+          {
+            "code": "terrace",
+            "x": 10,
+            "y": 10,
+            "w": 10,
+            "d": 4,
+            "label": "SÂN PHƠI"
+          }
+        ]
+      ]
     }
   ]
 }
