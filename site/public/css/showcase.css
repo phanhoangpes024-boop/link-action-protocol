@@ -3,7 +3,7 @@
 
 .demo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-top: 12px; }
 .demo-card { display: flex; flex-direction: column; gap: 6px; padding: 22px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); text-decoration: none; transition: transform .2s, box-shadow .2s; }
-.demo-card:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(22, 24, 29, .08); }
+.demo-card:hover { box-shadow: 0 10px 30px rgba(22, 24, 29, .08); }
 .demo-card strong { font-size: 1.25rem; letter-spacing: -.01em; }
 .demo-card > span:not(.eyebrow) { color: #3b3f47; }
 .demo-card .demo-card-go { margin-top: 8px; color: var(--link); font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
@@ -76,6 +76,15 @@
 .prompt-expect b { color: var(--ink); }
 .demo-notes ul { padding-left: 20px; display: grid; gap: 8px; }
 
+/* Share content tracks within each card row, including wrapped titles and buttons. */
+@supports (grid-template-rows: subgrid) {
+  .demo-card { display: grid; grid-row: span 5; grid-template-rows: subgrid; min-width: 0; }
+  .home-demos .demo-card { grid-row: span 4; }
+  .prompt-card { display: grid; grid-row: span 4; grid-template-rows: subgrid; min-width: 0; }
+  .prompt-actions { align-content: start; }
+  .demo-card-go { align-self: start; }
+}
+
 @media (max-width: 760px) {
   .stage { grid-template-columns: 1fr; justify-items: center; gap: 24px; }
   .phone { width: 280px; height: 530px; }
@@ -98,8 +107,8 @@
 .browser-bar span { margin-left: 8px; flex: 1; padding: 2px 10px; border-radius: 999px; background: #fff; color: var(--muted); font: .72rem var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .browser img { display: block; width: 100%; height: auto; }
 .browser-card { margin: -6px -6px 12px; box-shadow: none; transition: transform .3s; }
+.browser-card img { aspect-ratio: 8 / 5; object-fit: cover; }
 .demo-card { overflow: hidden; }
-.demo-card:hover .browser-card { transform: translateY(-3px) scale(1.01); }
 
 /* Demo hero: text and screenshots side by side */
 .demo-hero-in { display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; }
