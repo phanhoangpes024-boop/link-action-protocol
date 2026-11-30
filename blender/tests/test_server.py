@@ -146,10 +146,81 @@ def client():
         utoken = re.search(r'name="token" value="([^"]+)"', rpage.decode()).group(1)
         req(f'/r/{rid}/undo', 'POST', {'token': utoken}, SAME)
         check('undo removed the new scene', main_hash()[2] == n0)
+        more()
     except Exception as exc:
         import traceback
         traceback.print_exc()
         failures.append(f'client crashed: {exc}')
+
+
+def more():
+    """Read pages, code permission, agent grants."""
+    st, _, body = req('/object/Cube.txt')
+    check('object detail', st == 200 and b'mesh: 8 vertices' in body, body[:200])
+    st, _, _ = req('/object/Nope.txt')
+    check('unknown object 404', st == 404)
+    st, _, body = req('/props.txt?target=Cube&path=data')
+    check('props list', st == 200 and b'Properties of Cube.data' in body)
+    st, _, body = req('/props.txt?target=scene&path=render')
+    check('scene props', st == 200 and b'resolution_x' in body)
+    st, _, body = req('/props.txt?target=scene&path=render.filepath')
+    check('file paths hidden from props', b'not available' in body, body[:120])
+    st, _, png = req('/view.png?from=top&res=320x200')
+    check('view.png', st == 200 and png[:4] == b'\x89PNG', st)
+    st, _, png = req('/view.png?from=iso&target=Cube&res=320x200')
+    check('view.png framed on one object', st == 200 and png[:4] == b'\x89PNG', st)
+    st, _, _ = req('/view.png?from=sideways')
+    check('bad view refused', st == 400)
+    h0 = main_hash()
+
+    code = "import bpy\nbpy.ops.mesh.primitive_uv_sphere_add(location=(0, 0, 3))\nprint('made', len(bpy.context.scene.objects))"
+    q = '/edit?lap=json&ops=add:cube,name=Code1&code=' + urllib.request.quote(code)
+    r = json.loads(req(q)[2])
+    check('code needs permission', r['status'] == 'needs_input' and any(i['code'] == 'code_not_allowed' for i in r['issues']))
+    server.call_main(lambda: server.allow_code(15))
+    st, _, page = req(q.replace('lap=json&', 'lang=en&'))
+    html = page.decode()
+    check('code shown on the page, not run', 'primitive_uv_sphere_add' in html and main_hash() == h0)
+    token = re.search(r'name="token" value="([^"]+)"', html).group(1)
+    key = re.search(r'name="key" value="([^"]+)"', html).group(1)
+    st, h, _ = req('/apply', 'POST', {'key': key, 'token': token}, SAME)
+    rid = (h.get('Location') or '').split('/r/')[-1].split('?')[0]
+    rj = json.loads(req(f'/r/{rid}?lap=json')[2])
+    check('code ran on apply with output', 'made' in rj.get('output', '') and 'Ctrl+Z' in rj['undo'], rj)
+    server.call_main(lambda: server.allow_code(0))
+
+    # Agent grant: no grant, wrong key, then a grant with limits.
+    body = json.dumps({'ops': 'add:cube,name=AgentBox,at=3/0/0'}).encode()
+
+    def agent(key, payload, path='/apply'):
+        r = urllib.request.Request(BASE + path, data=payload, method='POST',
+                                   headers={'Host': f'127.0.0.1:{PORT}', 'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'})
+        try:
+            with opener.open(r, timeout=200) as res:
+                return res.status, json.loads(res.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b'{}')
+
+    st, out = agent('nope', body)
+    check('agent without grant refused', st == 401, st)
+    g = server.call_main(lambda: server.create_grant(minutes=5, applies=2, code=False, delete=False))
+    st, out = agent(g['key'], body)
+    check('agent applies with grant', st == 201 and out['state'] == 'done' and out['grant']['applies_left'] == 1, (st, out))
+    check('scene has the agent box', server.call_main(lambda: 'AgentBox' in bpy.context.scene.objects))
+    st, out2 = agent(g['key'], json.dumps({'ops': 'delete:AgentBox'}).encode())
+    check('grant without delete refuses delete', st == 422, (st, out2))
+    st, out3 = agent(g['key'], json.dumps({'ops': 'add:cube', 'code': 'print(1)'}).encode())
+    check('grant without code refuses code', st == 422, (st, out3))
+    st, out4 = agent(g['key'], json.dumps({'ops': 'add:tabel'}).encode())
+    check('agent gets issues with a fix', st == 422 and 'add:table' in out4.get('fixed_url', ''), out4)
+    st, undo = agent(g['key'], b'{}', f"/r/{out['id']}/undo")
+    check('agent undo', st == 200 and undo['state'] == 'undone' and server.call_main(lambda: 'AgentBox' not in bpy.context.scene.objects), undo)
+    st, out5 = agent(g['key'], json.dumps({'ops': 'add:cube,name=Last'}).encode())
+    st, out6 = agent(g['key'], json.dumps({'ops': 'add:cube,name=TooMany'}).encode())
+    check('grant counts applies', st == 403, (st, out6))
+    server.call_main(server.revoke_grant)
+    st, _ = agent(g['key'], body)
+    check('revoked grant refused', st == 401)
 
 
 server.start(port=PORT, engine_name='CYCLES' if CYCLES else 'BLENDER_WORKBENCH', samples=16, register_timer=False)

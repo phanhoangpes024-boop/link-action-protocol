@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "lap_blender"
-version = "1.0.0"
+version = "1.1.0"
 name = "LAP for Blender"
 tagline = "Any AI changes your scene with one link: preview, apply"
 maintainer = "Hoang Phan"

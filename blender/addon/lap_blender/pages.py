@@ -26,6 +26,10 @@ T = {
         'token': 'Link xem trước không hợp lệ hoặc đã cũ. Mở lại link từ trợ lý AI.',
         'stale': 'Cảnh đã thay đổi từ lúc xem trước. Mở lại để xem ảnh mới rồi áp dụng.', 'reopen': 'Xem trước lại',
         'expired': 'Bản xem trước đã quá 30 phút. Mở lại để xem ảnh mới.', 'at': 'lúc',
+        'code_h': 'Code Python (chỉ chạy khi bấm Áp dụng)', 'code_note': 'Ảnh xem trước chưa gồm phần code: code không bao giờ chạy lúc mở link.',
+        'output': 'Kết quả in ra', 'error': 'Code bị lỗi', 'failed': 'Bước không làm được', 'code_undo': 'Phần code: hoàn tác bằng Ctrl+Z trong Blender.',
+        'agent_h': 'Quyền cho agent', 'agent_on': 'Agent trên máy đang được tự áp dụng: còn {m} phút, {n} lần{c}.', 'agent_off': 'Chưa cấp quyền cho agent. Cấp trong tab LAP của Blender nếu muốn Claude Code tự áp dụng.',
+        'with_code': ', được chạy code', 'by_agent': 'agent', 'code_on': 'Đang cho phép code từ link thêm {m} phút.',
     },
     'en': {
         'brand': 'LAP for Blender', 'home_h1': 'Blender is ready for links',
@@ -47,6 +51,10 @@ T = {
         'token': 'This preview link is not valid or too old. Open the link from your AI assistant again.',
         'stale': 'The scene changed since the preview. Open it again to see fresh images, then apply.', 'reopen': 'Preview again',
         'expired': 'This preview is older than 30 minutes. Open it again for fresh images.', 'at': 'at',
+        'code_h': 'Python code (runs only when you click Apply)', 'code_note': 'The preview images do not include the code: code never runs when a link is opened.',
+        'output': 'Printed output', 'error': 'The code failed', 'failed': 'Steps that could not be done', 'code_undo': 'The code part: undo with Ctrl+Z in Blender.',
+        'agent_h': 'Agent permission', 'agent_on': 'An agent on this computer may apply changes: {m} minutes and {n} applies left{c}.', 'agent_off': 'No agent permission. Grant one in the LAP tab in Blender to let Claude Code apply by itself.',
+        'with_code': ', code allowed', 'by_agent': 'agent', 'code_on': 'Code from links is allowed for {m} more minutes.',
     },
 }
 
@@ -98,17 +106,34 @@ def home(lang, state, info):
   <button class="btn" type="button" data-copy="prompt" data-done="{t['copied']}">{t['copy_btn']}</button>
 </section>
 <section class="card">
+  <h2>{t['agent_h']}</h2>
+  <p class="muted">{_grant_line(lang, state)}</p>
+</section>
+<section class="card">
   <h2>{t['scene']}: {e(info['scene'])} <small>{info['objects']} {t['objects']}</small></h2>
   <ul class="list">{recent}</ul>
 </section>"""
     return page(lang, t['home_h1'], body)
 
 
+def _grant_line(lang, state):
+    t = T[lang]
+    bits = []
+    if state.grant_live():
+        g = state.grant
+        bits.append(t['agent_on'].format(m=max(0, round((g['until'] - time.time()) / 60)), n=g['left'], c=t['with_code'] if g['code'] else ''))
+    else:
+        bits.append(t['agent_off'])
+    if state.code_ok_on_page():
+        bits.append(t['code_on'].format(m=max(1, round((state.code_until - time.time()) / 60))))
+    return ' '.join(bits)
+
+
 def _receipt_row(lang, r):
     t = T[lang]
     when = time.strftime('%H:%M', time.localtime(r['at']))
     label = r['title'] or (r['steps'][0] if lang == 'vi' else r['steps_en'][0]) if r['steps'] else r['id']
-    state = '' if r['status'] == 'applied' else f' <span class="tag">{t["undone_h1"]}</span>'
+    state = ('' if r['status'] == 'applied' else f' <span class="tag">{t["undone_h1"]}</span>') + (f' <span class="tag">{t["by_agent"]}</span>' if r.get('by') == 'agent' else '')
     return f'<li><a href="/r/{r["id"]}?lang={lang}">{e(label)}</a> <span class="muted">{t["at"]} {when}</span>{state}</li>'
 
 
@@ -130,6 +155,7 @@ def edit(lang, state, r):
       <div class="frame"><img src="/preview/{r['key']}/{which}.png" alt="{label}" data-fail="{t['render_failed']}"><span class="wait">{t['rendering']}</span></div>
     </figure>"""
     shots = (shot('before', t['before']) if not r['new'] else '') + shot('after', t['after'])
+    code = f'<h2>{t["code_h"]}</h2><pre class="code">{e(r["code"])}</pre><p class="muted small">{t["code_note"]}</p>' if r.get('code') else ''
     can_apply = r['status'] == 'ready'
     title = r['title'] or (t['edit_new'] if r['new'] else t['edit_h1'])
     form = f"""<form class="apply" method="post" action="/apply?lang={lang}" data-busy="{t['applying']}">
@@ -148,6 +174,7 @@ def edit(lang, state, r):
 <section class="card">
   <h2>{t['steps']} ({len(r['steps'])})</h2>
   <ol class="steps">{steps}</ol>
+  {code}
   {form}
 </section>"""
     return page(lang, title, body)
@@ -157,8 +184,14 @@ def receipt(lang, state, r):
     t = T[lang]
     steps = r['steps'] if lang == 'vi' else r['steps_en']
     missed = f'<p class="box note">{t["missed"]}{e(", ".join(r.get("missed") or []))}</p>' if r.get('missed') else ''
+    if r.get('failed'):
+        missed += f'<div class="box note"><h2>{t["failed"]}</h2><ul>' + ''.join(f'<li><b>{n}.</b> {e(msg)}</li>' for n, msg in r['failed']) + '</ul></div>'
+    if r.get('error'):
+        missed += f'<div class="box bad"><h2>{t["error"]}</h2><pre class="code">{e(r["error"])}</pre></div>'
+    if r.get('output'):
+        missed += f'<section class="card"><h2>{t["output"]}</h2><pre class="code">{e(r["output"])}</pre></section>'
     undo = f"""<form method="post" action="/r/{r['id']}/undo?lang={lang}" data-busy="…">
-      <input type="hidden" name="token" value="{state.sign('undo:' + r['id'])}"><button class="btn ghost" type="submit">{t['undo']}</button></form>""" if r['status'] == 'applied' else ''
+      <input type="hidden" name="token" value="{state.sign('undo:' + r['id'])}"><button class="btn ghost" type="submit">{t['undo']}</button></form>""" if r['status'] == 'applied' and not r.get('code') else (f'<p class="muted">{t["code_undo"]}</p>' if r.get('code') else '')
     body = f"""
 <section class="hero">
   <p class="eyebrow">{t['scene']}: {e(r['scene'])} · {time.strftime('%H:%M:%S', time.localtime(r['at']))} · #{r['id']}</p>

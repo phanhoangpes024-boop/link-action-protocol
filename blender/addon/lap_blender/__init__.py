@@ -13,7 +13,7 @@ from . import engine, server
 bl_info = {
     'name': 'LAP for Blender',
     'author': 'Hoang Phan',
-    'version': (1, 0, 0),
+    'version': (1, 1, 0),
     'blender': (4, 2, 0),
     'location': 'View3D > Sidebar > LAP',
     'description': 'Any AI assistant changes your scene with one link: preview, then apply',
@@ -117,6 +117,75 @@ class LAP_OT_undo(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class LAP_Grant(bpy.types.PropertyGroup):
+    minutes: bpy.props.IntProperty(name='Minutes', default=15, min=1, max=240)
+    applies: bpy.props.IntProperty(name='Applies', default=30, min=1, max=1000)
+    code: bpy.props.BoolProperty(name='Python code', default=False, description='Let the agent run Python with its changes')
+    delete: bpy.props.BoolProperty(name='Delete objects', default=False)
+
+
+def _grant_text(g):
+    import time
+    lines = [
+        'LAP for Blender grant. You may apply changes directly, within these limits:',
+        f'POST {server.STATE.base}/apply  Header: Authorization: Bearer {g["key"]}',
+        'Body (JSON or form): ops=..., title=..., scene=new' + (', code=...' if g['code'] else ''),
+        f'Valid for {round((g["until"] - time.time()) / 60)} minutes, {g["left"]} applies'
+        + (', Python code allowed' if g['code'] else ', no code') + (', deleting allowed' if g['delete'] else ', no deleting') + '.',
+        f'Check first with GET {server.STATE.base}/edit?ops=...&lap=json ; every apply returns a receipt with an undo URL.',
+        f'Guide: {server.STATE.base}/llms.txt',
+    ]
+    return '\n'.join(lines)
+
+
+class LAP_OT_grant(bpy.types.Operator):
+    bl_idname = 'lap.grant'
+    bl_label = 'Let an agent apply'
+    bl_description = 'Create a time-boxed key that lets an agent on this computer (Claude Code...) apply changes without clicking. The key is copied'
+
+    def execute(self, context):
+        if not server.running():
+            self.report({'ERROR'}, 'Start LAP first')
+            return {'CANCELLED'}
+        o = context.window_manager.lap_grant
+        g = server.create_grant(o.minutes, o.applies, o.code, o.delete)
+        context.window_manager.clipboard = _grant_text(g)
+        self.report({'INFO'}, 'Grant created and copied: paste it to your agent.')
+        return {'FINISHED'}
+
+
+class LAP_OT_grant_copy(bpy.types.Operator):
+    bl_idname = 'lap.grant_copy'
+    bl_label = 'Copy for agent'
+
+    def execute(self, context):
+        if server.STATE and server.STATE.grant_live():
+            context.window_manager.clipboard = _grant_text(server.STATE.grant)
+        return {'FINISHED'}
+
+
+class LAP_OT_revoke(bpy.types.Operator):
+    bl_idname = 'lap.revoke'
+    bl_label = 'Revoke'
+    bl_description = 'The key stops working at once'
+
+    def execute(self, context):
+        server.revoke_grant()
+        return {'FINISHED'}
+
+
+class LAP_OT_allow_code(bpy.types.Operator):
+    bl_idname = 'lap.allow_code'
+    bl_label = 'Allow code from links'
+    bl_description = 'For 15 minutes, links may carry Python code. It runs only when you click Apply, after you read it'
+    off: bpy.props.BoolProperty(default=False)
+
+    def execute(self, context):
+        if server.STATE:
+            server.allow_code(0 if self.off else 15)
+        return {'FINISHED'}
+
+
 class LAP_PT_panel(bpy.types.Panel):
     bl_label = 'LAP'
     bl_idname = 'LAP_PT_panel'
@@ -138,6 +207,29 @@ class LAP_PT_panel(bpy.types.Panel):
                 col.label(text=st.error, icon='ERROR')
             col.operator('lap.start', icon='PLAY')
         layout.operator('lap.copy_scene', icon='COPYDOWN')
+        if server.running():
+            import time
+            box = layout.box()
+            box.label(text='Agent on this computer', icon='CONSOLE')
+            if st.grant_live():
+                g = st.grant
+                box.label(text=f'Allowed: {round((g["until"] - time.time()) / 60)} min, {g["left"]} applies' + (', code' if g['code'] else ''))
+                row = box.row(align=True)
+                row.operator('lap.grant_copy', icon='COPYDOWN')
+                row.operator('lap.revoke', icon='CANCEL')
+            else:
+                o = context.window_manager.lap_grant
+                row = box.row(align=True)
+                row.prop(o, 'minutes')
+                row.prop(o, 'applies')
+                row = box.row(align=True)
+                row.prop(o, 'code')
+                row.prop(o, 'delete')
+                box.operator('lap.grant', icon='UNLOCKED')
+            if st.code_ok_on_page():
+                layout.operator('lap.allow_code', text=f'Code allowed ({round((st.code_until - time.time()) / 60)} min): stop', icon='CANCEL').off = True
+            else:
+                layout.operator('lap.allow_code', icon='SCRIPT')
         if st and st.order:
             box = layout.box()
             box.label(text='Recent changes')
@@ -150,7 +242,8 @@ class LAP_PT_panel(bpy.types.Panel):
                     row.operator('lap.undo', text='', icon='LOOP_BACK').receipt = rid
 
 
-CLASSES = (LAP_Preferences, LAP_OT_start, LAP_OT_stop, LAP_OT_copy_scene, LAP_OT_open, LAP_OT_undo, LAP_PT_panel)
+CLASSES = (LAP_Preferences, LAP_Grant, LAP_OT_start, LAP_OT_stop, LAP_OT_copy_scene, LAP_OT_open, LAP_OT_undo,
+           LAP_OT_grant, LAP_OT_grant_copy, LAP_OT_revoke, LAP_OT_allow_code, LAP_PT_panel)
 
 
 def _autostart():
@@ -163,11 +256,13 @@ def _autostart():
 def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
+    bpy.types.WindowManager.lap_grant = bpy.props.PointerProperty(type=LAP_Grant)
     # persistent: Blender drops ordinary timers when it opens a .blend file right after start-up.
     bpy.app.timers.register(_autostart, first_interval=1.0, persistent=True)
 
 
 def unregister():
     server.stop()
+    del bpy.types.WindowManager.lap_grant
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

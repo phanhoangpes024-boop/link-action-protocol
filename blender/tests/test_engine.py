@@ -20,7 +20,7 @@ for ob in list(scene.objects):
     bpy.data.objects.remove(ob)
 
 # Every kit and shape builds, sits on the floor, and has the documented size.
-for kind in list(engine.KITS) + [k for k in engine.SHAPES if k != 'text'] + ['text']:
+for kind in list(engine.KITS) + [k for k in engine.SHAPES if k not in ('text', 'profile', 'mesh')] + ['text']:  # profile and mesh: test_more.py
     extra = ',text=Hello' if kind == 'text' else ''
     steps, issues, _ = run(f'add:{kind},name=T_{kind}{extra}')
     check(f'validate {kind}', not issues.errors, issues)

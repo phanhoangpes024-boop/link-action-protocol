@@ -85,7 +85,22 @@ try:
     scene = pick_scene()
     if job.get('new'):
         scene = build.new_scene(job.get('title') or 'LAP scene')
-    steps, issues, _ = engine.validate(job['ops'], engine.snapshot(scene))
+    if job.get('mode') == 'view':
+        # A read: the scene as it is, from a chosen side or through its own camera. Nothing is applied.
+        dirs = {'iso': None, 'top': (0, -0.02, 1), 'front': (0, -1, 0.18), 'back': (0, 1, 0.18), 'left': (-1, 0, 0.18), 'right': (1, 0, 0.18)}
+        if job.get('view') == 'camera' and scene.camera:
+            cam = scene.camera
+        else:
+            cam = build._new_camera(scene, 'LAP preview camera')
+            cam.data.lens = 35
+            only = {job['target']} if job.get('target') and job['target'] in scene.objects else None
+            build.frame_all(scene, cam, dirs.get(job.get('view')), only)
+            scene.camera = cam
+        result['temp_light'] = light_if_dark(scene)
+        render(scene, job['after'])
+        result['ok'] = True
+        raise SystemExit
+    steps, issues, _ = engine.validate(job['ops'], engine.snapshot(scene), scene=scene)
     build.apply(scene, steps)
     cam = build._new_camera(scene, 'LAP preview camera')
     cam.data.lens = 35
@@ -106,6 +121,8 @@ try:
         light_if_dark(scene)
         render(scene, job['before'])
     result['ok'] = True
+except SystemExit:
+    pass
 except Exception as exc:  # reported to the add-on, shown on the preview page
     import traceback
     result['error'] = f'{type(exc).__name__}: {exc}'

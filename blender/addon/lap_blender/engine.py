@@ -207,9 +207,32 @@ def _fix(step, old, new):
     return step['raw'].replace(old, new, 1) if old else step['raw']
 
 
-def validate(text, snap, issues=None):
-    """Parse and check a link against a scene snapshot. Returns (steps, issues).
-    Each usable step carries typed values in step['v'] and resolved object names in step['obj']."""
+def _points(text, n):
+    """'0/0|4/0|2/3' -> [[0,0],[4,0],[2,3]]; None when malformed."""
+    out = []
+    for part in [p for p in str(text).split('|') if p.strip()]:
+        nums = [_num(x) for x in part.split('/')]
+        if len(nums) != n or None in nums:
+            return None
+        out.append(nums)
+    return out
+
+
+def _faces(text):
+    out = []
+    for part in [p for p in str(text).split('|') if p.strip()]:
+        try:
+            out.append([int(x) for x in part.split('.')])
+        except ValueError:
+            return None
+    return out
+
+
+def validate(text, snap, issues=None, scene=None):
+    """Parse and check a link against a scene snapshot. Returns (steps, issues, fixed_ops).
+    Each usable step carries typed values in step['v'] and resolved object names in step['obj'].
+    With scene (main thread only), open-ended steps (modifier, set, keyframe) are also checked against
+    Blender's own type information."""
     issues = issues if issues is not None else Issues()
     raw_steps = parse(text, issues)
     res = Resolver(snap)
@@ -232,7 +255,7 @@ def validate(text, snap, issues=None):
         spec = OPS[op]
         declared = spec['params']
         for k in list(s['params']):
-            if k not in declared:
+            if k not in declared and not spec.get('free'):
                 sug = closest(k, declared)
                 err(s, 'unknown_param', k, s['params'][k], f'"{op}" has no "{k}".' + (f' Did you mean "{sug[0]}"?' if sug else ''),
                     f'"{op}" không có "{k}".' + (f' Ý bạn là "{sug[0]}"?' if sug else ''),
@@ -263,6 +286,21 @@ def validate(text, snap, issues=None):
             if kind == 'text' and not v.get('text'):
                 err(s, 'missing_param', 'text', '', 'add:text needs text=.', 'add:text cần text=.')
                 continue
+            if kind == 'profile':
+                pts = _points(v.get('points', ''), 2)
+                if not pts or len(pts) < 3 or len(pts) > LIM['verts_max']:
+                    err(s, 'bad_value', 'points', v.get('points', ''), 'profile needs points=x/y|x/y|x/y (at least 3).', 'profile cần points=x/y|x/y|x/y (ít nhất 3 điểm).')
+                    continue
+                v['_points'] = pts
+            if kind == 'mesh':
+                verts, faces = _points(v.get('verts', ''), 3), _faces(v.get('faces', ''))
+                if not verts or len(verts) < 3 or len(verts) > LIM['verts_max']:
+                    err(s, 'bad_value', 'verts', v.get('verts', ''), 'mesh needs verts=x/y/z|x/y/z|x/y/z.', 'mesh cần verts=x/y/z|x/y/z|x/y/z.')
+                    continue
+                if faces is None or len(faces) > LIM['faces_max'] or any(len(f) < 3 or min(f) < 0 or max(f) >= len(verts) for f in faces):
+                    err(s, 'bad_value', 'faces', v.get('faces', ''), f'faces=0.1.2|... with vertex numbers from 0 to {len(verts) - 1}.', f'faces=0.1.2|... với số đỉnh từ 0 đến {len(verts) - 1}.')
+                    continue
+                v['_verts'], v['_faces'] = verts, faces
             added += 1
             if added > LIM['objects_added']:
                 err(s, 'too_many_objects', 'ops', added, f"At most {LIM['objects_added']} new objects per link.",
@@ -300,7 +338,26 @@ def validate(text, snap, issues=None):
                     res.register(t or 'camera', real, {'type': 'CAMERA', 'kind': '', 'selected': False, 'materials': False})
                     s['new'] = real
         elif op == 'world':
-            pass
+            if 'hdri' in v and not re.fullmatch(r'[A-Za-z0-9_]{2,80}', v['hdri']):
+                err(s, 'bad_value', 'hdri', v['hdri'], 'hdri= is a Poly Haven HDRI id like kloofendal_48d_partly_cloudy_puresky.', 'hdri= là mã HDRI của Poly Haven.')
+                continue
+        elif op == 'import':
+            if t.lower() != 'polyhaven':
+                err(s, 'bad_value', 'ops', t, 'import:polyhaven,id=... is the only source for now.', 'Hiện chỉ có import:polyhaven,id=...')
+                continue
+            if not re.fullmatch(r'[A-Za-z0-9_]{2,80}', v.get('id', '')):
+                err(s, 'missing_param', 'id', v.get('id', ''), 'import needs id= from /assets.txt.', 'import cần id= lấy từ /assets.txt.')
+                continue
+            real = res.unique(v.get('name') or v['id'].replace('_', ' ').title().replace(' ', ''))
+            res.register(v.get('name') or '', real, {'type': 'EMPTY', 'kind': 'import', 'selected': False, 'materials': False})
+            s['new'] = real
+        elif op == 'set' and t.lower() in ('scene', 'world'):
+            if not v.get('path') or 'value' not in v:
+                err(s, 'missing_param', 'path', '', 'set needs path= and value=.', 'set cần path= và value=.')
+                continue
+            s['root'] = t.lower()
+            if scene is not None and not _rna_ok(s, scene, t.lower(), v, err):
+                continue
         else:
             if not t:
                 err(s, 'missing_target', 'ops', '', f'"{op}" needs an object name, like {op}:Box.', f'"{op}" cần tên vật thể, ví dụ {op}:Box.')
@@ -322,6 +379,35 @@ def validate(text, snap, issues=None):
             if op in ('bevel', 'smooth', 'array', 'mirror') and any(i['type'] != 'MESH' for i in infos):
                 err(s, 'not_mesh', 'ops', t, f'"{op}" works on mesh objects only.', f'"{op}" chỉ dùng cho vật thể dạng lưới (mesh).')
                 continue
+            if op == 'cut':
+                other = v.get('with')
+                if not other or other in s['obj'] or res.objs.get(other, {}).get('type') != 'MESH' or any(i['type'] != 'MESH' for i in infos):
+                    err(s, 'bad_value', 'with', other or '', 'cut needs with=another mesh object, like cut:Wall,with=Door.', 'cut cần with=một vật thể lưới khác, ví dụ cut:Wall,with=Door.')
+                    continue
+                if v.get('mode', 'difference').lower() not in ('difference', 'union', 'intersect'):
+                    err(s, 'bad_value', 'mode', v['mode'], 'mode is difference, union or intersect.', 'mode là difference, union hoặc intersect.')
+                    continue
+            if op == 'modifier':
+                if any(i['type'] != 'MESH' for i in infos):
+                    err(s, 'not_mesh', 'ops', t, 'modifier works on mesh objects.', 'modifier chỉ dùng cho vật thể lưới.')
+                    continue
+                if not v.get('type'):
+                    err(s, 'missing_param', 'type', '', 'modifier needs type=, like type=solidify.', 'modifier cần type=, ví dụ type=solidify.')
+                    continue
+                free = {k: val for k, val in s['params'].items() if k not in declared}
+                from . import extra
+                mtype, good, problems = extra.check_modifier(v['type'], free, set(res.objs))
+                for msg in problems:
+                    err(s, 'bad_value', 'type', v['type'], msg, msg)
+                if mtype is None or problems:
+                    continue
+                s['mod'] = (mtype, good)
+            if op in ('set', 'keyframe'):
+                if not v.get('path') or (op == 'set' and 'value' not in v):
+                    err(s, 'missing_param', 'path', '', f'{op} needs path=' + (' and value=.' if op == 'set' else '.'), f'{op} cần path=' + (' và value=.' if op == 'set' else '.'))
+                    continue
+                if scene is not None and s['obj'][0] in scene.objects and not _rna_ok(s, scene, s['obj'][0], v, err):
+                    continue
             if op == 'material' and not all(i['materials'] for i in infos):
                 err(s, 'no_material', 'ops', t, f'"{t}" cannot have a material.', f'"{t}" không gắn vật liệu được.')
                 continue
@@ -379,7 +465,9 @@ def _typed(step, key, typ, raw, res, err):
             err(step, 'bad_value', key, raw, f'{key}= needs a number.', f'{key}= cần một con số.')
             return None, False
         lo, hi = {'unit': (0, 1), 'int': (0, 1000)}.get(typ, (-LIM['coord_max'], LIM['coord_max']))
-        if key == 'levels':
+        if key == 'frame':
+            lo, hi = -100000, 1000000
+        elif key == 'levels':
             lo, hi = 1, LIM['subdiv_levels']
         elif key == 'count':
             lo, hi = 1, LIM['array_count']
@@ -450,6 +538,13 @@ def _typed(step, key, typ, raw, res, err):
                 f'Không có vật thể "{raw}" để hướng tới.' + (f' Ý bạn là "{sug[0]}"?' if sug else ''), _fix(step, raw, sug[0]) if sug else None)
             return None, False
         return found, True
+    if typ == 'object':
+        found, sug = res.find(raw)
+        if not found:
+            err(step, 'unknown_object', key, raw, f'No object named "{raw}".' + (f' Did you mean "{sug[0]}"?' if sug else ''),
+                f'Không có vật thể tên "{raw}".' + (f' Ý bạn là "{sug[0]}"?' if sug else ''), _fix(step, raw, sug[0]) if sug else None)
+            return None, False
+        return found, True
     if typ == 'axis':
         a = str(raw).strip().lower()
         if a not in ('x', 'y', 'z'):
@@ -474,6 +569,22 @@ def _typed(step, key, typ, raw, res, err):
     return raw, True
 
 
+def _rna_ok(s, scene, target, v, err):
+    """Check set/keyframe paths and values against the real property (main thread only)."""
+    from . import extra
+    root = extra.root_of(scene, target)
+    if root is None:
+        return True
+    try:
+        owner, name, prop = extra.owner_and_prop(root, v['path'])
+        if 'value' in v:
+            extra.convert(prop, v['value'])
+    except ValueError as exc:
+        err(s, 'bad_value', 'path', v['path'], f'{v["path"]}: {exc}. See /props.txt?target={target}.', f'{v["path"]}: {exc}. Xem /props.txt?target={target}.')
+        return False
+    return True
+
+
 # ---------------------------------------------------------------- describe
 def _look(v, lang):
     bits = []
@@ -496,7 +607,11 @@ def describe(s, lang='vi'):
     where = lambda key: f" {'tại' if vi else 'at'} {fvec(v[key])}" if key in v else ''
     if op == 'add':
         kind = s['kind']
-        what = (VI.get(kind, kind) if vi else (SHAPES.get(kind) or KITS.get(kind))['en'])
+        what = (VI.get(kind, kind) if vi else (SHAPES.get(kind) or KITS.get(kind))['en'].split(':')[0].split(',')[0])
+        if kind == 'profile':
+            what = (f'khối đùn từ {len(v["_points"])} điểm' if vi else f'an outline of {len(v["_points"])} points extruded')
+        elif kind == 'mesh':
+            what = (f'lưới {len(v["_verts"])} đỉnh, {len(v["_faces"])} mặt' if vi else f'a mesh of {len(v["_verts"])} vertices and {len(v["_faces"])} faces')
         size = f", {'cỡ' if vi else 'size'} {fvec(v['size']) if isinstance(v['size'], list) else fmt(v['size'])} m" if 'size' in v else ''
         look = _look(v, lang)
         text = f' "{v["text"]}"' if v.get('text') else ''
@@ -548,11 +663,31 @@ def describe(s, lang='vi'):
             extra.append(f"{'ống kính' if vi else 'lens'} {fmt(v['lens'])} mm")
         return (f'Camera "{name}"' if not s.get('new') else (f'Thêm camera "{name}"' if vi else f'Add camera "{name}"')) + where('at') + (', ' + ', '.join(extra) if extra else '')
     if op == 'world':
+        if 'hdri' in v:
+            return f'Bầu trời HDRI Poly Haven: {v["hdri"]}' if vi else f'Poly Haven HDRI sky: {v["hdri"]}'
         if 'sky' in v:
             return f'Bầu trời: {VI[v["sky"]]}' if vi else f'Sky: {SKIES[v["sky"]]["en"]}'
         return (f'Nền: ' if vi else 'Background: ') + _look(v, lang)
     if op == 'animate':
         return (f'Cho {names} {VI[v["motion"]]}' if vi else f'Animate {names}: {v["motion"]}') + f' ({fmt(v.get("seconds", 4))} s)'
+    if op == 'cut':
+        mode = v.get('mode', 'difference').lower()
+        if mode == 'difference':
+            return f'Khoét {v["with"]} ra khỏi {names}' if vi else f'Cut {v["with"]} out of {names}'
+        return f'Ghép {names} với {v["with"]} ({mode})' if vi else f'Combine {names} with {v["with"]} ({mode})'
+    if op == 'modifier':
+        mtype, good = s.get('mod', (v.get('type', '?'), {}))
+        more = ', '.join(f'{k}={val}' for k, val in good.items())
+        return (f'Thêm modifier {mtype.lower()} cho {names}' if vi else f'Add a {mtype.lower()} modifier to {names}') + (f' ({more})' if more else '')
+    if op == 'set':
+        who = s.get('root') or names
+        return f'Đặt {who}.{v["path"]} = {v["value"]}' if vi else f'Set {who}.{v["path"]} to {v["value"]}'
+    if op == 'keyframe':
+        val = f" = {v['value']}" if 'value' in v else ''
+        return f'Keyframe {names}.{v["path"]}{val} ở khung {v.get("frame", 1)}' if vi else f'Key {names}.{v["path"]}{val} at frame {v.get("frame", 1)}'
+    if op == 'import':
+        size = f", {'cỡ' if vi else 'size'} {fvec(v['size']) if isinstance(v['size'], list) else fmt(v['size'])} m" if 'size' in v else ''
+        return (f'Nhập model Poly Haven "{v["id"]}" thành "{s["new"]}"' if vi else f'Import Poly Haven model "{v["id"]}" as "{s["new"]}"') + where('at') + size
     return s['raw']
 
 

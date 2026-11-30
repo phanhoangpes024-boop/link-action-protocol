@@ -398,6 +398,29 @@ def make_object(scene, kind, name, v):
             torus(bm, (0, 0, 0.125), 0.375, 0.125)
         elif kind == 'plane':
             bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=2.0)
+        elif kind == 'profile':
+            # An outline in a plane, extruded: axis z = floor plan, y or x = side outline (gable roofs, arches).
+            axis, h = v.get('axis', 'z'), v.get('height', 1.0)
+            to3 = {'z': lambda a, b: (a, b, 0.0), 'y': lambda a, b: (a, 0.0, b), 'x': lambda a, b: (0.0, a, b)}[axis]
+            try:
+                face = bm.faces.new([bm.verts.new(to3(a, b)) for a, b in v['_points']])
+            except ValueError as exc:
+                raise ValueError(f'the outline is not a simple polygon ({exc})')
+            ext = bmesh.ops.extrude_face_region(bm, geom=[face])
+            moved = [g for g in ext['geom'] if isinstance(g, bmesh.types.BMVert)]
+            dvec = Vector({'z': (0, 0, h), 'y': (0, h, 0), 'x': (h, 0, 0)}[axis])
+            bmesh.ops.translate(bm, vec=dvec, verts=moved)
+            if axis != 'z':
+                bmesh.ops.translate(bm, vec=-dvec / 2, verts=bm.verts)
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        elif kind == 'mesh':
+            vs = [bm.verts.new(c) for c in v['_verts']]
+            for f in v['_faces']:
+                try:
+                    bm.faces.new([vs[i] for i in f])
+                except ValueError:
+                    pass  # a repeated face: skip it
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         elif kind == 'monkey':
             verts = bmesh.ops.create_monkey(bm)['verts']
             _tag(verts, 0, smooth=True)
@@ -479,13 +502,22 @@ def sun_rotation(hour):
     return Euler((math.radians(90 - elev), 0, az)), elev
 
 
-def frame_all(scene, cam):
-    """Point a camera at everything from a three-quarter view (camera:auto and preview images)."""
+def _parents(ob):
+    while ob.parent:
+        ob = ob.parent
+        yield ob
+
+
+def frame_all(scene, cam, direction=None, only=None):
+    """Point a camera at everything (or at the objects named in only) from a three-quarter view, or from a
+    given direction (camera:auto, preview images, /view.png)."""
     update(scene)
     pts = []
     sizes = []
     for ob in scene.objects:
         # visible_get() alone checks the view layer of the scene on screen; a new scene is not on screen yet.
+        if only and ob.name not in only and not any(p.name in only for p in _parents(ob)):
+            continue
         if ob.type in ('MESH', 'CURVE', 'FONT', 'SURFACE', 'META') and ob.visible_get(view_layer=scene.view_layers[0]):
             base, size = engine._base(ob)
             sizes.append((ob, base, size))
@@ -505,7 +537,7 @@ def frame_all(scene, cam):
     radius = max((hi - lo).length / 2, 0.3)
     fov = min(cam.data.angle_x if hasattr(cam.data, 'angle_x') else cam.data.angle, cam.data.angle)
     dist = radius / math.sin(fov / 2) * 1.02
-    direction = Vector((0.95, -1.3, 0.78)).normalized()
+    direction = Vector(direction or (0.95, -1.3, 0.78)).normalized()
     cam.location = center + direction * dist
     cam.rotation_euler = (center - cam.location).to_track_quat('-Z', 'Y').to_euler()
     cam.data.clip_end = max(100.0, dist * 6)
@@ -557,11 +589,70 @@ def _add_sun(scene, rec, name, hour, power):
     return ob
 
 
+def _bbox(objs):
+    pts = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
+    lo = [min(p[i] for p in pts) for i in range(3)]
+    hi = [max(p[i] for p in pts) for i in range(3)]
+    return lo, [hi[i] - lo[i] for i in range(3)]
+
+
+def _set_path(scene, target, path, raw, rec):
+    from . import extra
+    root = extra.root_of(scene, target)
+    if root is None:
+        raise ValueError(f'no "{target}"')
+    owner, name, prop = extra.owner_and_prop(root, path)
+    old = getattr(owner, name)
+    if prop.type == 'POINTER':
+        old = old.name if old is not None else None
+    elif getattr(prop, 'array_length', 0):
+        old = tuple(old)
+    elif prop.type == 'ENUM' and prop.is_enum_flag:
+        old = set(old)
+    new = extra.convert(prop, raw)
+    setattr(owner, name, new)
+    kind = target.lower() if target.lower() in ('scene', 'world') else 'object'
+    rec['changes'].append(('set', root.name, kind, extra.norm_path(path), old, prop.type == 'POINTER'))
+
+
+def import_model(scene, path, name, rec):
+    """Import a glTF under an empty named `name`; every imported object is recorded for undo."""
+    before = set(bpy.data.objects)
+    wm = bpy.context.window_manager
+    win = wm.windows[0] if wm and wm.windows else None
+    # Import into the context scene (overriding the importer's scene crashes Blender in the background),
+    # then move what came in to the target scene.
+    if win:
+        with bpy.context.temp_override(window=win):
+            bpy.ops.import_scene.gltf(filepath=path)
+    else:
+        bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    col = collection(scene)
+    for o in new:
+        for c in list(o.users_collection):
+            c.objects.unlink(o)
+        col.objects.link(o)
+    empty = bpy.data.objects.new(name, None)
+    col.objects.link(empty)
+    empty['lap_kind'] = 'import'
+    empty.empty_display_size = 0.3
+    for o in new:
+        if o.parent is None:
+            o.parent = empty
+    rec['created'].extend(o.name for o in new)
+    rec['created'].append(empty.name)
+    return empty
+
+
 def apply(scene, steps):
     """Carry out checked steps (from engine.validate) on a scene. Returns the undo record."""
-    rec = {'created': [], 'deleted': [], 'changes': [], 'scene': scene.name}
+    rec = {'created': [], 'deleted': [], 'changes': [], 'scene': scene.name, 'failed': []}
     for s in steps:
-        _apply_one(scene, s, rec)
+        try:
+            _apply_one(scene, s, rec)
+        except Exception as exc:  # reported on the receipt; the other steps still apply
+            rec['failed'].append((s['n'], f'{type(exc).__name__}: {exc}'))
     update(scene)
     return rec
 
@@ -748,10 +839,86 @@ def _apply_one(scene, s, rec):
                         sun.data.color = (1.0, 0.72, 0.5) if elev < 22 else (1.0, 1.0, 1.0)
                     else:
                         sun.data.energy = 0.0
+        if 'hdri' in v:
+            from . import extra
+            path = extra.ensure_hdri(v['hdri'])
+            rec['changes'].append(('world_set', scene.name, scene.world.name if scene.world else None))
+            w = bpy.data.worlds.new(f'LAP HDRI {v["hdri"]}')
+            try:
+                w.use_nodes = True
+            except AttributeError:
+                pass
+            nt = w.node_tree
+            bg = next((n for n in nt.nodes if n.type == 'BACKGROUND'), None) or nt.nodes.new('ShaderNodeBackground')
+            out = next((n for n in nt.nodes if n.type == 'OUTPUT_WORLD'), None) or nt.nodes.new('ShaderNodeOutputWorld')
+            env = nt.nodes.new('ShaderNodeTexEnvironment')
+            env.image = bpy.data.images.load(path, check_existing=True)
+            coord, mapping = nt.nodes.new('ShaderNodeTexCoord'), nt.nodes.new('ShaderNodeMapping')
+            mapping.inputs['Rotation'].default_value[2] = math.radians(v.get('turn', 0))
+            nt.links.new(coord.outputs['Generated'], mapping.inputs['Vector'])
+            nt.links.new(mapping.outputs['Vector'], env.inputs['Vector'])
+            nt.links.new(env.outputs['Color'], bg.inputs['Color'])
+            nt.links.new(bg.outputs[0], out.inputs[0])
+            bg.inputs['Strength'].default_value = v.get('strength', 1.0)
+            scene.world = w
+            return
         if 'color' in v:
             bg.inputs['Color'].default_value = srgb(v['color'])
         if 'strength' in v:
             bg.inputs['Strength'].default_value = v['strength']
+    elif op == 'cut':
+        from . import extra  # noqa: F401
+        cutter = scene.objects.get(v['with'])
+        for ob in objs:
+            mod = ob.modifiers.new(f'LAP cut {cutter.name}', 'BOOLEAN')
+            mod.object = cutter
+            mod.operation = v.get('mode', 'difference').upper()
+            rec['changes'].append(('modifier', ob.name, mod.name))
+        rec['changes'].append(('cutter', cutter.name, cutter.display_type, cutter.hide_render))
+        cutter.display_type = 'WIRE'
+        cutter.hide_render = True
+    elif op == 'modifier':
+        from . import extra
+        mtype, good = s['mod']
+        for ob in objs:
+            mod = ob.modifiers.new(v.get('name') or f'LAP {mtype.lower()}', mtype)
+            rec['changes'].append(('modifier', ob.name, mod.name))
+            for k, raw in good.items():
+                prop = mod.bl_rna.properties[k]
+                setattr(mod, k, bpy.data.objects.get(raw) if prop.type == 'POINTER' else extra.convert(prop, raw))
+    elif op == 'set':
+        _set_path(scene, s.get('root') or s['obj'][0], v['path'], v['value'], rec)
+    elif op == 'keyframe':
+        from . import extra
+        path = extra.norm_path(v['path'])
+        frame = v.get('frame', scene.frame_current)
+        for ob in objs:
+            if 'value' in v:
+                _set_path(scene, ob.name, path, v['value'], rec)
+            owner, sub = (ob.data, path[5:]) if path.startswith('data.') else (ob, path)
+            owner.keyframe_insert(data_path=sub, frame=frame)
+            rec['changes'].append(('keyframe', ob.name, path, frame))
+            if frame > scene.frame_end:
+                rec['changes'].append(('frame_end', scene.name, scene.frame_end))
+                scene.frame_end = int(frame)
+    elif op == 'import':
+        from . import extra
+        empty = import_model(scene, extra.ensure_model(v['id']), s['new'], rec)
+        if 'rot' in v:
+            empty.rotation_euler = Euler([math.radians(a) for a in v['rot']])
+        update(scene)
+        meshes = [o for o in empty.children_recursive if o.type == 'MESH']
+        if meshes and 'size' in v:
+            dims = _bbox(meshes)[1]
+            big = max(dims)
+            if big > 1e-6:
+                k = (v['size'] if not isinstance(v['size'], list) else max(v['size'])) / big
+                empty.scale = (k, k, k)
+                update(scene)
+        if meshes:
+            lo, dims = _bbox(meshes)
+            base = Vector((lo[0] + dims[0] / 2, lo[1] + dims[1] / 2, lo[2]))
+            empty.location += Vector(v.get('at', [0, 0, 0])) - base
     elif op == 'animate':
         fps = scene.render.fps / scene.render.fps_base
         n = max(2, int(round(v.get('seconds', 4) * fps)))
@@ -789,7 +956,7 @@ def undo(rec):
     scene = bpy.data.scenes.get(rec['scene'])
     missed = []
     for kind, *args in reversed(rec['changes']):
-        ob = bpy.data.objects.get(args[0]) if kind not in ('world', 'world_new', 'scene_camera', 'frame_end') else None
+        ob = bpy.data.objects.get(args[0]) if kind not in ('world', 'world_new', 'world_set', 'scene_camera', 'frame_end', 'set') else None
         try:
             if kind == 'transform' and ob:
                 ob.location, ob.rotation_euler, ob.scale = args[1], args[2], args[3]
@@ -820,12 +987,35 @@ def undo(rec):
                 bg = next((n for n in scene.world.node_tree.nodes if n.type == 'BACKGROUND'), None)
                 if bg:
                     bg.inputs['Color'].default_value, bg.inputs['Strength'].default_value = args[1], args[2]
+            elif kind == 'cutter' and ob:
+                ob.display_type, ob.hide_render = args[1], args[2]
+            elif kind == 'set':
+                root_name, root_kind, path, old, is_ptr = args
+                root = scene if root_kind == 'scene' else (scene.world if root_kind == 'world' else bpy.data.objects.get(root_name))
+                if root is None:
+                    missed.append(root_name)
+                else:
+                    from . import extra
+                    owner, name, _ = extra.owner_and_prop(root, path)
+                    setattr(owner, name, bpy.data.objects.get(old) if is_ptr and old else old)
+            elif kind == 'keyframe' and ob:
+                path, frame = args[1], args[2]
+                owner, sub = (ob.data, path[5:]) if path.startswith('data.') else (ob, path)
+                try:
+                    owner.keyframe_delete(data_path=sub, frame=frame)
+                except RuntimeError:
+                    pass
+            elif kind == 'world_set' and scene:
+                new = scene.world
+                scene.world = bpy.data.worlds.get(args[1]) if args[1] else None
+                if new and new.users == 0:
+                    bpy.data.worlds.remove(new)
             elif kind == 'world_new' and scene:
                 w = scene.world
                 scene.world = None
                 if w and w.users == 0:
                     bpy.data.worlds.remove(w)
-            elif ob is None:
+            elif ob is None and kind not in ('set', 'world_set'):
                 missed.append(args[0])
         except (ReferenceError, AttributeError, RuntimeError, TypeError):
             missed.append(str(args[0]))

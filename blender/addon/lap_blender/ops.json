@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "port": 8795,
   "limits": {
     "steps": 60,
@@ -12,128 +12,515 @@
     "coord_max": 1000,
     "text_chars": 60,
     "name_chars": 40,
-    "seconds_max": 60
+    "seconds_max": 60,
+    "verts_max": 5000,
+    "faces_max": 5000,
+    "code_chars": 20000
   },
   "shapes": {
-    "cube": { "size": [1, 1, 1], "en": "box" },
-    "sphere": { "size": [1, 1, 1], "en": "ball" },
-    "cylinder": { "size": [1, 1, 1], "en": "cylinder" },
-    "cone": { "size": [1, 1, 1], "en": "cone" },
-    "torus": { "size": [1, 1, 0.25], "en": "ring" },
-    "plane": { "size": [4, 4, 0], "en": "flat square, for floors" },
-    "monkey": { "size": [1.4, 1, 1], "en": "Suzanne, Blender's monkey head" },
-    "text": { "size": [1, 0.1, 0.5], "en": "3D text standing up, size = letter height, needs text=" }
+    "cube": {
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "en": "box"
+    },
+    "sphere": {
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "en": "ball"
+    },
+    "cylinder": {
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "en": "cylinder"
+    },
+    "cone": {
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "en": "cone"
+    },
+    "torus": {
+      "size": [
+        1,
+        1,
+        0.25
+      ],
+      "en": "ring"
+    },
+    "plane": {
+      "size": [
+        4,
+        4,
+        0
+      ],
+      "en": "flat square, for floors"
+    },
+    "monkey": {
+      "size": [
+        1.4,
+        1,
+        1
+      ],
+      "en": "Suzanne, Blender's monkey head"
+    },
+    "text": {
+      "size": [
+        1,
+        0.1,
+        0.5
+      ],
+      "en": "3D text standing up, size = letter height, needs text="
+    },
+    "profile": {
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "en": "any outline extruded into a solid: points=x/y|x/y|... (at least 3), height=, axis=z (floor plan), y or x (side outline: gable roofs, arches, stairs)"
+    },
+    "mesh": {
+      "size": [
+        1,
+        1,
+        1
+      ],
+      "en": "any mesh from points: verts=x/y/z|x/y/z|..., faces=0.1.2|0.2.3 (vertex numbers from 0)"
+    }
   },
   "kits": {
-    "table": { "size": [1.4, 0.8, 0.75], "parts": ["top", "legs"], "en": "table" },
-    "chair": { "size": [0.46, 0.48, 0.9], "parts": ["seat", "frame"], "en": "chair, faces -Y" },
-    "stool": { "size": [0.36, 0.36, 0.65], "parts": ["seat", "legs"], "en": "stool" },
-    "sofa": { "size": [2, 0.9, 0.85], "parts": ["fabric", "legs"], "en": "sofa, faces -Y" },
-    "bed": { "size": [1.6, 2.1, 0.9], "parts": ["frame", "mattress", "pillow"], "en": "bed, head at +Y" },
-    "shelf": { "size": [0.9, 0.3, 1.8], "parts": ["wood", "books"], "en": "bookshelf with books, faces -Y" },
-    "lamp": { "size": [0.4, 0.4, 1.6], "parts": ["metal", "shade"], "en": "floor lamp that glows" },
-    "laptop": { "size": [0.34, 0.29, 0.23], "parts": ["body", "screen"], "en": "open laptop with a lit screen, faces -Y" },
-    "mug": { "size": [0.11, 0.08, 0.1], "parts": ["ceramic"], "en": "mug" },
-    "plant": { "size": [0.6, 0.55, 0.82], "parts": ["pot", "leaves"], "en": "potted plant" },
-    "tree": { "size": [2.3, 2.0, 4.6], "parts": ["trunk", "leaves"], "en": "tree" },
-    "rock": { "size": [1, 0.8, 0.6], "parts": ["stone"], "en": "rock" },
-    "room": { "size": [6, 5, 3], "parts": ["floor", "walls"], "en": "floor with back and left walls, open to the front and right" }
+    "table": {
+      "size": [
+        1.4,
+        0.8,
+        0.75
+      ],
+      "parts": [
+        "top",
+        "legs"
+      ],
+      "en": "table"
+    },
+    "chair": {
+      "size": [
+        0.46,
+        0.48,
+        0.9
+      ],
+      "parts": [
+        "seat",
+        "frame"
+      ],
+      "en": "chair, faces -Y"
+    },
+    "stool": {
+      "size": [
+        0.36,
+        0.36,
+        0.65
+      ],
+      "parts": [
+        "seat",
+        "legs"
+      ],
+      "en": "stool"
+    },
+    "sofa": {
+      "size": [
+        2,
+        0.9,
+        0.85
+      ],
+      "parts": [
+        "fabric",
+        "legs"
+      ],
+      "en": "sofa, faces -Y"
+    },
+    "bed": {
+      "size": [
+        1.6,
+        2.1,
+        0.9
+      ],
+      "parts": [
+        "frame",
+        "mattress",
+        "pillow"
+      ],
+      "en": "bed, head at +Y"
+    },
+    "shelf": {
+      "size": [
+        0.9,
+        0.3,
+        1.8
+      ],
+      "parts": [
+        "wood",
+        "books"
+      ],
+      "en": "bookshelf with books, faces -Y"
+    },
+    "lamp": {
+      "size": [
+        0.4,
+        0.4,
+        1.6
+      ],
+      "parts": [
+        "metal",
+        "shade"
+      ],
+      "en": "floor lamp that glows"
+    },
+    "laptop": {
+      "size": [
+        0.34,
+        0.29,
+        0.23
+      ],
+      "parts": [
+        "body",
+        "screen"
+      ],
+      "en": "open laptop with a lit screen, faces -Y"
+    },
+    "mug": {
+      "size": [
+        0.11,
+        0.08,
+        0.1
+      ],
+      "parts": [
+        "ceramic"
+      ],
+      "en": "mug"
+    },
+    "plant": {
+      "size": [
+        0.6,
+        0.55,
+        0.82
+      ],
+      "parts": [
+        "pot",
+        "leaves"
+      ],
+      "en": "potted plant"
+    },
+    "tree": {
+      "size": [
+        2.3,
+        2.0,
+        4.6
+      ],
+      "parts": [
+        "trunk",
+        "leaves"
+      ],
+      "en": "tree"
+    },
+    "rock": {
+      "size": [
+        1,
+        0.8,
+        0.6
+      ],
+      "parts": [
+        "stone"
+      ],
+      "en": "rock"
+    },
+    "room": {
+      "size": [
+        6,
+        5,
+        3
+      ],
+      "parts": [
+        "floor",
+        "walls"
+      ],
+      "en": "floor with back and left walls, open to the front and right"
+    }
   },
   "presets": {
-    "plastic": { "color": "e8e8e8", "rough": 0.35, "en": "smooth plastic" },
-    "matte": { "color": "d0d0d0", "rough": 0.8, "en": "matte paint" },
-    "wood": { "color": "a0703f", "rough": 0.55, "grain": true, "en": "light wood" },
-    "oak": { "color": "b9864f", "rough": 0.5, "grain": true, "en": "oak" },
-    "walnut": { "color": "5a3a22", "rough": 0.45, "grain": true, "en": "dark walnut" },
-    "metal": { "color": "b8bcc2", "rough": 0.3, "metal": 1, "en": "brushed steel" },
-    "chrome": { "color": "f2f2f2", "rough": 0.05, "metal": 1, "en": "mirror chrome" },
-    "gold": { "color": "f4c66a", "rough": 0.18, "metal": 1, "en": "gold" },
-    "copper": { "color": "e0895a", "rough": 0.25, "metal": 1, "en": "copper" },
-    "glass": { "color": "ffffff", "rough": 0.02, "glass": true, "en": "clear glass" },
-    "concrete": { "color": "9a9a96", "rough": 0.9, "noise": true, "en": "concrete" },
-    "marble": { "color": "f1efea", "rough": 0.15, "veins": true, "en": "white marble" },
-    "fabric": { "color": "7d8fa6", "rough": 0.95, "sheen": true, "en": "soft fabric" },
-    "leather": { "color": "6b3a22", "rough": 0.5, "en": "leather" },
-    "rubber": { "color": "2a2a2a", "rough": 0.85, "en": "black rubber" },
-    "ceramic": { "color": "f3f1ec", "rough": 0.12, "en": "glazed ceramic" },
-    "glow": { "color": "fff1c9", "rough": 0.5, "emit": 8, "en": "light-emitting, for screens, neon, bulbs" }
+    "plastic": {
+      "color": "e8e8e8",
+      "rough": 0.35,
+      "en": "smooth plastic"
+    },
+    "matte": {
+      "color": "d0d0d0",
+      "rough": 0.8,
+      "en": "matte paint"
+    },
+    "wood": {
+      "color": "a0703f",
+      "rough": 0.55,
+      "grain": true,
+      "en": "light wood"
+    },
+    "oak": {
+      "color": "b9864f",
+      "rough": 0.5,
+      "grain": true,
+      "en": "oak"
+    },
+    "walnut": {
+      "color": "5a3a22",
+      "rough": 0.45,
+      "grain": true,
+      "en": "dark walnut"
+    },
+    "metal": {
+      "color": "b8bcc2",
+      "rough": 0.3,
+      "metal": 1,
+      "en": "brushed steel"
+    },
+    "chrome": {
+      "color": "f2f2f2",
+      "rough": 0.05,
+      "metal": 1,
+      "en": "mirror chrome"
+    },
+    "gold": {
+      "color": "f4c66a",
+      "rough": 0.18,
+      "metal": 1,
+      "en": "gold"
+    },
+    "copper": {
+      "color": "e0895a",
+      "rough": 0.25,
+      "metal": 1,
+      "en": "copper"
+    },
+    "glass": {
+      "color": "ffffff",
+      "rough": 0.02,
+      "glass": true,
+      "en": "clear glass"
+    },
+    "concrete": {
+      "color": "9a9a96",
+      "rough": 0.9,
+      "noise": true,
+      "en": "concrete"
+    },
+    "marble": {
+      "color": "f1efea",
+      "rough": 0.15,
+      "veins": true,
+      "en": "white marble"
+    },
+    "fabric": {
+      "color": "7d8fa6",
+      "rough": 0.95,
+      "sheen": true,
+      "en": "soft fabric"
+    },
+    "leather": {
+      "color": "6b3a22",
+      "rough": 0.5,
+      "en": "leather"
+    },
+    "rubber": {
+      "color": "2a2a2a",
+      "rough": 0.85,
+      "en": "black rubber"
+    },
+    "ceramic": {
+      "color": "f3f1ec",
+      "rough": 0.12,
+      "en": "glazed ceramic"
+    },
+    "glow": {
+      "color": "fff1c9",
+      "rough": 0.5,
+      "emit": 8,
+      "en": "light-emitting, for screens, neon, bulbs"
+    }
   },
   "colors": {
-    "white": "f5f5f2", "black": "151515", "gray": "8a8a8a", "red": "d23c32", "orange": "ee7d2b", "yellow": "f2c53d",
-    "green": "4c9a4a", "teal": "2a9d8f", "blue": "3a6fd8", "navy": "1f2f57", "purple": "7a4fc1", "pink": "ee8fb2",
-    "brown": "7a4e2d", "beige": "e3d3b6", "cream": "f4ecd8", "olive": "7d8a3a", "mint": "a8e0c8", "sky": "8cc7f0"
+    "white": "f5f5f2",
+    "black": "151515",
+    "gray": "8a8a8a",
+    "red": "d23c32",
+    "orange": "ee7d2b",
+    "yellow": "f2c53d",
+    "green": "4c9a4a",
+    "teal": "2a9d8f",
+    "blue": "3a6fd8",
+    "navy": "1f2f57",
+    "purple": "7a4fc1",
+    "pink": "ee8fb2",
+    "brown": "7a4e2d",
+    "beige": "e3d3b6",
+    "cream": "f4ecd8",
+    "olive": "7d8a3a",
+    "mint": "a8e0c8",
+    "sky": "8cc7f0"
   },
   "skies": {
-    "day": { "color": "a9c8f0", "strength": 1.0, "sun": 4, "hour": 11, "en": "bright day" },
-    "sunset": { "color": "f2a46b", "strength": 0.7, "sun": 2.5, "hour": 18, "en": "warm sunset" },
-    "night": { "color": "0d1426", "strength": 0.15, "sun": 0, "hour": 0, "en": "night, add lamps" },
-    "studio": { "color": "d8d8d8", "strength": 0.9, "sun": 0, "hour": 0, "en": "even studio light" },
-    "white": { "color": "ffffff", "strength": 1.2, "sun": 0, "hour": 0, "en": "white background" }
+    "day": {
+      "color": "a9c8f0",
+      "strength": 1.0,
+      "sun": 4,
+      "hour": 11,
+      "en": "bright day"
+    },
+    "sunset": {
+      "color": "f2a46b",
+      "strength": 0.7,
+      "sun": 2.5,
+      "hour": 18,
+      "en": "warm sunset"
+    },
+    "night": {
+      "color": "0d1426",
+      "strength": 0.15,
+      "sun": 0,
+      "hour": 0,
+      "en": "night, add lamps"
+    },
+    "studio": {
+      "color": "d8d8d8",
+      "strength": 0.9,
+      "sun": 0,
+      "hour": 0,
+      "en": "even studio light"
+    },
+    "white": {
+      "color": "ffffff",
+      "strength": 1.2,
+      "sun": 0,
+      "hour": 0,
+      "en": "white background"
+    }
   },
   "ops": {
     "add": {
       "target": "shape or kit",
-      "params": { "name": "name", "at": "vec", "size": "size", "rot": "vec", "material": "preset", "color": "color", "text": "text" },
-      "en": "Add a shape or a ready-made object. Its base center sits at at= (default 0/0/0).",
+      "params": {
+        "name": "name",
+        "at": "vec",
+        "size": "size",
+        "rot": "vec",
+        "material": "preset",
+        "color": "color",
+        "text": "text",
+        "points": "text",
+        "height": "number",
+        "axis": "axis",
+        "verts": "text",
+        "faces": "text"
+      },
+      "en": "Add a shape, an outline, a mesh or a ready-made object. Its base center sits at at= (default 0/0/0).",
       "example": "add:table,name=Desk,at=0/0/0,material=walnut"
     },
     "move": {
       "target": "object",
-      "params": { "to": "vec", "by": "vec" },
+      "params": {
+        "to": "vec",
+        "by": "vec"
+      },
       "en": "Move to a point (base center) or by an offset.",
       "example": "move:Desk,to=1/0/0"
     },
     "rotate": {
       "target": "object",
-      "params": { "to": "vec", "by": "vec" },
+      "params": {
+        "to": "vec",
+        "by": "vec"
+      },
       "en": "Rotate in degrees, x/y/z. by=0/0/90 turns a quarter around the vertical axis.",
       "example": "rotate:Chair,by=0/0/180"
     },
     "resize": {
       "target": "object",
-      "params": { "size": "size", "factor": "number" },
+      "params": {
+        "size": "size",
+        "factor": "number"
+      },
       "en": "Set the size in meters (w/d/h, or one number for the largest side) or multiply it.",
       "example": "resize:Desk,size=1.6/0.8/0.75"
     },
     "material": {
       "target": "object",
-      "params": { "preset": "preset", "color": "color", "rough": "unit", "metal": "unit", "glow": "number", "part": "part" },
+      "params": {
+        "preset": "preset",
+        "color": "color",
+        "rough": "unit",
+        "metal": "unit",
+        "glow": "number",
+        "part": "part"
+      },
       "en": "Change the look. part= picks one part of a ready-made object (default: the main part).",
       "example": "material:Desk,preset=oak;material:Desk,part=legs,preset=metal,color=black"
     },
     "bevel": {
       "target": "object",
-      "params": { "width": "number", "segments": "int" },
+      "params": {
+        "width": "number",
+        "segments": "int"
+      },
       "en": "Round the edges.",
       "example": "bevel:Box,width=0.05"
     },
     "smooth": {
       "target": "object",
-      "params": { "levels": "int" },
+      "params": {
+        "levels": "int"
+      },
       "en": "Subdivide and shade smooth (levels 1 to 3).",
       "example": "smooth:Monkey,levels=2"
     },
     "array": {
       "target": "object",
-      "params": { "count": "int", "offset": "vec" },
+      "params": {
+        "count": "int",
+        "offset": "vec"
+      },
       "en": "Repeat the object count times, each copy offset by offset= meters.",
       "example": "array:Chair,count=4,offset=0.7/0/0"
     },
     "mirror": {
       "target": "object",
-      "params": { "axis": "axis" },
+      "params": {
+        "axis": "axis"
+      },
       "en": "Mirror across the object's origin on axis x, y or z.",
       "example": "mirror:Wing,axis=x"
     },
     "copy": {
       "target": "object",
-      "params": { "name": "name", "to": "vec", "by": "vec" },
+      "params": {
+        "name": "name",
+        "to": "vec",
+        "by": "vec"
+      },
       "en": "Duplicate an object.",
       "example": "copy:Chair,name=Chair2,by=0.8/0/0"
     },
     "rename": {
       "target": "object",
-      "params": { "to": "name" },
+      "params": {
+        "to": "name"
+      },
       "en": "Rename an object.",
       "example": "rename:Cube,to=Box"
     },
@@ -145,27 +532,98 @@
     },
     "light": {
       "target": "light kind",
-      "params": { "name": "name", "at": "vec", "power": "number", "color": "color", "aim": "aim", "hour": "number", "size": "number" },
+      "params": {
+        "name": "name",
+        "at": "vec",
+        "power": "number",
+        "color": "color",
+        "aim": "aim",
+        "hour": "number",
+        "size": "number"
+      },
       "en": "Add a light: sun (power 1 to 10, hour= sets the sun's height), point, spot or area (power in watts, 50 to 2000).",
       "example": "light:sun,hour=17;light:area,at=2/-2/3,aim=Desk,power=300"
     },
     "camera": {
       "target": "camera",
-      "params": { "at": "vec", "look": "aim", "lens": "number" },
+      "params": {
+        "at": "vec",
+        "look": "aim",
+        "lens": "number"
+      },
       "en": "Place the scene camera (created if missing). camera:auto frames everything.",
       "example": "camera:auto;camera:Camera,at=4/-5/2.5,look=Desk,lens=35"
     },
     "world": {
       "target": "none",
-      "params": { "sky": "sky", "color": "color", "strength": "number" },
-      "en": "Set the background and ambient light. sky= adds a matching sun.",
-      "example": "world:sky=sunset"
+      "params": {
+        "sky": "sky",
+        "color": "color",
+        "strength": "number",
+        "hdri": "text",
+        "turn": "number"
+      },
+      "en": "Set the background and ambient light. sky= adds a matching sun; hdri= uses a Poly Haven HDRI id (real sky and reflections, find ids at /assets.txt?type=hdris).",
+      "example": "world:sky=sunset;world:hdri=kloofendal_48d_partly_cloudy_puresky,strength=1"
     },
     "animate": {
       "target": "object",
-      "params": { "motion": "motion", "seconds": "number" },
+      "params": {
+        "motion": "motion",
+        "seconds": "number"
+      },
       "en": "Make it move in a loop: motion=spin, bounce or float.",
       "example": "animate:Monkey,motion=spin,seconds=4"
+    },
+    "cut": {
+      "target": "object",
+      "params": {
+        "with": "object",
+        "mode": "text"
+      },
+      "en": "Cut one object with another (boolean): real door and window openings. mode= difference (default), union or intersect. The cutter is hidden from renders.",
+      "example": "add:cube,name=Door,at=0/-3/0,size=1/0.6/2.1;cut:Wall,with=Door"
+    },
+    "modifier": {
+      "target": "object",
+      "params": {
+        "type": "text",
+        "name": "name"
+      },
+      "free": true,
+      "en": "Add any Blender modifier by its type (bevel, solidify, screw, displace, wave, simple_deform, decimate, remesh, wireframe, shrinkwrap, curve, weld, triangulate...) and set its settings by their Blender names.",
+      "example": "modifier:Wall,type=solidify,thickness=0.2;modifier:Glass,type=bevel,width=0.02,segments=3"
+    },
+    "set": {
+      "target": "object, scene or world",
+      "params": {
+        "path": "text",
+        "value": "text"
+      },
+      "en": "Set any property by its Blender data path, relative to the object (or scene, world). List paths at /props.txt. Values: numbers, x/y/z, yes/no, names, colors.",
+      "example": "set:Lamp,path=data.energy,value=150;set:scene,path=render.resolution_x,value=1920;set:Wall,path=modifiers[LAP bevel].width,value=0.05"
+    },
+    "keyframe": {
+      "target": "object",
+      "params": {
+        "path": "text",
+        "frame": "int",
+        "value": "text"
+      },
+      "en": "Key any property at a frame (value= sets it first): any animation.",
+      "example": "keyframe:Box,path=location,frame=1,value=0/0/0;keyframe:Box,path=location,frame=60,value=0/0/3"
+    },
+    "import": {
+      "target": "source",
+      "params": {
+        "id": "text",
+        "name": "name",
+        "at": "vec",
+        "size": "size",
+        "rot": "vec"
+      },
+      "en": "Bring in a free (CC0) Poly Haven model by id; find ids at /assets.txt?q=chair. size= scales it (largest side).",
+      "example": "import:polyhaven,id=modern_arm_chair_01,name=Armchair,at=1/0/0"
     }
   },
   "types": {
@@ -180,6 +638,14 @@
     "sky": "a sky name",
     "motion": "spin, bounce or float",
     "part": "a part name of the ready-made object",
-    "text": "up to 60 characters"
+    "text": "up to 60 characters",
+    "object": "an object name"
+  },
+  "reads": {
+    "scene.txt": "the open scene: names, positions, sizes",
+    "object/NAME.txt": "one object in detail: materials, modifiers, mesh size, children",
+    "props.txt?target=NAME&path=PATH": "every settable property under a path, with current values (target can be scene or world)",
+    "view.png?from=iso|camera|top|front|back|left|right&target=NAME&res=WxH&samples=N": "a render of the scene as it is now (from a copy), framed on everything or on one object",
+    "assets.txt?type=models|hdris&q=WORDS": "free Poly Haven assets to import"
   }
 }

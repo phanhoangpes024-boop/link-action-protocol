@@ -18,7 +18,7 @@ const T = {
     title: 'LAP cho Blender: điều khiển Blender bằng một đường link',
     eyebrow: 'Add-on Blender · mã nguồn mở',
     h1: 'Bất kỳ AI nào cũng điều khiển được <span class="hl">Blender</span>, bằng một đường link.',
-    lead: 'ChatGPT, Claude, Gemini hay Claude Code viết một link. Mở ra là thấy ảnh render trước và sau; bạn bấm Áp dụng thì cảnh trong Blender mới đổi, và luôn hoàn tác được. Không cài gì cho AI, không có dòng code nào chạy trong Blender.',
+    lead: 'ChatGPT, Claude, Gemini hay Claude Code viết một link. Mở ra là thấy ảnh render trước và sau; bạn bấm Áp dụng thì cảnh trong Blender mới đổi, và luôn hoàn tác được. Làm được gần như mọi thứ của Blender: khoét lỗ, đùn mặt cắt, mọi modifier, mọi thuộc tính, keyframe, model và HDRI miễn phí từ Poly Haven. Code Python chỉ chạy khi bạn cho phép.',
     download: 'Tải add-on', how: 'Xem cách hoạt động', size: 'KB, Blender 4.2 trở lên',
     flowLabel: 'Cách hoạt động',
     flow: [
@@ -36,11 +36,11 @@ const T = {
     tryH: 'Thử ngay khi Blender đang mở',
     tryLead: 'Các link này mở thẳng trang xem trước trên máy bạn. Chưa có gì thay đổi cho đến khi bạn bấm Áp dụng.',
     compareH: 'Khác Blender MCP ở đâu',
-    compare: [['', 'Blender MCP', 'LAP cho Blender'], ['AI dùng được', 'AI trên máy có hỗ trợ MCP', 'Bất kỳ AI nào, kể cả ChatGPT trên web'], ['AI gửi gì', 'Code Python tùy ý', 'Các bước đã khai báo, không có code'], ['Trước khi đổi cảnh', 'Không xem trước', 'Ảnh render trước và sau'], ['Khi sai', 'Có thể hỏng file', 'Một nút Hoàn tác, hoặc Ctrl+Z'], ['Prompt injection', 'Có thể chạy code lạ', 'Không có code để chạy']],
+    compare: [['', 'Blender MCP', 'LAP cho Blender'], ['AI dùng được', 'AI trên máy có hỗ trợ MCP', 'Bất kỳ AI nào, kể cả ChatGPT trên web'], ['Làm được gì', 'Mọi thứ, bằng code Python', 'Mọi thứ: thao tác khai báo phủ phần lớn Blender, code Python khi bạn cho phép'], ['Trước khi đổi cảnh', 'Không xem trước', 'Ảnh render trước và sau'], ['Khi sai', 'Có thể hỏng file', 'Một nút Hoàn tác, hoặc Ctrl+Z'], ['Agent tự làm', 'Luôn luôn, không giới hạn', 'Chỉ khi bạn cấp quyền: có hạn giờ, đếm số lần, thu hồi được'], ['Prompt injection', 'Có thể chạy code lạ', 'Không có code nếu bạn không cho phép']],
     agentH: 'Với Claude Code và agent chạy trên máy',
-    agent: 'Agent đọc <code>http://127.0.0.1:8795/llms.txt</code> (có sẵn cảnh đang mở), mở link với <code>&amp;lap=json</code> để thấy lỗi và gợi ý, xem ảnh xem trước rồi tự sửa link. Khi ưng, nó đưa bạn đúng một link cuối. Agent không tự áp dụng được: nút Áp dụng là của bạn.',
+    agent: 'Agent đọc <code>http://127.0.0.1:8795/llms.txt</code> (có sẵn cảnh đang mở), xem chi tiết từng vật thể ở <code>/object/Tên.txt</code>, danh sách thuộc tính ở <code>/props.txt</code>, ảnh cảnh từ mọi góc ở <code>/view.png</code>. Nó mở link với <code>&amp;lap=json</code> để thấy lỗi và gợi ý, xem ảnh xem trước rồi tự sửa. Mặc định nó đưa bạn link cuối để bấm. Muốn nó tự áp dụng thì bấm <b>Let an agent apply</b> trong tab LAP: bạn chọn số phút, số lần, có cho chạy code hay xóa vật thể không. Khóa được chép sẵn để dán cho agent, mỗi lần áp dụng có biên nhận, và một nút là thu hồi.',
     vocabH: 'AI làm được gì', ops: 'Thao tác', kits: 'Đồ dựng sẵn', shapes: 'Hình khối', presets: 'Vật liệu', skies: 'Bầu trời',
-    safeH: 'An toàn', safe: ['Add-on chỉ nghe ở 127.0.0.1: máy khác và trang web khác không gửi lệnh vào được.', 'Mở link chỉ để xem; áp dụng cần chính trang xem trước của add-on.', 'Link không chứa code. Mỗi thao tác có giới hạn (tối đa 60 bước, 200 vật thể) để Blender không bị treo.'],
+    safeH: 'An toàn', safe: ['Add-on chỉ nghe ở 127.0.0.1: máy khác và trang web khác không gửi lệnh vào được.', 'Mở link chỉ để xem; áp dụng cần chính trang xem trước của add-on, hoặc khóa bạn cấp cho agent.', 'Thuộc tính chạm tới file, script hay driver không chỉnh được qua link. Mỗi thao tác có giới hạn để Blender không bị treo.', 'Code Python mặc định tắt, không bao giờ chạy lúc mở link, và trang hiện nguyên văn để bạn đọc trước khi bấm.'],
     forAi: 'Hướng dẫn cho AI', source: 'Mã nguồn',
     goTitle: 'Mở trong Blender', goLead: 'Trợ lý AI đã chuẩn bị thay đổi này cho cảnh Blender trên máy bạn. Bấm nút để mở trang xem trước của add-on LAP cho Blender. Chưa có gì thay đổi cho đến khi bạn bấm Áp dụng ở đó.',
     goSteps: 'Các bước trong link', goOpen: 'Mở trang xem trước trong Blender', goMissing: 'Chưa cài add-on hoặc Blender chưa mở? Nút trên sẽ không mở được.', goInstall: 'Cài LAP cho Blender', goEmpty: 'Link chưa có bước nào.',
@@ -49,7 +49,7 @@ const T = {
     title: 'LAP for Blender: control Blender with a single link',
     eyebrow: 'Blender add-on · open source',
     h1: 'Any AI can drive <span class="hl">Blender</span> with a single link.',
-    lead: 'ChatGPT, Claude, Gemini or Claude Code writes a link. Opening it shows rendered before and after images; the scene in Blender only changes when you click Apply, and you can always undo. Nothing to install for the AI, and no code ever runs in Blender.',
+    lead: 'ChatGPT, Claude, Gemini or Claude Code writes a link. Opening it shows rendered before and after images; the scene only changes when you click Apply, and you can always undo. It reaches almost all of Blender: boolean cuts, extruded outlines, any modifier, any property, keyframes, free Poly Haven models and HDRIs. Python code runs only when you allow it.',
     download: 'Download the add-on', how: 'See how it works', size: 'KB, Blender 4.2 or later',
     flowLabel: 'How it works',
     flow: [
@@ -67,11 +67,11 @@ const T = {
     tryH: 'Try it while Blender is open',
     tryLead: 'These links open the preview page on your computer. Nothing changes until you click Apply.',
     compareH: 'How it differs from Blender MCP',
-    compare: [['', 'Blender MCP', 'LAP for Blender'], ['Which AI', 'A desktop AI with MCP', 'Any AI, even ChatGPT on the web'], ['What the AI sends', 'Any Python code', 'Declared steps, no code'], ['Before the scene changes', 'No preview', 'Rendered before and after'], ['When it is wrong', 'The file can break', 'One Undo button, or Ctrl+Z'], ['Prompt injection', 'Can run foreign code', 'There is no code to run']],
+    compare: [['', 'Blender MCP', 'LAP for Blender'], ['Which AI', 'A desktop AI with MCP', 'Any AI, even ChatGPT on the web'], ['What it can do', 'Anything, through Python code', 'Anything: declared steps cover most of Blender, Python code when you allow it'], ['Before the scene changes', 'No preview', 'Rendered before and after'], ['When it is wrong', 'The file can break', 'One Undo button, or Ctrl+Z'], ['Agents acting alone', 'Always, without limits', 'Only with your grant: time-boxed, counted, revocable'], ['Prompt injection', 'Can run foreign code', 'No code unless you allow it']],
     agentH: 'With Claude Code and agents on your computer',
-    agent: 'The agent reads <code>http://127.0.0.1:8795/llms.txt</code> (it includes the open scene), opens links with <code>&amp;lap=json</code> to see problems and fixes, looks at the preview images and corrects the link. When it is right, it hands you one final link. Agents cannot apply: the Apply button is yours.',
+    agent: 'The agent reads <code>http://127.0.0.1:8795/llms.txt</code> (with the open scene), any object at <code>/object/Name.txt</code>, settable properties at <code>/props.txt</code> and the scene from any side at <code>/view.png</code>. It opens links with <code>&amp;lap=json</code> to see problems and fixes, looks at the previews and corrects itself. By default it hands you the final link. To let it apply by itself, click <b>Let an agent apply</b> in the LAP tab: choose the minutes, the number of applies, and whether code or deleting is allowed. The key is copied for you to paste to the agent, every apply has a receipt, and one click revokes it.',
     vocabH: 'What the AI can do', ops: 'Operations', kits: 'Ready-made objects', shapes: 'Shapes', presets: 'Materials', skies: 'Skies',
-    safeH: 'Safety', safe: ['The add-on listens on 127.0.0.1 only: other computers and other websites cannot send it anything.', 'Opening a link only previews; applying needs the add-on\'s own preview page.', 'Links carry no code. Every operation has limits (60 steps, 200 objects) so Blender never hangs.'],
+    safeH: 'Safety', safe: ['The add-on listens on 127.0.0.1 only: other computers and other websites cannot send it anything.', 'Opening a link only previews; applying needs the add-on\'s own preview page, or a key you granted to an agent.', 'Properties that reach files, scripts or drivers cannot be set from a link. Every operation has limits so Blender never hangs.', 'Python code is off by default, never runs when a link is opened, and is shown in full for you to read before you click.'],
     forAi: 'Guide for AI', source: 'Source code',
     goTitle: 'Open in Blender', goLead: 'An AI assistant prepared this change for the Blender scene on your computer. Click the button to open the LAP for Blender preview page. Nothing changes until you click Apply there.',
     goSteps: 'Steps in this link', goOpen: 'Open the preview in Blender', goMissing: 'Add-on not installed or Blender closed? The button will not open.', goInstall: 'Install LAP for Blender', goEmpty: 'This link has no steps.',
@@ -102,7 +102,7 @@ export function blenderPage(ctx) {
       <p class="hero-actions"><a class="btn-submit" href="${ZIP}" download>${t.download}${arrow}</a><a class="hero-more" href="/showcase/blender">${t.how}</a></p>
       <p class="muted small">v${SPEC.version}${zipSize ? ` · ${zipSize} ${t.size}` : ''} · <a href="/blender/llms.txt">${t.forAi}</a> · <a href="https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/blender">${t.source}</a></p>
     </div>
-    <figure class="bl-render"><img src="/images/demo/blender-render.webp" alt="" width="1280" height="800"></figure>
+    <figure class="bl-render"><img src="/images/demo/blender-villa.webp" alt="" width="960" height="540"></figure>
   </section>
   <section class="wrap landing-flow" aria-label="${t.flowLabel}">
     <ol>${t.flow.map(([title, text], i) => `<li><span class="step" aria-hidden="true">${i + 1}</span><strong>${title}</strong><p>${text}</p></li>`).join('')}</ol>

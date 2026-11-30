@@ -23,7 +23,7 @@ test('The website serves the same guide with the local address, first thing in t
   assert.ok(body.startsWith('# LAP for Blender'));
   for (const op of Object.keys(SPEC.ops)) assert.ok(body.includes(`- ${op}:`), op);
   for (const kit of Object.keys(SPEC.kits)) assert.ok(body.includes(kit), kit);
-  assert.ok(body.length < 8000, `guide is ${body.length} characters`);
+  assert.ok(body.length < 12000, `guide is ${body.length} characters`);
 });
 
 test('Example links only use declared operations, shapes, kits, materials and skies', () => {
@@ -38,7 +38,7 @@ test('Example links only use declared operations, shapes, kits, materials and sk
       for (const p of params.concat(target.includes('=') ? [target] : [])) {
         const [k, v] = p.split('=');
         if (!v) continue;
-        assert.ok(k in SPEC.ops[op].params, `${op} ${k}`);
+        assert.ok(k in SPEC.ops[op].params || SPEC.ops[op].free, `${op} ${k}`);
         if (k === 'material' || k === 'preset') assert.ok(SPEC.presets[v], v);
         if (k === 'sky') assert.ok(SPEC.skies[v], v);
       }

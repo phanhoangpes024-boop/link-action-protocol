@@ -71,6 +71,7 @@ class Previews:
                     'result': os.path.join(self.dir, f'{key}.json'),
                     'engine': self.settings['engine'], 'samples': self.settings['samples'],
                 }
+                spec.update(job.get('extra') or {})
                 job_file = os.path.join(self.dir, f'{key}-job.json')
                 with open(job_file, 'w', encoding='utf-8') as f:
                     json.dump(spec, f)
