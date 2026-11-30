@@ -485,15 +485,17 @@ def frame_all(scene, cam):
     pts = []
     sizes = []
     for ob in scene.objects:
-        if ob.type in ('MESH', 'CURVE', 'FONT', 'SURFACE', 'META') and ob.visible_get():
+        # visible_get() alone checks the view layer of the scene on screen; a new scene is not on screen yet.
+        if ob.type in ('MESH', 'CURVE', 'FONT', 'SURFACE', 'META') and ob.visible_get(view_layer=scene.view_layers[0]):
             base, size = engine._base(ob)
             sizes.append((ob, base, size))
     if not sizes:
         pts = [Vector((-1, -1, 0)), Vector((1, 1, 1))]
     else:
-        biggest = sorted(max(s[2][0], s[2][1]) for s in sizes)
-        typical = biggest[len(biggest) // 2]
-        keep = [s for s in sizes if max(s[2][0], s[2][1]) <= max(typical * 6, 2.5) or len(sizes) == 1] or sizes
+        # Leave out ground-like objects (a lawn, a big floor plate): flat and wide. Everything else counts,
+        # however big, so a house is framed whole instead of the furniture inside it.
+        flat = lambda s: s[2][2] <= 0.02 * max(s[2][0], s[2][1], 1e-6)
+        keep = [s for s in sizes if not flat(s)] or sizes
         for _, base, size in keep:
             pts.append(Vector((base[0] - size[0] / 2, base[1] - size[1] / 2, base[2])))
             pts.append(Vector((base[0] + size[0] / 2, base[1] + size[1] / 2, base[2] + size[2])))

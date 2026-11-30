@@ -84,6 +84,14 @@ missed = build.undo(rec)
 check('undo complete', not missed, missed)
 check('hash restored', engine.scene_hash(scene) == before, '\n' + before_summary + '\n---\n' + engine.summary(scene))
 
+# camera:auto in a scene that is not on screen frames the whole scene, not the origin.
+other = build.new_scene('Off screen')
+steps, issues, _ = engine.validate('add:cube,name=Far,at=20/0/0,size=4;add:cube,name=Near,at=-20/0/0,size=4;camera:auto', engine.snapshot(other))
+build.apply(other, steps)
+cam = other.camera
+check('auto camera frames an off-screen scene', cam is not None and (cam.location - __import__('mathutils').Vector((0, 0, 2))).length > 30, cam and tuple(cam.location))
+bpy.data.scenes.remove(other)
+
 print(engine.summary(scene))
 print('FAILURES', len(failures))
 for f in failures: print('  ', f)
