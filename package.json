@@ -24,7 +24,7 @@
   "scripts": {
     "dev": "node --disable-warning=ExperimentalWarning --watch-path=site/src site/src/index.js",
     "start": "node --disable-warning=ExperimentalWarning site/src/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js clinic/clinic.test.js maze/maze.test.js house/house.test.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js clinic/clinic.test.js maze/maze.test.js house/house.test.js motion/motion.test.js",
     "shop": "node --disable-warning=ExperimentalWarning shop/src/index.js",
     "shop:dev": "node --disable-warning=ExperimentalWarning --watch-path=shop/src shop/src/index.js",
     "bench": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning bench/run.mjs",
@@ -33,10 +33,13 @@
     "house": "node house/src/index.js",
     "house:dev": "node --watch-path=house/src --watch-path=house/public house/src/index.js",
     "test:blender": "node blender/build.mjs && blender -b --factory-startup --python-exit-code 1 --python blender/tests/test_engine.py && blender -b --factory-startup --python-exit-code 1 --python blender/tests/test_more.py && blender -b --factory-startup --python-exit-code 1 --python blender/tests/test_server.py",
-    "blender:build": "node blender/build.mjs"
+    "blender:build": "node blender/build.mjs",
+    "motion": "node motion/src/index.js",
+    "motion:dev": "node --watch-path=motion/src --watch-path=motion/public motion/src/index.js"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "@resvg/resvg-js": "^2.6.2",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "hono": "^4.6.0"

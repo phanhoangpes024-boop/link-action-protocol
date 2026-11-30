@@ -1,0 +1,191 @@
+// Server-rendered pages. People mostly watch and approve here; agents work through links and read pages.
+import { BRAND, TYPES } from './core/vocab.js';
+import { fmt } from './core/values.js';
+import { conditionText, layersOf } from './core/ops.js';
+import { SAMPLES } from './samples.js';
+import { opsUrl } from './discovery.js';
+
+export const e = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const json = (value) => JSON.stringify(value).replaceAll('<', '\\u003c');
+const REPO = 'https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/motion';
+const time = (iso) => { const d = new Date(iso); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} ${d.getUTCDate()}/${d.getUTCMonth() + 1} UTC`; };
+const BY = { page: 'bạn bấm', agent: 'agent (có quyền)', undo: 'hoàn tác' };
+
+export function layout({ title, body, bodyClass = '', noindex = false, description = 'Phần mềm hoạt ảnh làm cho AI agent: nhân vật, hoạt ảnh và state machine viết bằng một đường link, xem trước rồi mới áp dụng.' }) {
+  return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title>
+<meta name="description" content="${e(description)}">${noindex ? '<meta name="robots" content="noindex">' : ''}
+<meta name="theme-color" content="#1f2430"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="describedby" type="application/json" href="/.well-known/lap.json"><link rel="stylesheet" href="/css/motion.css"></head>
+<body class="${e(bodyClass)}">${body}</body></html>`;
+}
+
+const top = `<header class="top"><div class="wrap top-in"><a class="brand" href="/" aria-label="${BRAND}, trang chủ"><span class="mark" aria-hidden="true"></span>${BRAND}</a><nav aria-label="Điều hướng"><a href="/#samples">Mẫu</a><a href="/#agents">Cho agent</a><a href="/llms.txt">llms.txt</a></nav></div></header>`;
+const foot = `<footer class="foot"><div class="wrap foot-in"><span>Một ứng dụng mẫu của <a href="https://linkactionprotocol.com">Link Action Protocol</a>. Dự án là link riêng: ai có link thì xem và đề xuất sửa được, nên chỉ đưa cho người bạn tin.</span><span><a href="/llms.txt">Hướng dẫn cho AI</a> · <a href="/.well-known/lap.json">Manifest</a> · <a href="${REPO}">Mã nguồn</a></span></div></footer>`;
+
+function guideBlock(guide) {
+  const linked = e(guide).replace(/https?:\/\/[^\s<>]+/g, (url) => `<a href="${url}">${url.length > 120 ? url.slice(0, 117) + '...' : url}</a>`);
+  return `<section class="agent-guide" aria-label="Dành cho trợ lý AI"><div class="wrap"><details><summary>Dành cho trợ lý AI (hướng dẫn đầy đủ)</summary><pre lang="en">${linked}</pre></details></div></section>`;
+}
+
+/** A stage the browser player fills. which: key into the page data's docs. */
+function stage(which, { controls = true, label = '', big = false } = {}) {
+  return `<figure class="stage${big ? ' big' : ''}" data-stage="${e(which)}"${controls ? ' data-controls="1"' : ''}>${label ? `<figcaption>${e(label)}</figcaption>` : ''}<div class="canvas" role="img" aria-label="${e(label || 'Hoạt ảnh')}"><noscript>Bật JavaScript để xem hoạt ảnh chạy.</noscript></div>${controls ? '<div class="controls" aria-label="Điều khiển"></div>' : ''}</figure>`;
+}
+
+export function homePage({ guide, base }) {
+  const ti = SAMPLES[0];
+  const cards = SAMPLES.map((s) => `<article class="sample"><a class="thumb" href="/p/${e(s.pid)}"><img src="/p/${e(s.pid)}/board.png?width=480" alt="${e(s.title)}" loading="lazy" width="480" height="${Math.round(480 * s.h / s.w)}"></a><div class="sample-body"><h3><a href="/p/${e(s.pid)}">${e(s.title)}</a></h3><p>${e(s.note)}</p><p class="small"><a href="${e(opsUrl('/new', s.ops))}">Link tạo (${s.ops.split(';').length} bước)</a> · <a href="/p/${e(s.pid)}/file.txt">file.txt</a></p></div></article>`).join('');
+  const prompts = [
+    `Đọc ${base}/llms.txt rồi làm cho mình một chú mèo hoạt hình: thở, vẫy đuôi, chớp mắt, bấm vào thì kêu meo (miệng mở). Có state machine để mình bật tắt.`,
+    `Đọc ${base}/llms.txt. Mở dự án mẫu ${base}/p/${ti.pid} và thêm cho Tí một cái mũ, đội mũ thì nhảy lên khi được bấm.`,
+    `Đọc ${base}/llms.txt rồi làm nút "Đăng ký" có ba trạng thái: thường, rê chuột, bấm xuống, kèm hiệu ứng nảy.`,
+  ];
+  const body = `${top}<main>
+${guideBlock(guide)}
+<section class="hero"><div class="wrap hero-in">
+  <div class="hero-copy">
+    <p class="eyebrow">Phần mềm hoạt ảnh cho AI agent</p>
+    <h1>AI dựng hoạt ảnh.<br><em>Bạn chỉ việc xem.</em></h1>
+    <p class="lead">Nhân vật, hoạt ảnh và state machine như Rive, nhưng giao diện chính là đường link: agent viết từng bước, đọc lại dự án bằng chữ, xem từng khung hình bằng ảnh. Bạn mở link là thấy chạy, ưng thì bấm Áp dụng, lỡ tay thì hoàn tác.</p>
+    <p class="cta"><a class="btn primary" href="/p/${e(ti.pid)}">Chơi với Tí</a><a class="btn ghost" href="#agents">Dùng với AI</a></p>
+    <p class="small">Thử ngay bên cạnh: rê chuột để Tí nhìn theo, bấm vào bụng để Tí nhảy, bấm tay phải để Tí vẫy.</p>
+  </div>
+  ${stage('hero', { label: 'Tí', big: true })}
+</div></section>
+<section class="wrap steps" aria-label="Cách hoạt động">
+  <div><span class="n">1</span><h2>Agent viết link</h2><p>Mỗi bước một dòng: thêm hình, đặt khóa hình, tạo trạng thái. Sai tên thì trang chỉ chỗ và đưa link đã sửa.</p></div>
+  <div><span class="n">2</span><h2>Agent tự kiểm tra</h2><p>Đọc <code>file.txt</code>, xem dải khung hình PNG, chạy thử state machine bằng kịch bản. Không cần trình duyệt.</p></div>
+  <div><span class="n">3</span><h2>Bạn xem và bấm</h2><p>Trang chiếu trước và sau. Bấm Tạo hoặc Áp dụng mới đổi; mỗi lần có biên nhận và nút hoàn tác.</p></div>
+</section>
+<section class="wrap" id="samples"><h2>Mẫu</h2><div class="samples">${cards}</div></section>
+<section class="wrap agents" id="agents"><h2>Dùng với trợ lý AI</h2>
+  <p class="lead">Dán một câu dưới đây vào ChatGPT, Claude, Gemini hay Claude Code. AI đưa lại một đường link; mở ra là thấy hoạt ảnh chạy.</p>
+  <ul class="prompts">${prompts.map((p) => `<li><code>${e(p)}</code></li>`).join('')}</ul>
+  <div class="why">
+    <div><h3>Làm cho agent trước</h3><p>Không có bảng vẽ kéo thả. Mọi thứ là chữ: agent viết, đọc lại và sửa được từng bước, tốn ít token.</p></div>
+    <div><h3>Agent nhìn được chuyển động</h3><p>Agent không xem được video, nên mỗi hoạt ảnh có dải 8 khung hình PNG, mỗi lần chạy state machine có bản ghi chuyển trạng thái.</p></div>
+    <div><h3>Người giữ quyền</h3><p>Mặc định agent chỉ đề xuất. Muốn agent tự áp dụng thì bạn cấp khóa có hạn giờ, đếm số lần, thu hồi một nút.</p></div>
+  </div>
+</section>
+<script type="application/json" id="page-data">${json({ docs: { hero: SAMPLES[0].doc }, machine: 'Main' })}</script>
+</main>${foot}<script type="module" src="/js/page.js"></script>`;
+  return layout({ title: `${BRAND} · Phần mềm hoạt ảnh cho AI agent`, body, bodyClass: 'home' });
+}
+
+function issuesHtml(r, fixedUrl) {
+  if (!r.issues.length && !r.notes.length) return '';
+  const items = r.issues.map((i) => `<li>${e(i.message)}</li>`).join('');
+  const notes = r.notes.map((n) => `<li>${e(n)}</li>`).join('');
+  return `<section class="issues${r.issues.length ? ' bad' : ''}">${r.issues.length ? `<h2>Link này còn ${r.issues.length} chỗ cần sửa</h2><ul>${items}</ul>${fixedUrl ? `<p><a class="btn small" href="${e(fixedUrl)}">Mở link đã sửa</a></p>` : '<p>Nhờ AI sửa các chỗ trên rồi gửi lại link.</p>'}` : ''}${notes ? `<h3>Ghi chú</h3><ul class="notes">${notes}</ul>` : ''}</section>`;
+}
+
+function changesHtml(changes) {
+  if (!changes.length) return '';
+  const max = 40;
+  return `<section class="changes"><h2>Các bước (${changes.length})</h2><ol>${changes.slice(0, max).map((c) => `<li>${e(c)}</li>`).join('')}</ol>${changes.length > max ? `<p class="small">và ${changes.length - max} bước nữa.</p>` : ''}</section>`;
+}
+
+/** The preview for /new and /p/ID/edit. */
+export function previewPage({ mode, project, r, before, after, opsText, form, fixedUrl, sample }) {
+  const isNew = mode === 'new';
+  const title = isNew ? `Xem trước: ${after.board.name}` : `Xem trước thay đổi · ${project.doc.board.name}`;
+  const ok = !r.issues.length && r.steps.length;
+  const commit = !ok ? '' : `<form class="commit" method="post" action="${e(form.action)}">
+    <input type="hidden" name="ops" value="${e(opsText)}"><input type="hidden" name="token" value="${e(form.token)}"><input type="hidden" name="idem" value="${e(form.idem)}">${form.version !== undefined ? `<input type="hidden" name="version" value="${e(form.version)}">` : ''}
+    <button class="btn primary" type="submit">${e(form.label)}</button><span class="small">${e(form.hint)}</span></form>`;
+  const stages = isNew ? stage('after', { label: 'Kết quả', big: true }) : `<div class="pair">${stage('before', { label: `Bây giờ (phiên bản ${project.version})`, controls: false })}${stage('after', { label: 'Sau khi áp dụng' })}</div>`;
+  const body = `${top}<main class="wrap preview">
+  <p class="eyebrow">${isNew ? 'Dự án mới' : sample ? 'Dự án mẫu · tạo bản sao có thay đổi' : `Dự án ${e(project.id)} · phiên bản ${project.version}`}</p>
+  <h1>${e(title)}</h1>
+  <p class="lead">${isNew ? 'Đây là hoạt ảnh AI vừa dựng. Chưa có gì được lưu.' : 'Bên trái là dự án bây giờ, bên phải là sau khi áp dụng. Chưa có gì thay đổi.'} Bấm vào nhân vật, rê chuột hoặc dùng các nút để thử state machine.</p>
+  ${issuesHtml(r, fixedUrl)}
+  ${stages}
+  ${commit}
+  ${changesHtml(r.changes)}
+  <script type="application/json" id="page-data">${json({ docs: { before, after } })}</script>
+</main>${foot}<script type="module" src="/js/page.js"></script>`;
+  return layout({ title: `${title} · ${BRAND}`, body, noindex: true });
+}
+
+function treeHtml(doc) {
+  const walk = (parent) => {
+    const kids = doc.nodes.filter((n) => n.parent === parent);
+    if (!kids.length) return '';
+    return `<ul>${kids.map((n) => `<li><span class="node-name">${e(n.name)}</span> <span class="tag">${e(TYPES[n.type].vi)}</span>${walk(n.name)}</li>`).join('')}</ul>`;
+  };
+  return walk(null) || '<p class="small">Chưa có phần nào.</p>';
+}
+
+function machinesHtml(doc) {
+  if (!doc.machines.length) return '<p class="small">Chưa có state machine.</p>';
+  return doc.machines.map((m) => `<div class="machine"><h3>${e(m.name)}</h3>
+    <p class="small">Đầu vào: ${m.inputs.map((i) => `<code>${e(i.name)}</code> ${e(i.type)}`).join(', ') || 'chưa có'}</p>
+    ${layersOf(m).map((l) => `<p class="layer"><b>${e(l)}</b> ${m.states.filter((s) => s.layer === l).map((s) => `<span class="st">${e(s.name)}</span>`).join(' ')}</p>`).join('')}
+    <ul class="gos">${m.gos.map((g) => `<li>${e(g.from === 'any' ? 'bất kỳ' : g.from)} → ${e(g.to)} ${g.when.length ? `khi <code>${e(g.when.map(conditionText).join(' và '))}</code>` : 'khi chạy xong'}</li>`).join('')}</ul></div>`).join('');
+}
+
+export function projectPage({ p, base, sample, grantKey, grants, flash }) {
+  const doc = p.doc;
+  const url = `${base}/p/${p.id}`;
+  const ask = `Đây là dự án hoạt ảnh LAP Motion của mình: ${url} . Đọc ${url}/file.txt và hướng dẫn ${base}/llms.txt rồi giúp mình: `;
+  const history = [...p.history].reverse().slice(0, 12).map((h) => {
+    const r = p.receipts[h.rid];
+    const canUndo = !sample && r && r.kind !== 'create' && r.status === 'committed' && p.version === r.version && p.snapshots[r.prev_version];
+    return `<li><a href="/p/${e(p.id)}/r/${e(h.rid)}">Phiên bản ${h.version}</a> <span class="small">${e(time(h.at))} · ${e(h.kind === 'create' ? 'tạo mới' : BY[h.by] ?? h.by)}${r?.status === 'undone' ? ' · đã hoàn tác' : ''}</span>${r?.changes?.length ? `<span class="small"> · ${e(r.changes.slice(0, 2).join('; '))}${r.changes.length > 2 ? '…' : ''}</span>` : ''}${canUndo ? `<form method="post" action="/p/${e(p.id)}/r/${e(h.rid)}/undo" class="inline"><button class="btn small" type="submit">Hoàn tác</button></form>` : ''}</li>`;
+  }).join('');
+  const grantBox = sample ? '' : `<section class="card"><h2>Cho agent tự áp dụng</h2>
+    ${grantKey ? `<div class="key"><p>Khóa cho agent (chỉ hiện một lần). Chép rồi dán cho agent:</p><pre id="grant-text">${e(`Bạn được phép tự áp dụng thay đổi cho dự án ${url}\nPOST ${url}/apply\nAuthorization: Bearer ${grantKey}\nContent-Type: application/json\n{"ops": "...", "version": ${p.version}}\nHướng dẫn: ${base}/llms.txt`)}</pre><button class="btn small" type="button" data-copy="grant-text">Chép</button></div>` : ''}
+    <p class="small">${grants.length ? `Đang có ${grants.length} khóa: ${grants.map((g) => `còn ${g.left} lần, tới ${e(time(g.until))}`).join('; ')}.` : 'Mặc định agent chỉ đưa link để bạn bấm. Cấp khóa thì agent tự áp dụng được, mỗi lần có biên nhận và hoàn tác.'}</p>
+    <form method="post" action="/p/${e(p.id)}/grant" class="grant-form"><label>Trong <select name="minutes"><option value="15">15 phút</option><option value="60" selected>1 giờ</option><option value="240">4 giờ</option><option value="1440">1 ngày</option></select></label><label>Tối đa <select name="applies"><option value="10">10 lần</option><option value="30" selected>30 lần</option><option value="100">100 lần</option></select></label><button class="btn small" type="submit">Tạo khóa cho agent</button></form>
+    ${grants.length ? `<form method="post" action="/p/${e(p.id)}/grant/revoke"><button class="btn small danger" type="submit">Thu hồi mọi khóa</button></form>` : ''}
+  </section>`;
+  const body = `${top}<main class="wrap project">
+  ${flash ? `<p class="flash">${e(flash)}</p>` : ''}
+  <div class="project-head"><div><p class="eyebrow">${sample ? 'Dự án mẫu (chỉ xem; sửa sẽ tạo bản sao)' : `Dự án ${e(p.id)}`} · phiên bản ${p.version}</p><h1>${e(doc.board.name)}</h1><p class="small">${doc.nodes.length} phần · ${doc.anims.length} hoạt ảnh · ${doc.machines.length} state machine · cập nhật ${e(time(p.updated))}</p></div></div>
+  <div class="project-grid">
+    <div>${stage('doc', { label: doc.board.name, big: true })}
+      <section class="card"><h2>Hoạt ảnh</h2>${doc.anims.length ? `<ul class="anims">${doc.anims.map((a) => `<li><button type="button" class="chip" data-anim="${e(a.name)}">${e(a.name)}</button> <span class="small">${fmt(a.dur)} giây · ${e(a.loop)}</span> <a class="small" href="/p/${e(p.id)}/anim/${encodeURIComponent(a.name)}.png">khung hình</a></li>`).join('')}</ul><p class="small">Bấm tên để xem riêng hoạt ảnh đó; bấm lại để quay về state machine.</p>` : '<p class="small">Chưa có hoạt ảnh.</p>'}</section>
+      <section class="card"><h2>State machine</h2>${machinesHtml(doc)}</section>
+    </div>
+    <aside>
+      <section class="card ai"><h2>Nhờ AI sửa</h2><p class="small">Chép lời nhắn này, dán vào AI rồi nói thêm bạn muốn gì.</p><pre id="ask-text">${e(ask)}</pre><button class="btn small" type="button" data-copy="ask-text">Chép lời nhắn</button>
+        <p class="small links"><a href="/p/${e(p.id)}/file.txt">file.txt</a> · <a href="/p/${e(p.id)}/board.png">board.png</a> · <a href="/p/${e(p.id)}/project.json">project.json</a></p></section>
+      <section class="card"><h2>Dùng ở nơi khác</h2>
+        <p class="small">Dán đoạn này vào trang web bất kỳ. Nhân vật chạy luôn state machine; trang gọi <code>set</code>, <code>fire</code> và nghe sự kiện <code>lapmotion</code>.</p>
+        <pre id="embed-code">${e(`<script type="module" src="${base}/js/lap-motion.js"></script>\n<lap-motion src="${url}/project.json"></lap-motion>`)}</pre>
+        <button class="btn small" type="button" data-copy="embed-code">Chép mã nhúng</button>
+        <p class="small links"><a href="/p/${e(p.id)}/export.html">Tải file HTML chạy offline</a> · <a href="/p/${e(p.id)}/embed?bg=0">Trang nền trong suốt (OBS)</a></p></section>
+      ${grantBox}
+      <section class="card"><h2>Lịch sử</h2><ul class="history">${history || `<li class="small">${sample ? 'Dự án mẫu không có lịch sử.' : 'Chưa có thay đổi.'}</li>`}</ul></section>
+      <section class="card"><h2>Các phần</h2><div class="tree">${treeHtml(doc)}</div></section>
+    </aside>
+  </div>
+  <script type="application/json" id="page-data">${json({ docs: { doc } })}</script>
+</main>${foot}<script type="module" src="/js/page.js"></script>`;
+  return layout({ title: `${doc.board.name} · ${BRAND}`, body, noindex: true });
+}
+
+export function receiptPage({ p, r, sample }) {
+  const latest = p.version === r.version;
+  const canUndo = !sample && r.kind !== 'create' && r.status === 'committed' && latest && p.snapshots[r.prev_version];
+  const status = r.status === 'undone' ? 'Đã hoàn tác' : r.kind === 'create' ? 'Đã tạo dự án' : r.kind === 'undo' ? 'Đã hoàn tác một thay đổi' : 'Đã áp dụng';
+  const body = `${top}<main class="wrap receipt">
+  <p class="eyebrow">Biên nhận ${e(r.id)}</p><h1>${e(status)}</h1>
+  <p class="lead">Dự án <a href="/p/${e(p.id)}">${e(p.doc.board.name)}</a> · phiên bản ${r.version} · ${e(time(r.at))} · ${e(r.kind === 'create' ? 'tạo mới' : BY[r.by] ?? r.by)}</p>
+  ${r.kind === 'create' ? `<p>Đây là link riêng của dự án. Lưu lại để xem và nhờ AI sửa tiếp:</p><p class="bigurl"><a href="/p/${e(p.id)}">/p/${e(p.id)}</a></p>` : ''}
+  ${changesHtml(r.changes ?? [])}
+  ${canUndo ? `<form method="post" action="/p/${e(p.id)}/r/${e(r.id)}/undo"><button class="btn" type="submit">Hoàn tác thay đổi này</button></form>` : r.status === 'committed' && r.kind !== 'create' && !latest ? '<p class="small">Đã có thay đổi mới hơn; hoàn tác các thay đổi sau trước.</p>' : ''}
+  <p><a class="btn primary" href="/p/${e(p.id)}">Mở dự án</a></p>
+</main>${foot}<script type="module" src="/js/page.js"></script>`;
+  return layout({ title: `${status} · ${BRAND}`, body, noindex: true });
+}
+
+export function embedPage({ doc, transparent }) {
+  const body = `<main class="embed${transparent ? ' clear' : ''}">${stage('doc', { controls: false })}<script type="application/json" id="page-data">${json({ docs: { doc }, transparent })}</script></main><script type="module" src="/js/page.js"></script>`;
+  return layout({ title: `${doc.board.name} · ${BRAND}`, body, bodyClass: 'embed-body', noindex: true });
+}
+
+export function messagePage({ title, text, status = 400 }) {
+  const body = `${top}<main class="wrap message"><h1>${e(title)}</h1><p class="lead">${e(text)}</p><p><a class="btn" href="/">Về trang chủ</a></p></main>${foot}`;
+  return { html: layout({ title: `${title} · ${BRAND}`, body, noindex: true }), status };
+}

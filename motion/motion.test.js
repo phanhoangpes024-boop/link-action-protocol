@@ -1,0 +1,427 @@
+// LAP Motion: the link language, the runtime, and LAP conformance for a propose provider (PROTOCOL 12.2).
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import { createMotionApp } from './src/app.js';
+import { apply, docToOps, emptyDoc, parseOps } from './src/core/ops.js';
+import { Machine, animFrame, boxes, frame, simulate, solve, textLines } from './src/core/runtime.js';
+import { bundle } from './src/bundle.js';
+import { poseSvg } from './src/core/svg.js';
+import { fileText } from './src/core/text.js';
+import { OPS, PRESETS, PROPS, TYPE_PROPS } from './src/core/vocab.js';
+import { SAMPLES } from './src/samples.js';
+
+const origin = 'http://motion.test';
+const ajv = new Ajv2020({ allErrors: true, strict: false });
+addFormats(ajv);
+const schema = (file) => ajv.compile(JSON.parse(readFileSync(new URL('../spec/' + file, import.meta.url), 'utf8')));
+const manifestValid = schema('lap.schema.json');
+const resolutionValid = schema('resolution.schema.json');
+const S = Object.fromEntries(SAMPLES.map((s) => [s.id, s]));
+
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+const build = (ops, from = emptyDoc()) => {
+  const r = apply(from, ops);
+  assert.deepEqual(r.issues.map((i) => i.message), [], ops.slice(0, 80));
+  return r.doc;
+};
+
+function makeApp() {
+  const app = createMotionApp({ origin });
+  const req = (path, init = {}) => app.request(new URL(path, origin).href, init);
+  const post = (path, form, headers = { 'sec-fetch-site': 'same-origin' }) => req(path, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(form).toString() });
+  const field = (html, name) => new RegExp(`name="${name}" value="([^"]*)"`).exec(html)?.[1]?.replaceAll('&amp;', '&').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+  /** Open a preview page and submit its form, as a person clicking the button would. */
+  async function click(path) {
+    const html = await (await req(path)).text();
+    const action = /<form class="commit" method="post" action="([^"]+)"/.exec(html)?.[1];
+    assert.ok(action, `no commit form on ${path}`);
+    const form = { ops: field(html, 'ops'), token: field(html, 'token'), idem: field(html, 'idem') };
+    const v = field(html, 'version');
+    if (v !== undefined) form.version = v;
+    return { res: await post(action, form), form, action };
+  }
+  return { app, req, post, click };
+}
+async function createProject(t, ops) {
+  const r = await t.click('/new?ops=' + encodeURIComponent(ops));
+  assert.equal(r.res.status, 303);
+  const loc = r.res.headers.get('location');
+  const id = /^\/p\/([a-z2-7]{12})\/r\//.exec(loc)[1];
+  return { id, loc };
+}
+
+// The link language ---------------------------------------------------------------------------------------------
+test('every sample builds without issues and rebuilds from its own ops', () => {
+  for (const s of SAMPLES) {
+    const doc = build(s.ops);
+    const again = build(docToOps(doc).join(';'));
+    assert.deepEqual(sorted(again), sorted(doc), s.id);
+  }
+});
+
+test('typos come back as issues with a corrected link (INV-5)', () => {
+  const r = apply(emptyDoc(), 'add:elipse,name=Arm;add:rect,name=Box,fil=red;set:Bxo,fill=red;ad:rect,name=Cup');
+  assert.equal(r.issues.length, 4);
+  assert.match(r.issues[0].message, /did you mean ellipse/);
+  assert.match(r.issues[1].message, /did you mean fill/);
+  // Later steps are checked against the corrected earlier ones, so one corrected link fixes them all.
+  assert.match(r.issues[2].message, /did you mean Box/);
+  assert.equal(r.fixed, 'add:ellipse,name=Arm;add:rect,name=Box,fill=red;set:Box,fill=red;add:rect,name=Cup');
+  const fixed = apply(emptyDoc(), r.fixed);
+  assert.deepEqual(fixed.issues, []);
+});
+
+test('a failed step leaves no half change, and limits hold', () => {
+  const r = apply(emptyDoc(), 'add:rect,name=A,size=10/10,radius=-4');
+  assert.equal(r.doc.nodes.length, 0);
+  assert.equal(r.issues[0].code, 'out_of_range');
+  assert.equal(apply(emptyDoc(), 'add:rect;'.repeat(200)).issues[0].code, 'out_of_range');
+  assert.match(apply(emptyDoc(), 'x'.repeat(9000)).issues[0].message, /limit/);
+  assert.equal(apply(emptyDoc(), 'add:rect,name=A;add:rect,name=A').issues[0].code, 'conflict');
+});
+
+test('quoted values may hold commas and semicolons', () => {
+  const doc = build('add:text,name=T,text="Hi, there; friend"');
+  assert.equal(doc.nodes[0].props.text, 'Hi, there; friend');
+  assert.equal(parseOps('add:text,name=T,text="a,b"')[0].params[1][1], 'a,b');
+});
+
+test('copy with mirror flips positions, children, points and keys', () => {
+  const doc = build('board:size=400/300;add:bone,name=ArmL,at=100/150,rot=20;add:rect,name=ArmL_Hand,parent=ArmL,size=10/40,offset=6/20;anim:Wave,dur=1;key:Wave,ArmL.rotation,0=20,1=-60;copy:ArmL,name=ArmR,mirror=x');
+  const r = doc.nodes.find((n) => n.name === 'ArmR');
+  assert.equal(r.props.x, 300);
+  assert.equal(r.props.rotation, -20);
+  const hand = doc.nodes.find((n) => n.name === 'ArmR_Hand');
+  assert.equal(hand.parent, 'ArmR');
+  assert.equal(hand.props.offset_x, -6);
+  const track = doc.anims[0].tracks.find((t) => t.node === 'ArmR');
+  assert.deepEqual(track.keys.map((k) => k.v), [-20, 60]);
+});
+
+test('behind draws a child before its parent; order moves siblings', () => {
+  const doc = build('add:ellipse,name=Head;add:polygon,name=Ear,parent=Head,behind=1;add:ellipse,name=Eye,parent=Head;add:rect,name=Hat;order:Hat,to=back');
+  assert.deepEqual(frame(doc).map((i) => i.name), ['Hat', 'Ear', 'Head', 'Eye']);
+});
+
+test('keys ease and overshoot, points morph, colours blend', () => {
+  const doc = build('add:path,name=M,pts=0/0|10/0|10/10;add:rect,name=R,fill=000000;anim:A,dur=1;key:A,M.pts,0=0/0|10/0|10/10,1=0/0|20/0|20/20~linear;key:A,R.fill,0=000000~linear,1=ffffff;key:A,R.x,0=0~back,1=100');
+  const half = animFrame(doc, 'A', 0.5);
+  assert.deepEqual(half.get('M').pts[2], [15, 15]);
+  const fill = half.get('R').fill;
+  assert.ok(Math.abs(fill.stops[0][0] - 127.5) < 1);
+  const xs = Array.from({ length: 20 }, (_, i) => animFrame(doc, 'A', (i + 1) / 21).get('R').x);
+  assert.ok(Math.max(...xs) > 100, 'back easing overshoots');
+});
+
+test('presets write ordinary keys for every preset', () => {
+  for (const kind of Object.keys(PRESETS)) {
+    const node = kind === 'draw' ? 'add:path,name=P,pts=0/0|10/10,closed=0' : 'add:rect,name=P';
+    const doc = build(`${node};preset:${kind},node=P,anim=A`);
+    assert.ok(doc.anims[0].tracks.length >= 1, kind);
+    assert.ok(doc.anims[0].tracks.every((t) => t.keys.length >= 2), kind);
+  }
+});
+
+test('the vocabulary is consistent', () => {
+  for (const [type, props] of Object.entries(TYPE_PROPS)) for (const p of props) assert.ok(PROPS[p], `${type}.${p}`);
+  const base = 'add:bone,name=Upper;add:bone,name=Lower,parent=Upper,at=80/0;add:group,name=Goal,at=100/100;anim:Wave,dur=1;add:group,name=Eyes;add:ellipse,name=EyeL,parent=Eyes;add:ellipse,name=Pupils;add:rect,name=Hat;add:ellipse,name=Body;anim:Blink,dur=1;key:Blink,EyeL.scale_y,0=1,1=0.2;anim:Talk,dur=1;machine:Main;input:Main,lookX,type=number;input:Main,talk,type=bool;input:Main,wave,type=trigger;state:Main,Idle;state:Main,Talk;add:path,name=Mouth,pts=0/0|1/1';
+  for (const [name, op] of Object.entries(OPS)) {
+    const r = apply(build(name === 'add' ? base : `add:ellipse,name=Head;${base}`), op.example);
+    assert.deepEqual(r.issues.map((i) => i.message), [], `${name} example: ${op.example}`);
+  }
+});
+
+// The runtime ---------------------------------------------------------------------------------------------------
+test('state machine layers, triggers, exit, fades, binds and pointer listeners', () => {
+  const doc = SAMPLES[0].doc;
+  const sim = simulate(doc, 'Main', [
+    { t: 0.3, input: 'talk', value: true }, { t: 1, input: 'talk', value: false }, { t: 1.2, input: 'wave', value: true },
+    { t: 1.3, event: 'click', node: 'Body' }, { t: 0.1, event: 'move', node: 'board', pos: [1, 0] },
+  ], [0.5, 1.5, 3.5]);
+  const moves = sim.trace.map((t) => `${t.layer}:${t.from}>${t.to}`);
+  assert.deepEqual(moves, ['mouth:Quiet>Talking', 'mouth:Talking>Quiet', 'arm:Rest>Waving', 'fun:Calm>Jumping', 'fun:Jumping>Calm', 'arm:Waving>Rest']);
+  assert.equal(sim.frames[0].status.find((s) => s.layer === 'mouth').state, 'Talking');
+  assert.equal(sim.inputs.lookX, 1);
+  // The bind moved the pupils by the full range.
+  const base = doc.nodes.find((n) => n.name === 'EyeL_Pupil').props.x;
+  assert.equal(sim.frames[2].pose.get('EyeL_Pupil').x, base + 7);
+  // A click on a child reaches the listener on its parent (ArmR_Hand -> ArmR).
+  const m = new Machine(doc, 'Main');
+  assert.ok(m.pointer('click', 'ArmR_Hand'));
+  m.advance(1 / 60);
+  assert.equal(m.status().find((s) => s.layer === 'arm').state, 'Waving');
+});
+
+test('blend states mix animations by a number input', () => {
+  const doc = build('add:rect,name=R;anim:Low,dur=1;key:Low,R.x,0=0,1=0;anim:High,dur=1;key:High,R.x,0=100,1=100;machine:M;input:M,amount,type=number;state:M,Mix,blend=amount:Low@0|High@1');
+  const m = new Machine(doc, 'M');
+  m.set('amount', 0.25);
+  assert.equal(m.pose().get('R').x, 25);
+});
+
+test('boxes, text and SVG agree with the parts', () => {
+  const doc = SAMPLES[0].doc;
+  const b = boxes(doc).get('Body');
+  assert.ok(b[0] > 100 && b[2] < 380 && b[1] > 50 && b[3] < 400, String(b));
+  const svg = poseSvg(doc, null);
+  assert.match(svg, /^<svg xmlns/);
+  assert.match(svg, /linearGradient/);
+  const txt = fileText(doc, { title: 't', version: 1, updated: 'now', urls: { board: 'B', edit: 'E', anim: (n) => n, machine: (n) => n, json: 'J' } });
+  assert.match(txt, /- Char \[group\]/);
+  assert.match(txt, /OPS THAT REBUILD THIS PROJECT/);
+  assert.ok(txt.includes(docToOps(doc)[1]));
+});
+
+// LAP conformance -----------------------------------------------------------------------------------------------
+test('C-01 manifest is valid; C-11 guide, manifest and samples come from one source', async () => {
+  const { req } = makeApp();
+  const manifest = await (await req('/.well-known/lap.json')).json();
+  assert.ok(manifestValid(manifest), JSON.stringify(manifestValid.errors));
+  const guide = await (await req('/llms.txt')).text();
+  for (const name of Object.keys(OPS)) assert.ok(guide.includes(`${name}: ${OPS[name].example}`), name);
+  for (const p of Object.keys(PRESETS)) assert.ok(guide.includes(p), p);
+  assert.ok(guide.length < 14000, `guide is ${guide.length} characters`);
+  const home = await (await req('/')).text();
+  assert.ok(home.indexOf('agent-guide') < home.indexOf('class="hero"'), 'guide first in main');
+  assert.match(home, /rel="describedby"/);
+  const examples = await (await req('/examples.txt')).text();
+  for (const s of SAMPLES) assert.ok(examples.includes(s.title));
+});
+
+test('C-02 every manifest example opens with no side effects; C-03 GET never commits', async () => {
+  const { app, req } = makeApp();
+  const manifest = await (await req('/.well-known/lap.json')).json();
+  const sample = SAMPLES[0].pid;
+  for (const a of manifest.actions) for (const ex of a.examples) {
+    const url = ex.url.replace('PROJECT', sample);
+    const r = await app.request(url);
+    assert.ok([200, 302].includes(r.status), `${url} -> ${r.status}`);
+  }
+  // Opening /new many times creates nothing: a project only exists after the POST.
+  const r = await req('/new?ops=' + encodeURIComponent(S.ball.ops));
+  const html = await r.text();
+  const token = /name="token" value="([^"]+)"/.exec(html)[1];
+  assert.ok(token);
+  assert.equal((await req('/p/aaaaaaaaaaaa')).status, 404);
+});
+
+test('C-04 resolution JSON is valid, has corrected links, and carries pictures when ready', async () => {
+  const { req } = makeApp();
+  const bad = await (await req('/new?lap=json&ops=' + encodeURIComponent('add:elipse,name=A'))).json();
+  assert.ok(resolutionValid(bad), JSON.stringify(resolutionValid.errors));
+  assert.equal(bad.status, 'invalid');
+  assert.match(bad.issues[0].suggestions[0].url, /add:ellipse,name=A/);
+  const good = await (await req('/new?lap=json&ops=' + encodeURIComponent(SAMPLES[0].ops))).json();
+  assert.ok(resolutionValid(good), JSON.stringify(resolutionValid.errors));
+  assert.equal(good.status, 'ready');
+  assert.ok(good.next.some((n) => /\/new\/anim\/Talk\.png\?ops=/.test(n.url)));
+  const png = await req(good.next[0].url.replace(origin, ''));
+  assert.equal(png.headers.get('content-type'), 'image/png');
+  const empty = await (await req('/new?lap=json')).json();
+  assert.ok(resolutionValid(empty));
+  assert.equal(empty.status, 'needs_input');
+});
+
+test('create, edit, C-07 idempotency, C-08 stale preview, C-09 receipts, undo', async () => {
+  const t = makeApp();
+  const { id, loc } = await createProject(t, S.ball.ops);
+  const receipt = await (await t.req(loc + '?lap=json')).json();
+  assert.equal(receipt.status, 'committed');
+  assert.equal(receipt.kind, 'create');
+  // Edit through the preview page.
+  const edit = `/p/${id}/edit?ops=${encodeURIComponent('set:Ball,fill=red')}`;
+  const first = await t.click(edit);
+  assert.equal(first.res.status, 303);
+  const again = await t.post(first.action, first.form); // same idempotency key
+  assert.equal(again.headers.get('location'), first.res.headers.get('location'));
+  const p1 = await (await t.req(`/p/${id}/project.json`)).json();
+  assert.equal(p1.version, 2);
+  assert.equal(p1.doc.nodes.find((n) => n.name === 'Ball').props.fill, 'e5484d');
+  // A preview made at version 2, committed after another change, is refused (INV-3).
+  const html = await (await t.req(`/p/${id}/edit?ops=${encodeURIComponent('set:Ball,fill=blue')}`)).text();
+  await t.click(`/p/${id}/edit?ops=${encodeURIComponent('set:Ball,fill=green')}`);
+  const stale = await t.post(`/p/${id}/apply`, { ops: 'set:Ball,fill=blue', token: /name="token" value="([^"]+)"/.exec(html)[1], idem: 'x1', version: '2' });
+  assert.equal(stale.status, 409);
+  // Undo the newest change.
+  const p2 = await (await t.req(`/p/${id}/project.json`)).json();
+  const page = await (await t.req(`/p/${id}`)).text();
+  const undoAction = /action="(\/p\/[a-z2-7]+\/r\/[a-z2-7]+\/undo)"/.exec(page)[1];
+  const undone = await t.post(undoAction, {});
+  assert.equal(undone.status, 303);
+  const p3 = await (await t.req(`/p/${id}/project.json`)).json();
+  assert.equal(p3.version, p2.version + 1);
+  assert.equal(p3.doc.nodes.find((n) => n.name === 'Ball').props.fill, 'e5484d');
+});
+
+test('commits need the preview page: other origins and forged tokens are refused', async () => {
+  const t = makeApp();
+  const { id } = await createProject(t, S.ball.ops);
+  const { form, action } = await (async () => {
+    const html = await (await t.req(`/p/${id}/edit?ops=${encodeURIComponent('set:Ball,fill=red')}`)).text();
+    return { action: `/p/${id}/apply`, form: { ops: 'set:Ball,fill=red', token: /name="token" value="([^"]+)"/.exec(html)[1], idem: 'z', version: '1' } };
+  })();
+  assert.equal((await t.post(action, form, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await t.post(action, form, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await t.post(action, { ...form, ops: 'delete:Ball' })).status, 403);
+  assert.equal((await t.post(action, form)).status, 303);
+  // Samples never change; editing one makes a copy.
+  const sample = S.button.pid;
+  const fork = await t.click(`/p/${sample}/edit?ops=${encodeURIComponent('set:Face,fill=green')}`);
+  assert.equal(fork.action, `/p/${sample}/fork`);
+  assert.equal(fork.res.status, 303);
+  assert.notEqual(/\/p\/([a-z2-7]+)\//.exec(fork.res.headers.get('location'))[1], sample);
+  assert.equal((await t.post(`/p/${sample}/apply`, form)).status, 403);
+});
+
+test('grants: only the page creates them; agents apply with a key, counted and revocable', async () => {
+  const t = makeApp();
+  const { id } = await createProject(t, S.ball.ops);
+  assert.equal((await t.post(`/p/${id}/grant`, { minutes: '15', applies: '10' }, { origin: 'https://evil.example' })).status, 403);
+  const html = await (await t.post(`/p/${id}/grant`, { minutes: '15', applies: '10' })).text();
+  const key = /Bearer (lm_[A-Za-z0-9_-]+)/.exec(html)[1];
+  const agent = (body, headers = {}) => t.req(`/p/${id}/apply`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const ok = await agent({ ops: 'set:Ball,fill=purple', version: 1 }, { 'idempotency-key': 'k1' });
+  assert.equal(ok.status, 201);
+  const rec = await ok.json();
+  assert.equal(rec.grant_left, 9);
+  assert.match(rec.undo_url, /\/undo$/);
+  assert.equal((await agent({ ops: 'set:Ball,fill=purple', version: 1 }, { 'idempotency-key': 'k1' })).status, 200);
+  assert.equal((await agent({ ops: 'set:Ball,fill=red', version: 1 })).status, 409);
+  const bad = await agent({ ops: 'set:Bal,fill=red' });
+  assert.equal(bad.status, 422);
+  assert.equal((await bad.json()).fixed_ops, 'set:Ball,fill=red');
+  assert.equal((await t.req(`/p/${id}/apply`, { method: 'POST', headers: { authorization: 'Bearer lm_wrong', 'content-type': 'application/json' }, body: '{"ops":"set:Ball,fill=red"}' })).status, 403);
+  assert.equal((await t.post(`/p/${id}/grant/revoke`, {})).status, 303);
+  assert.equal((await agent({ ops: 'set:Ball,fill=red' })).status, 403);
+});
+
+test('C-10 headers; pictures and runs for agents', async () => {
+  const { req } = makeApp();
+  const pid = SAMPLES[0].pid;
+  const page = await req(`/p/${pid}`);
+  assert.equal(page.headers.get('cache-control'), 'no-cache');
+  assert.equal(page.headers.get('x-robots-tag'), 'noindex');
+  assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
+  for (const path of [`/p/${pid}/board.png`, `/p/${pid}/anim/Wave.png`, `/p/${pid}/machine/Main.png?do=0.2:talk=1|0.8:wave`]) {
+    const r = await req(path);
+    assert.equal(r.status, 200, path);
+    const buf = Buffer.from(await r.arrayBuffer());
+    assert.equal(buf.subarray(1, 4).toString(), 'PNG', path);
+  }
+  const trace = await (await req(`/p/${pid}/machine/Main.txt?do=0.2:talk=1|0.8:wave|1:click=Body|1.1:tlak=1`)).text();
+  assert.match(trace, /mouth: Quiet > Talking/);
+  assert.match(trace, /arm: Rest > Waving/);
+  assert.match(trace, /no input tlak in Main; did you mean talk\?/);
+  const file = await (await req(`/p/${pid}/file.txt`)).text();
+  assert.match(file, /STATE MACHINES \(1\)/);
+  assert.ok(file.includes(`${origin}/p/${pid}/anim/Talk.png`));
+  assert.equal((await req('/p/sampleti2222/anim/Nope.png')).status, 404);
+});
+
+// Rigging, effects, events, text, embedding, big posts ----------------------------------------------------------
+test('IK puts the bone tip on a reachable target; aim, follow and limit work', () => {
+  const doc = build('add:group,name=Rig,at=100/300;add:bone,name=Upper,parent=Rig,rot=-60,length=100;add:bone,name=Lower,parent=Upper,at=100/0,rot=40,length=90;add:group,name=Goal,at=240/220;constrain:Lower,type=ik,target=Goal');
+  const { W } = solve(doc);
+  const l = W.get('Lower');
+  const tip = [l[0] * 90 + l[4], l[1] * 90 + l[5]];
+  assert.ok(Math.hypot(tip[0] - 240, tip[1] - 220) < 0.5, String(tip));
+  // Out of reach: the arm points straight at the goal.
+  const far = build('add:bone,name=Upper,at=0/0,length=100;add:bone,name=Lower,parent=Upper,at=100/0,length=100;add:group,name=Goal,at=1000/0;constrain:Lower,type=ik,target=Goal');
+  const f = solve(far).W.get('Lower');
+  assert.ok(Math.abs(f[4] - 100) < 0.5 && Math.abs(f[5]) < 0.5 && Math.abs(Math.atan2(f[1], f[0])) < 0.01);
+  const aim = solve(build('add:rect,name=Eye,at=0/0;add:group,name=T,at=0/50;constrain:Eye,type=aim,target=T')).W.get('Eye');
+  assert.ok(Math.abs(Math.atan2(aim[1], aim[0]) - Math.PI / 2) < 1e-6);
+  const fol = solve(build('add:group,name=P,at=10/10,rot=30;add:rect,name=R,parent=P;add:group,name=T,at=200/80;constrain:R,type=follow,target=T')).W.get('R');
+  assert.ok(Math.abs(fol[4] - 200) < 1e-6 && Math.abs(fol[5] - 80) < 1e-6);
+  const lim = build('add:rect,name=R,rot=80;constrain:R,type=limit,min=-30,max=30');
+  assert.ok(Math.abs(Math.atan2(solve(lim).W.get('R')[1], solve(lim).W.get('R')[0]) * 180 / Math.PI - 30) < 1e-6);
+  assert.match(apply(build('add:rect,name=R;add:group,name=T'), 'constrain:R,type=ik,target=T').issues[0].message, /ik goes on a bone/);
+});
+
+test('skin bends an outline with its bones and leaves it alone at rest', () => {
+  const doc = SAMPLES.find((s) => s.id === 'arm').doc;
+  const restDoc = { ...doc, constraints: [] };
+  const restItem = frame(restDoc).find((i) => i.name === 'Limb');
+  // At rest the skinned outline sits exactly where it was drawn (Rig at 120/300).
+  assert.ok(Math.abs(restItem.segs[0][1] - (120 + 15)) < 0.01 && Math.abs(restItem.segs[0][2] - (300 + 5.5)) < 0.01, JSON.stringify(restItem.segs[0]));
+  const bent = frame(restDoc, new Map([['Lower', { rotation: 120 }]])).find((i) => i.name === 'Limb');
+  assert.ok(Math.abs(bent.segs[0][1] - restItem.segs[0][1]) < 2, 'points near the shoulder barely move');
+  const tipRest = restItem.segs[6].slice(-2), tipBent = bent.segs[6].slice(-2);
+  assert.ok(Math.hypot(tipRest[0] - tipBent[0], tipRest[1] - tipBent[1]) > 50, 'points near the hand follow the lower bone');
+  assert.match(apply(build('add:bone,name=B;add:path,name=P,parent=B,pts=0/0|1/1'), 'set:P,skin=B').issues[0].message, /is inside B/);
+});
+
+test('clip, shadow, blur, dash and multi-line text reach the SVG', () => {
+  const doc = build('add:ellipse,name=Mask,at=100/100,size=80/80,visible=0;add:group,name=G,clip=Mask;add:rect,name=R,parent=G,at=100/100,dash=8/4,stroke=ink,shadow=0/4/8/00000066,blur=2;add:text,name=T,text="one\\ntwo three four five",wrap=60,font_size=20');
+  const svg = poseSvg(doc, null);
+  assert.match(svg, /<clipPath id="[^"]*c_Mask"><path d="M0 -40[^"]*" transform="matrix\(1 0 0 1 100 100\)"/);
+  assert.match(svg, /<g clip-path="url\(#[^"]*c_Mask\)"><g filter="url/);
+  assert.match(svg, /feDropShadow[^>]*flood-opacity="0.4"/);
+  assert.match(svg, /feGaussianBlur in="SourceGraphic" stdDeviation="2"/);
+  assert.match(svg, /stroke-dasharray="8 4"/);
+  assert.equal((svg.match(/<tspan/g) ?? []).length, 5);
+  assert.deepEqual(textLines('one two three', 20, 0), ['one two three']);
+});
+
+test('events from timelines, state entry and pointer listeners', () => {
+  const doc = build('add:rect,name=R;anim:A,dur=1,loop=loop;key:A,R.x,0=0,1=10;event:A,at=0.5,name=half;event:A,at=0,name=start;machine:M;input:M,go,type=trigger;state:M,Idle;state:M,Run,anim=A,enter=running;go:M,Idle>Run,when=go;on:R,click,emit=poke');
+  const sim = simulate(doc, 'M', [{ t: 0.1, input: 'go', value: true }, { t: 0.2, event: 'click', node: 'R' }], [2.4]);
+  const names = sim.events.map((e) => e.name);
+  assert.deepEqual(names.slice(0, 4), ['running', 'start', 'poke', 'half']);
+  assert.equal(names.filter((n) => n === 'half').length, 2);
+  const m = new Machine(doc, 'M');
+  m.fire('go');
+  m.advance(0.6);
+  assert.deepEqual(m.takeEvents().map((e) => e.name), ['running', 'start']);
+  assert.deepEqual(m.takeEvents(), []);
+});
+
+test('text inputs drive text parts and conditions', () => {
+  const doc = build('add:text,name=Cap,text=x;machine:M;input:M,caption,type=text,value="Xin chào, bạn";state:M,Quiet;state:M,Speak;go:M,Quiet>Speak,when=caption;go:M,Speak>Quiet,when=!caption;bind:Cap.text,input=caption');
+  const m = new Machine(doc, 'M');
+  assert.equal(m.pose().get('Cap').text, 'Xin chào, bạn');
+  m.advance(0.02);
+  assert.equal(m.status()[0].state, 'Speak');
+  m.set('caption', '');
+  m.advance(0.02);
+  assert.equal(m.status()[0].state, 'Quiet');
+  assert.ok(docToOps(doc).includes('input:M,caption,type=text,value="Xin chào, bạn"'));
+});
+
+test('the bundle runs, embeds and exports', async () => {
+  const code = bundle();
+  assert.match(code, /customElements\.define\('lap-motion'/);
+  const runtimeOnly = code.replace(/\nconst \{ Player \} = __player;[\s\S]*$/, '\nexport const M = __runtime.Machine, F = __runtime.frame, O = __ops.apply, E = __ops.emptyDoc;');
+  const mod = await import('data:text/javascript;base64,' + Buffer.from(runtimeOnly).toString('base64'));
+  const doc = mod.O(mod.E(), SAMPLES[0].ops).doc;
+  assert.equal(mod.F(doc).length, frame(doc).length);
+  const { req } = makeApp();
+  const js = await req('/js/lap-motion.js');
+  assert.equal(js.headers.get('access-control-allow-origin'), '*');
+  const json = await req(`/p/${SAMPLES[0].pid}/project.json`);
+  assert.equal(json.headers.get('access-control-allow-origin'), '*');
+  const html = await req(`/p/${SAMPLES[0].pid}/export.html`);
+  assert.match(html.headers.get('content-disposition'), /attachment; filename="Ti\.html"/);
+  const page = await html.text();
+  assert.match(page, /<lap-motion><\/lap-motion>/);
+  assert.ok(!/<\/script[^>]*>[\s\S]*<\/script>/.test(page.slice(0, page.lastIndexOf('</script>'))), 'no early </script>');
+});
+
+test('agents post the edit link itself, with far more steps than a link holds', async () => {
+  const t = makeApp();
+  const { id } = await createProject(t, S.ball.ops);
+  const html = await (await t.post(`/p/${id}/grant`, { minutes: '15', applies: '10' })).text();
+  const key = /Bearer (lm_[A-Za-z0-9_-]+)/.exec(html)[1];
+  assert.equal((await t.req(`/p/${id}/edit?ops=set:Ball,fill=red`, { method: 'POST' })).status, 401);
+  const viaLink = await t.req(`/p/${id}/edit?ops=set:Ball,fill=red&version=1`, { method: 'POST', headers: { authorization: `Bearer ${key}` } });
+  assert.equal(viaLink.status, 201);
+  const many = Array.from({ length: 400 }, (_, i) => `add:ellipse,name=Dot${i},at=${i % 40 * 10}/${Math.floor(i / 40) * 10},size=6/6`).join(';');
+  assert.equal(apply(emptyDoc(), many).issues[0].code, 'out_of_range');
+  const big = await t.req(`/p/${id}/apply`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ ops: many }) });
+  assert.equal(big.status, 201);
+  const p = await (await t.req(`/p/${id}/project.json`)).json();
+  assert.equal(p.doc.nodes.length, 402);
+});

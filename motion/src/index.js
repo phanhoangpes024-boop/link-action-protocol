@@ -1,0 +1,9 @@
+import { serve } from '@hono/node-server';
+import { createMotionApp } from './app.js';
+
+// Settings come from the environment so the same file runs on a laptop and behind a reverse proxy.
+const port = Number(process.env.PORT || 8797);
+const hostname = process.env.HOST || '127.0.0.1';
+const origin = (process.env.PUBLIC_BASE_URL || `http://localhost:${port}`).replace(/\/$/, '');
+const dataDir = process.env.MOTION_DATA || new URL('../data', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+serve({ fetch: createMotionApp({ origin, dataDir }).fetch, hostname, port }, () => console.log(`LAP Motion: ${origin} (data in ${dataDir})`));

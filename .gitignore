@@ -8,3 +8,4 @@ shop/data/
 bench/results/*.log
 __pycache__/
 *.pyc
+motion/data/
