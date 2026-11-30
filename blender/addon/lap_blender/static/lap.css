@@ -1,0 +1,54 @@
+/* LAP for Blender: local pages. Same family as linkactionprotocol.com: warm paper, cobalt, lime. */
+:root { --paper: #faf9f5; --card: #fff; --ink: #16181d; --muted: #646a72; --line: #e3e1da; --cobalt: #233dc9; --lime: #c8f04a; --bad: #a12f2f; --bad-soft: #fbe8e8; --note: #7a5200; --note-soft: #fff4dc; --r: 14px;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif; --mono: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--sans); }
+a { color: var(--cobalt); text-underline-offset: 3px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1040px; margin: 0 auto; padding: 18px 24px; border-bottom: 1px solid var(--line); }
+.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; }
+.brand strong { font: italic 700 26px/1 Georgia, serif; letter-spacing: -.05em; }
+.brand span { color: var(--muted); font-size: 14px; font-weight: 600; }
+.top nav { display: flex; gap: 18px; font-size: 14px; }
+.top nav a { color: #4c5052; text-decoration: none; }
+.top nav a:hover { color: var(--cobalt); }
+main { max-width: 1040px; margin: 0 auto; padding: 0 24px 48px; }
+.hero { padding: 36px 0 16px; }
+.eyebrow { margin: 0; font: 600 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #2fae5a; box-shadow: 0 0 0 4px #2fae5a22; }
+h1 { margin: 10px 0 10px; font-size: clamp(28px, 4vw, 42px); line-height: 1.1; letter-spacing: -.035em; }
+h2 { margin: 0 0 10px; font-size: 19px; letter-spacing: -.015em; }
+h2 small { color: var(--muted); font-weight: 500; font-size: 14px; }
+.lead { margin: 0; max-width: 720px; color: #465363; font-size: 18px; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 20px 22px; margin-top: 18px; }
+textarea { width: 100%; font: 13px/1.5 var(--mono); padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfbf9; resize: vertical; margin: 6px 0 12px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border: 0; border-radius: 9px; background: var(--cobalt); color: #fff; font: 600 15px var(--sans); text-decoration: none; cursor: pointer; }
+.btn:hover { background: #1b31a8; }
+.btn.big { padding: 14px 24px; font-size: 17px; }
+.btn.ghost { background: transparent; color: var(--cobalt); border: 1px solid #a4afe8; }
+.btn:disabled { opacity: .6; cursor: progress; }
+.list { list-style: none; padding: 0; margin: 0; }
+.list li { padding: 8px 0; border-top: 1px solid var(--line); }
+.tag { font-size: 12px; background: #eceae4; border-radius: 6px; padding: 2px 6px; }
+.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
+.shots.one { grid-template-columns: minmax(0, 720px); }
+.shot { margin: 0; }
+.shot figcaption { font: 600 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.frame { position: relative; aspect-ratio: 8 / 5; border-radius: 12px; overflow: hidden; background: #ecebe6 linear-gradient(110deg, #ecebe6 30%, #f6f5f1 50%, #ecebe6 70%) 0 0 / 300% 100%; animation: shimmer 1.4s linear infinite; border: 1px solid var(--line); }
+.frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.frame.done { animation: none; background: #ecebe6; }
+.frame.done img { opacity: 1; }
+.frame .wait { position: absolute; inset: auto 0 12px; text-align: center; color: var(--muted); font-size: 14px; }
+.frame.done .wait { display: none; }
+.frame.fail .wait { color: var(--bad); }
+@keyframes shimmer { to { background-position: -300% 0; } }
+.steps { margin: 6px 0 18px; padding-left: 22px; }
+.steps li { padding: 3px 0; }
+.apply { margin-top: 6px; }
+.box { border-radius: var(--r); padding: 16px 20px; margin-top: 14px; }
+.box h2 { font-size: 16px; margin-bottom: 4px; }
+.box ul { margin: 0 0 10px; padding-left: 20px; }
+.box.bad { background: var(--bad-soft); color: var(--bad); }
+.box.note { background: var(--note-soft); color: var(--note); }
+@media (max-width: 720px) { .shots { grid-template-columns: 1fr; } .top { padding: 14px 18px; } main { padding: 0 18px 40px; } }

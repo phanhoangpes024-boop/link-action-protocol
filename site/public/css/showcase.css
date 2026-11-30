@@ -150,3 +150,11 @@
   .demo-hero-in { grid-template-columns: 1fr; gap: 24px; }
   .demo-shots { padding: 0 24px 24px 0; }
 }
+
+/* Three columns on wide screens; the featured app (LAP for Blender) takes two. */
+@media (min-width: 900px) {
+  .demo-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .demo-card.is-featured { grid-column: span 2; }
+  .demo-card.is-featured strong { font-size: 1.5rem; }
+}
+.demo-card.is-featured { border-color: #c7cdf2; box-shadow: 0 0 0 1px #c7cdf2; }

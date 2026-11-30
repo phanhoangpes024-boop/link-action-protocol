@@ -17,6 +17,7 @@ import { protocolPage, CHAPTER_PATHS } from './protocol-docs.js';
 import { homePage, blogIndexPage, blogPostPage } from './pages.js';
 import { loadPosts, versionFor } from './blog.js';
 import { robotsTxt, sitemapXml, rssXml } from './seo.js';
+import { blenderPage, blenderGoPage, guideText as blenderGuide, LOCAL as BLENDER_LOCAL } from './blender.js';
 import * as view from './render.js';
 import { categoryLabel } from './render.js';
 
@@ -233,12 +234,16 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
     const post = all.find((p) => p.slug === c.req.param('slug'));
     return post ? c.html(blogPostPage(ctxOf(c), { post, posts: all })) : c.html(view.notFoundPage(ctxOf(c)), 404);
   });
+  // LAP for Blender: the human page, the agent guide and the hand-over page for chats that hide 127.0.0.1 links.
+  app.get('/blender', (c) => c.html(blenderPage(ctxOf(c))));
+  app.get('/blender/llms.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); c.header('Cache-Control', 'no-cache'); return c.body(blenderGuide(BLENDER_LOCAL)); });
+  app.get('/blender/go', (c) => c.html(blenderGoPage(ctxOf(c), new URL(c.req.url).searchParams)));
   app.get('/robots.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); c.header('Cache-Control', 'public, max-age=3600'); return c.body(robotsTxt(baseOf(c))); });
   app.get('/sitemap.xml', (c) => {
     const day = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : undefined);
     const entries = [
       { path: '/' }, ...CHAPTER_PATHS.map((p) => ({ path: p })), { path: '/showcase' }, ...Object.keys(DEMO).map((s) => ({ path: `/showcase/${s}` })),
-      { path: '/directory' }, { path: '/blog', lastmod: posts()[0]?.updated }, ...posts().map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.updated })),
+      { path: '/directory' }, { path: '/blender' }, { path: '/blog', lastmod: posts()[0]?.updated }, ...posts().map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.updated })),
       { path: '/submit' },
       ...db.prepare("SELECT slug, checked_at, approved_at FROM sites WHERE status = 'approved' ORDER BY approved_at DESC LIMIT 5000").all().map((s) => ({ path: `/site/${s.slug}`, lastmod: day(s.checked_at ?? s.approved_at) })),
     ];

@@ -18,7 +18,7 @@
 .landing-demos { padding-top: 40px; }
 .landing-demos .directory-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .landing-demos h2 { margin: 0; font-size: clamp(1.25rem, 2vw, 1.6rem); letter-spacing: -.025em; }
-.landing-demos .demo-cards { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+@media (max-width: 899px) { .landing-demos .demo-cards { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); } }
 
 .landing-body { padding-top: 28px; }
 .landing-body .docs-article { max-width: 760px; padding-top: 12px; }

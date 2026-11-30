@@ -5,8 +5,74 @@ const SHOP = 'https://shop.linkactionprotocol.com';
 const CLINIC = 'https://clinic.linkactionprotocol.com';
 const MAZE = 'https://maze.linkactionprotocol.com';
 const HOUSE = 'https://house.linkactionprotocol.com';
+const BLENDER = 'https://linkactionprotocol.com/blender';
 
 export const DEMOS = [
+  {
+    slug: 'blender',
+    // The flagship: first, and a wide card on the home page and the showcase.
+    featured: true,
+    // The app runs inside Blender on the visitor's computer; this page has the download and the guide.
+    origin: BLENDER,
+    host: '127.0.0.1:8795',
+    source: 'https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/blender',
+    // Screenshots of the add-on's preview page (blender/tests/serve.py) and a Cycles render of the study.
+    preview: { desktop: '/images/demo/blender-desktop.webp', mobile: '/images/demo/blender-mobile.webp' },
+    marks: [0.1, 0.3, 0.52, 0.8],
+    name: { vi: 'LAP cho Blender, cảnh 3D từ một link', en: 'LAP for Blender: 3D scenes from a link' },
+    tagline: {
+      vi: 'Bất kỳ AI nào cũng dựng và sửa cảnh trong Blender bằng một đường link: xem ảnh render trước và sau, bấm Áp dụng, hoàn tác được. Không có dòng code nào chạy trong Blender.',
+      en: 'Any AI builds and changes a Blender scene with one link: rendered before and after, click Apply, undo any time. No code ever runs in Blender.',
+    },
+    lead: {
+      vi: 'Add-on biến Blender thành một website LAP ngay trên máy bạn, ở 127.0.0.1. AI viết link với các bước như thêm bàn, đổi vật liệu, đặt đèn, đặt camera; một Blender chạy nền render bản sao cảnh để bạn xem trước. Cảnh thật chỉ đổi khi bạn bấm Áp dụng, và mỗi lần là một bước Ctrl+Z. Khác Blender MCP: AI nào cũng dùng được, kể cả ChatGPT trên web, và không gửi code Python.',
+      en: 'The add-on turns Blender into a LAP website on your own computer, at 127.0.0.1. The AI writes a link with steps such as add a table, change a material, place a light or the camera; a background Blender renders a copy of the scene so you can preview it. The real scene changes only when you click Apply, one Ctrl+Z step each time. Unlike Blender MCP, any AI can use it, even ChatGPT on the web, and it never sends Python code.',
+    },
+    steps: [
+      { vi: 'Chép cảnh trong Blender, nói điều bạn muốn', en: 'Copy the scene in Blender, say what you want' },
+      { vi: 'AI viết các bước vào một link', en: 'The AI writes the steps into a link' },
+      { vi: 'Xem ảnh render trước và sau', en: 'See the rendered before and after' },
+      { vi: 'Bấm Áp dụng, hoàn tác bất cứ lúc nào', en: 'Click Apply, undo any time' },
+    ],
+    phone: {
+      brand: 'LAP · Blender',
+      ask: { vi: 'Dựng giúp mình góc làm việc ấm cúng trong Blender, ánh hoàng hôn', en: 'Build me a cozy study in Blender, sunset light' },
+      reply: { vi: 'Phòng có bàn gỗ óc chó, laptop, cốc, đèn cây, kệ sách, chậu cây và sofa. Mở link để xem trước:', en: 'A room with a walnut desk, laptop, mug, floor lamp, bookshelf, plant and sofa. Open the link to preview:' },
+      link: '127.0.0.1:8795/edit?scene=new&ops=add:room;add:table,material=walnut;add:laptop,at=-1.1/1.6/0.75',
+      title: { vi: 'Xem trước: góc làm việc', en: 'Preview: a cozy study' },
+      total: { vi: '12 bước · ảnh render trước và sau', en: '12 steps · rendered before and after' },
+      button: { vi: 'Áp dụng vào Blender', en: 'Apply to Blender' },
+      done: { vi: 'Đã áp dụng', en: 'Applied' },
+      receipt: { vi: 'Một bước Ctrl+Z, có nút Hoàn tác', en: 'One Ctrl+Z step, with an Undo button' },
+      images: ['/images/demo/blender-photo.webp'],
+    },
+    prompts: [
+      {
+        title: { vi: 'Dựng cảnh mới', en: 'Build a new scene' },
+        prompt: {
+          vi: `Đọc ${BLENDER}/llms.txt rồi cho mình một link dựng trong Blender một góc làm việc ấm cúng: bàn gỗ óc chó có laptop và cốc, ghế, đèn cây, kệ sách, chậu cây, sofa, ánh hoàng hôn.`,
+          en: `Read ${BLENDER}/llms.txt and give me a link that builds a cozy study in Blender: a walnut desk with a laptop and a mug, a chair, a floor lamp, a bookshelf, a plant, a sofa and sunset light.`,
+        },
+        expect: { vi: 'Một link tới 127.0.0.1:8795 với scene=new. Mở khi Blender đang chạy add-on: thấy ảnh render, bấm Áp dụng là cảnh mới hiện ra.', en: 'A link to 127.0.0.1:8795 with scene=new. Open it while Blender runs the add-on: you see a render, and Apply builds the new scene.' },
+      },
+      {
+        title: { vi: 'Sửa cảnh đang có', en: 'Change your own scene' },
+        prompt: {
+          vi: `Đọc ${BLENDER}/llms.txt. Đây là cảnh Blender của mình (bấm Copy scene for AI trong tab LAP rồi dán vào đây). Đổi mặt bàn sang gỗ sồi, chân bàn thép đen, thêm một đèn mảng chiếu vào bàn và đặt camera nhìn toàn cảnh.`,
+          en: `Read ${BLENDER}/llms.txt. Here is my Blender scene (click Copy scene for AI in the LAP tab and paste it here). Make the desk top oak with black steel legs, add an area light aimed at the desk and frame everything with the camera.`,
+        },
+        expect: { vi: 'Link dùng đúng tên vật thể trong cảnh của bạn. Gõ sai tên thì trang báo và đưa link đã sửa.', en: 'The link uses the exact names from your scene. A wrong name is reported with a corrected link.' },
+      },
+      {
+        title: { vi: 'Cảnh có chuyển động', en: 'Something that moves' },
+        prompt: {
+          vi: `Đọc ${BLENDER}/llms.txt rồi làm trong Blender một đầu khỉ Suzanne bằng vàng, làm mịn, xoay tròn 6 giây trên bệ đá cẩm thạch, ánh sáng studio.`,
+          en: `Read ${BLENDER}/llms.txt and make, in Blender, a smooth gold Suzanne spinning for 6 seconds on a marble stand, with studio light.`,
+        },
+        expect: { vi: 'Áp dụng xong, bấm Play trong Blender là thấy đầu khỉ xoay. Hoàn tác xóa cả cảnh mới.', en: 'After Apply, press Play in Blender to see it spin. Undo removes the whole new scene.' },
+      },
+    ],
+  },
   {
     slug: 'shop',
     origin: SHOP,

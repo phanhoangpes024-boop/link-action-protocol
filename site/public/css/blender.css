@@ -1,0 +1,19 @@
+/* LAP for Blender page and the hand-over page. Builds on landing.css. */
+.bl-hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
+.bl-hero > * { max-width: none; }
+.bl-hero h1 { font-size: clamp(34px, 4.4vw, 56px); }
+.bl-hero .small { margin-top: 14px; font-size: .86rem; }
+.bl-render { margin: 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 60px rgba(22, 24, 29, .14); background: #ecebe6; }
+.bl-render img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
+.bl-install { counter-reset: n; list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
+.bl-install li { counter-increment: n; position: relative; padding: 12px 16px 12px 52px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.bl-install li::before { content: counter(n); position: absolute; left: 14px; top: 11px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--cobalt); color: #fff; font: 700 13px/1 var(--sans); }
+.bl-vocab { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; margin: 8px 0 0; }
+.bl-vocab dt { font-weight: 650; color: #1e2b36; margin: 0; }
+.bl-vocab dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.bl-go { padding: 48px 20px 40px; }
+.bl-go h2 { font-size: 1.1rem; margin: 26px 0 8px; }
+.bl-steps { margin: 0 0 22px; padding-left: 22px; display: grid; gap: 4px; }
+.bl-steps code { overflow-wrap: anywhere; }
+.bl-go .hero-actions { margin: 10px 0 18px; }
+@media (max-width: 900px) { .bl-hero { grid-template-columns: 1fr; } .bl-vocab { grid-template-columns: 1fr; } }

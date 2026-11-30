@@ -50,7 +50,7 @@ test('A demo page has the walkthrough, every prompt with copy and open buttons, 
 
 test('Demo prompts keep personal data out of links: the hold prompt is answered with a fragment, not a query', () => {
   // The prompt gives a sample name and phone; the shop's own guide tells agents to put them after #.
-  const hold = DEMOS[0].prompts.find((p) => /0901234567/.test(p.prompt.en));
+  const hold = DEMOS.find((d) => d.slug === 'shop').prompts.find((p) => /0901234567/.test(p.prompt.en));
   assert.ok(hold, 'a hold prompt with a sample phone exists');
   assert.match(hold.expect.en, /after #/);
 });

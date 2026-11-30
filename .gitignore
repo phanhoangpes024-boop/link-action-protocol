@@ -6,3 +6,5 @@ site/data/
 .DS_Store
 shop/data/
 bench/results/*.log
+__pycache__/
+*.pyc

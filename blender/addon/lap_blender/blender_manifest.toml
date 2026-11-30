@@ -1,0 +1,21 @@
+schema_version = "1.0.0"
+
+id = "lap_blender"
+version = "1.0.0"
+name = "LAP for Blender"
+tagline = "Any AI changes your scene with one link: preview, apply"
+maintainer = "Hoang Phan"
+type = "add-on"
+website = "https://linkactionprotocol.com/blender"
+tags = ["Scene", "User Interface"]
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:Apache-2.0"]
+
+[permissions]
+network = "Serves preview pages for AI links on 127.0.0.1 only"
+files = "Writes a temporary copy of the scene to render previews"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc", ".*"]

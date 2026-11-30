@@ -38,7 +38,7 @@ const pages = [
     <p>No API keys, no plugins. The website shows what will happen, and the person decides.</p>
     <span class="link">clinic.example/book?service=checkup&amp;date=…</span></div>` },
   ...DEMOS.map((d) => ({ file: `demo-${d.slug}.jpg`, html: `<div class="card"><div class="demo"><div style="display:flex;flex-direction:column;height:100%">
-    <div class="brand">${logo} LAP <span>Demo app</span></div><p class="eyebrow">${esc(new URL(d.origin).host)}</p>
+    <div class="brand">${logo} LAP <span>Demo app</span></div><p class="eyebrow">${esc((d.host ?? new URL(d.origin).host))}</p>
     <h1>${esc(d.name.en)}</h1><p>${esc(d.tagline.en)}</p><span class="link" style="font-size:19px">Made from one link</span></div>
     <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="${dataUrl(d.preview.desktop)}" alt=""></div></div></div>` })),
 ];

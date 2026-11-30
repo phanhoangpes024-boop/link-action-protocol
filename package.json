@@ -31,7 +31,9 @@
     "maze": "node maze/src/index.js",
     "maze:dev": "node --watch-path=maze/src --watch-path=maze/public maze/src/index.js",
     "house": "node house/src/index.js",
-    "house:dev": "node --watch-path=house/src --watch-path=house/public house/src/index.js"
+    "house:dev": "node --watch-path=house/src --watch-path=house/public house/src/index.js",
+    "test:blender": "node blender/build.mjs && blender -b --factory-startup --python-exit-code 1 --python blender/tests/test_engine.py && blender -b --factory-startup --python-exit-code 1 --python blender/tests/test_server.py",
+    "blender:build": "node blender/build.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

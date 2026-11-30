@@ -95,7 +95,7 @@ const HOME = {
       ['AI viết một đường link', '<code>clinic.example/book?service=checkup&amp;date=2026-12-05&amp;time=09:00</code>'],
       ['Website cho xem trước, bạn xác nhận', 'Trang mở ra đã điền sẵn, kiểm tra lịch trống rồi chờ bạn bấm. AI không tự làm gì.'],
     ],
-    demos: 'Thử ngay: bốn ứng dụng chạy bằng link', demosAll: 'Xem tất cả',
+    demos: 'Thử ngay: các ứng dụng chạy bằng link', demosAll: 'Xem tất cả',
     build: 'Có website? Thêm LAP', buildText: 'Đưa <a href="/AGENTS.md">AGENTS.md</a> cho trợ lý lập trình AI, rồi <a href="/submit">nộp website</a> vào <a href="/directory">danh bạ</a> để được kiểm tra tự động.',
   },
   en: {
@@ -110,7 +110,7 @@ const HOME = {
       ['The AI writes a link', '<code>clinic.example/book?service=checkup&amp;date=2026-12-05&amp;time=09:00</code>'],
       ['The website shows a preview, you confirm', 'The page opens filled in, checks the slot is free and waits for your click. The AI did nothing by itself.'],
     ],
-    demos: 'Try it: four apps driven by links', demosAll: 'See all',
+    demos: 'Try it: apps driven by links', demosAll: 'See all',
     build: 'Have a website? Add LAP', buildText: 'Give <a href="/AGENTS.md">AGENTS.md</a> to your AI coding assistant, then <a href="/submit">submit your site</a> to the <a href="/directory">directory</a> to have it checked automatically.',
   },
 };
