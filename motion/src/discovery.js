@@ -10,6 +10,9 @@ export function opsUrl(path, ops) {
   return `${path}?ops=` + encodeURIComponent(ops).replace(/%3B/g, ';').replace(/%3A/g, ':').replace(/%2C/g, ',').replace(/%3D/g, '=').replace(/%2F/g, '/').replace(/%7C/g, '|').replace(/%40/g, '@').replace(/%3E/g, '>').replace(/%21/g, '!').replace(/%7E/g, '~');
 }
 
+// Examples on an existing project use the Ti sample: it opens for anyone (C-02), and editing it makes a copy.
+const EXAMPLE_PROJECT = SAMPLES.find((s) => s.id === 'ti').pid;
+
 export function discovery(origin, updated) {
   const createExamples = SAMPLES.map((s) => ({ utterance: `${s.title}: ${s.note}`, url: origin + opsUrl('/new', s.ops) }));
   const opsParam = { type: 'text', required: true, description: `Steps joined by ; (newlines also work). Each step is op:target,key=value,... Ops: ${Object.keys(OPS).join(', ')}. Max ${LIMITS.ops} steps, ${LIMITS.link} characters. Full reference: ${origin}/llms.txt` };
@@ -27,14 +30,14 @@ export function discovery(origin, updated) {
       summary: 'Change a project: the page plays it before and after; Apply makes a new version, and the receipt can undo it. An agent with a grant from the owner can apply directly.',
       url_template: origin + '/p/{project}/edit{?ops}', params: { project: projectParam, ops: opsParam }, resolve: { json: true },
       commit: { consent: 'interactive', idempotency: true }, receipt,
-      examples: [{ utterance: 'Make the character blink faster', url: origin + opsUrl('/p/PROJECT/edit', 'preset:blink,node=Eyes,anim=Blink,every=2') }],
+      examples: [{ utterance: 'Make the character blink faster', url: origin + opsUrl(`/p/${EXAMPLE_PROJECT}/edit`, 'preset:blink,node=Eyes,anim=Blink,every=2') }],
       undo: { action: ACTIONS.edit },
     },
     {
       id: ACTIONS.read, kind: 'read', risk: 'R0',
       summary: 'Read a project as text: parts with positions and boxes, animations with keys, state machines, picture links, and the ops that rebuild it.',
       url_template: origin + '/p/{project}/file.txt', params: { project: projectParam },
-      examples: [{ utterance: 'What is in my project?', url: origin + '/p/PROJECT/file.txt' }],
+      examples: [{ utterance: 'What is in my project?', url: origin + `/p/${EXAMPLE_PROJECT}/file.txt` }],
     },
     {
       id: ACTIONS.run, kind: 'render', risk: 'R0', profile: 'render',
@@ -45,7 +48,7 @@ export function discovery(origin, updated) {
         do: { type: 'text', description: 'TIME:WHAT joined by |. WHAT: input=value, a trigger name, click=Part (also down, up, enter, leave), move=x/y (-1..1).' },
         at: { type: 'string', description: 'Times in seconds for the frames, joined by commas (max 16).' },
       },
-      examples: [{ utterance: 'Show the character talking then waving', url: origin + '/p/PROJECT/machine/Main.png?do=0.3:talk=1|1.5:talk=0|1.6:wave' }],
+      examples: [{ utterance: 'Show the character talking then waving', url: origin + `/p/${EXAMPLE_PROJECT}/machine/Main.png?do=0.3:talk=1|1.5:talk=0|1.6:wave` }],
     },
   ];
   const manifest = {

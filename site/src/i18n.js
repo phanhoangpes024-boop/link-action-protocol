@@ -30,6 +30,7 @@ const STRINGS = {
   'nav.showcase': { vi: 'Ứng dụng mẫu', en: 'Showcase' },
   'nav.submit': { vi: 'Nộp website', en: 'Submit a website' },
   'nav.blog': { vi: 'Blog', en: 'Blog' },
+  'nav.mcp': { vi: 'MCP', en: 'MCP' },
   'foot.about': { vi: 'Giới thiệu', en: 'About' },
   'blog.feed': { vi: 'Blog LAP (RSS)', en: 'LAP blog (RSS)' },
   'nav.main': { vi: 'Điều hướng chính', en: 'Main navigation' },

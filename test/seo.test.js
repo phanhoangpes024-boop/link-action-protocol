@@ -8,6 +8,7 @@ import path from 'node:path';
 import { openDb } from '../site/src/db.js';
 import { createApp } from '../site/src/app.js';
 import { DEMOS } from '../site/src/demos.js';
+import { ROOT } from '../site/src/config.js';
 import { renderMarkdown } from '../site/src/markdown.js';
 import { loadPosts } from '../site/src/blog.js';
 
@@ -68,11 +69,12 @@ test('Search results and pages that are not public are not indexed', async () =>
   assert.doesNotMatch(await text('/nope'), /rel="canonical"/);
 });
 
-test('The home page is the intro: flow, demo apps, facts, questions; /about redirects to it', async () => {
+test('The home page is the intro: flow, the MCP idea, facts, questions, no demo apps; /about redirects to it', async () => {
   const html = await text('/?lang=en');
   assert.match(html, /<h1>Any AI can get things done on the web/);
   assert.ok(html.includes('landing-flow'));
-  for (const d of DEMOS) assert.ok(html.includes(`href="/showcase/${d.slug}"`), d.slug);
+  for (const d of DEMOS) assert.ok(!html.includes(`href="/showcase/${d.slug}"`), d.slug);
+  assert.ok(html.includes('href="/mcp"') && html.includes('N × M'));
   assert.ok(html.includes('Hoang Phan'));
   const types = ldOf(html).flatMap((g) => g['@graph'] ?? [g]).map((n) => n['@type']);
   for (const t of ['WebSite', 'Organization', 'Person', 'WebPage', 'FAQPage']) assert.ok(types.includes(t), t);
@@ -82,9 +84,9 @@ test('The home page is the intro: flow, demo apps, facts, questions; /about redi
   assert.equal(r.headers.get('location'), '/?lang=vi');
 });
 
-test('Menu order: intro, protocol, showcase, directory, blog', async () => {
+test('Menu order: intro, protocol, MCP, showcase, directory, blog', async () => {
   const nav = /<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/.exec(await text('/blog?lang=en'))[1];
-  assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['/', '/protocol', '/showcase', '/directory', '/blog']);
+  assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['/', '/protocol', '/mcp', '/showcase', '/directory', '/blog']);
 });
 
 test('Blog: list, post with table of contents, fallback language, drafts hidden, 404 for unknown posts', async () => {
@@ -132,4 +134,17 @@ test('The real blog posts parse and exist in both languages', () => {
     for (const lang of ['vi', 'en']) assert.ok(p.versions[lang], `${p.slug} ${lang}`);
     for (const v of Object.values(p.versions)) assert.ok(v.description.length >= 50 && v.description.length <= 200, `${p.slug} ${v.lang} description length ${v.description.length}`);
   }
+});
+
+test('LAP MCP: the page in both languages, the download is the repository file, and every surface links to it', async () => {
+  const vi = await text('/mcp?lang=vi');
+  assert.match(vi, /<h1>Một MCP duy nhất cho/);
+  for (const tool of ['lap_site', 'lap_read', 'lap_check', 'lap_post', 'lap_undo', 'lap_key']) assert.ok(vi.includes(tool), tool);
+  assert.match(await text('/mcp?lang=en'), /<h1>One MCP server for/);
+  const r = await get('/downloads/lap-mcp.mjs');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /javascript/);
+  assert.equal(await r.text(), fs.readFileSync(path.join(ROOT, 'mcp', 'lap-mcp.mjs'), 'utf8'));
+  assert.ok((await text('/llms.txt')).includes('/mcp'));
+  assert.ok((await text('/sitemap.xml')).includes('/mcp'));
 });

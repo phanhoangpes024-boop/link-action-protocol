@@ -19,6 +19,7 @@ import { loadPosts, versionFor } from './blog.js';
 import { robotsTxt, sitemapXml, rssXml } from './seo.js';
 import { blenderPage, blenderGoPage, guideText as blenderGuide, LOCAL as BLENDER_LOCAL } from './blender.js';
 import { kritaPage, guideText as kritaGuide, LOCAL as KRITA_LOCAL } from './krita.js';
+import { mcpPage, MCP_FILE, MCP_DOWNLOAD } from './mcp.js';
 import * as view from './render.js';
 import { categoryLabel } from './render.js';
 
@@ -271,13 +272,21 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
   app.get('/blender/llms.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); c.header('Cache-Control', 'no-cache'); return c.body(blenderGuide(BLENDER_LOCAL)); });
   app.get('/blender/go', (c) => c.html(blenderGoPage(ctxOf(c), new URL(c.req.url).searchParams)));
   app.get('/krita', (c) => c.html(kritaPage(ctxOf(c))));
+  // LAP MCP: the page, and the server file itself straight from mcp/ in the repository (one source).
+  app.get('/mcp', (c) => c.html(mcpPage(ctxOf(c))));
+  app.get(MCP_DOWNLOAD, (c) => {
+    c.header('Content-Type', 'text/javascript; charset=utf-8');
+    c.header('Content-Disposition', 'attachment; filename="lap-mcp.mjs"');
+    c.header('Cache-Control', 'no-cache');
+    return c.body(fs.readFileSync(MCP_FILE, 'utf8'));
+  });
   app.get('/krita/llms.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); c.header('Cache-Control', 'no-cache'); return c.body(kritaGuide(KRITA_LOCAL)); });
   app.get('/robots.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); c.header('Cache-Control', 'public, max-age=3600'); return c.body(robotsTxt(baseOf(c))); });
   app.get('/sitemap.xml', (c) => {
     const day = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : undefined);
     const entries = [
       { path: '/' }, ...CHAPTER_PATHS.map((p) => ({ path: p })), { path: '/showcase' }, ...Object.keys(DEMO).map((s) => ({ path: `/showcase/${s}` })),
-      { path: '/directory' }, { path: '/blender' }, { path: '/krita' }, { path: '/blog', lastmod: posts()[0]?.updated }, ...posts().map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.updated })),
+      { path: '/directory' }, { path: '/mcp' }, { path: '/blender' }, { path: '/krita' }, { path: '/blog', lastmod: posts()[0]?.updated }, ...posts().map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.updated })),
       { path: '/submit' },
       ...db.prepare("SELECT slug, checked_at, approved_at FROM sites WHERE status = 'approved' ORDER BY approved_at DESC LIMIT 5000").all().map((s) => ({ path: `/site/${s.slug}`, lastmod: day(s.checked_at ?? s.approved_at) })),
     ];

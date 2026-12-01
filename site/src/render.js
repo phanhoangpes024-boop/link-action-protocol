@@ -51,7 +51,7 @@ export function layout(ctx, { title, body, active = '', noindex = false, descrip
   const base = ctx.base ?? '';
   const pathname = new URL(ctx.here ?? '/', 'https://x.invalid').pathname;
   const desc = description ?? SITE.tagline[lang];
-  const nav = [['/', 'foot.about'], ['/protocol', 'nav.protocol'], ['/showcase', 'nav.showcase'], ['/directory', 'nav.directory'], ['/blog', 'nav.blog']];
+  const nav = [['/', 'foot.about'], ['/protocol', 'nav.protocol'], ['/mcp', 'nav.mcp'], ['/showcase', 'nav.showcase'], ['/directory', 'nav.directory'], ['/blog', 'nav.blog']];
   // Indexable pages get a canonical URL per language, hreflang alternates, a social card and structured data.
   const seo = noindex ? '<meta name="robots" content="noindex, nofollow">' : [
     '<meta name="robots" content="max-image-preview:large">',

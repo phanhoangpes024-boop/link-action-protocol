@@ -2,7 +2,7 @@
 // the article and an "on this page" list, so the whole site reads as one product.
 import { nextWeekday } from './dates.js';
 import { readFileSync } from 'node:fs';
-import { e, layout, demoCards } from './render.js';
+import { e, layout } from './render.js';
 import { DEMOS } from './demos.js';
 import { LOCALE } from './i18n.js';
 import { PROJECT, breadcrumb, ids, pageUrl, personNode, projectNodes } from './seo.js';
@@ -89,14 +89,15 @@ const HOME = {
     eyebrow: 'Giao thức mở cho trợ lý AI',
     h1: 'Bất kỳ AI nào cũng làm được việc trên web, chỉ bằng <span class="hl">một đường link</span>.',
     lead: 'Link Action Protocol (LAP) là giao thức mở: AI viết một URL, website cho bạn xem trước điều sẽ xảy ra, và bạn quyết định. Không khóa API, không plugin.',
-    primary: 'Xem ứng dụng mẫu', secondary: 'Đọc giao thức',
+    primary: 'Đọc giao thức', secondary: 'Một MCP cho mọi công cụ LAP',
     flowLabel: 'LAP hoạt động thế nào',
     flow: [
       ['Bạn nhắn cho AI', '<q>Đặt giúp tôi lịch khám tổng quát sáng thứ Bảy.</q>'],
       ['AI viết một đường link', '<code>clinic.example/book?service=checkup&amp;date={SAT}&amp;time=09:00</code>'],
       ['Website cho xem trước, bạn xác nhận', 'Trang mở ra đã điền sẵn, kiểm tra lịch trống rồi chờ bạn bấm. AI không tự làm gì.'],
     ],
-    demos: 'Thử ngay: các ứng dụng chạy bằng link', demosAll: 'Xem tất cả',
+    mcpH: 'Một MCP nối mọi công cụ có LAP',
+    mcpText: 'Hôm nay mỗi dịch vụ muốn AI dùng được phải tự viết một máy chủ MCP riêng: N dịch vụ, M ứng dụng AI, gần N × M mối nối. Với LAP, dịch vụ chỉ công bố link, còn phía AI chỉ cần <a href="/mcp">LAP MCP</a>, một máy chủ dùng được cho mọi website, plugin và thiết bị có LAP. Tích hợp một lần, dùng ở mọi nơi, và một phòng khám nhỏ đứng ngang hàng với công ty lớn chỉ bằng một file.',
     build: 'Có website? Thêm LAP', buildText: 'Đưa <a href="/AGENTS.md">AGENTS.md</a> cho trợ lý lập trình AI, rồi <a href="/submit">nộp website</a> vào <a href="/directory">danh bạ</a> để được kiểm tra tự động.',
   },
   en: {
@@ -104,14 +105,15 @@ const HOME = {
     eyebrow: 'An open protocol for AI assistants',
     h1: 'Any AI can get things done on the web by writing <span class="hl">a single link</span>.',
     lead: 'The Link Action Protocol (LAP) is an open protocol: the AI writes a URL, the website shows you what will happen, and you decide. No API keys, no plugins.',
-    primary: 'See the demo apps', secondary: 'Read the protocol',
+    primary: 'Read the protocol', secondary: 'One MCP for every LAP tool',
     flowLabel: 'How LAP works',
     flow: [
       ['You ask your AI', '<q>Book me a general checkup on Saturday morning.</q>'],
       ['The AI writes a link', '<code>clinic.example/book?service=checkup&amp;date={SAT}&amp;time=09:00</code>'],
       ['The website shows a preview, you confirm', 'The page opens filled in, checks the slot is free and waits for your click. The AI did nothing by itself.'],
     ],
-    demos: 'Try it: apps driven by links', demosAll: 'See all',
+    mcpH: 'One MCP for every LAP tool',
+    mcpText: 'Today every service that wants AI to use it writes its own MCP server: N services, M AI apps, close to N × M connectors. With LAP, a service only publishes links and the AI side needs just <a href="/mcp">LAP MCP</a>, one server for every LAP website, plugin and device. Integrate once, work everywhere, and a small clinic stands next to a large company with one file.',
     build: 'Have a website? Add LAP', buildText: 'Give <a href="/AGENTS.md">AGENTS.md</a> to your AI coding assistant, then <a href="/submit">submit your site</a> to the <a href="/directory">directory</a> to have it checked automatically.',
   },
 };
@@ -129,17 +131,14 @@ export function homePage(ctx) {
     <p class="eyebrow">${h.eyebrow}</p>
     <h1>${h.h1}</h1>
     <p class="lead">${h.lead}</p>
-    <p class="hero-actions"><a class="btn-submit" href="/showcase">${h.primary}<svg class="ui-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-5-5 5 5-5 5"/></svg></a><a class="hero-more" href="/protocol">${h.secondary}</a></p>
+    <p class="hero-actions"><a class="btn-submit" href="/protocol">${h.primary}<svg class="ui-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-5-5 5 5-5 5"/></svg></a><a class="hero-more" href="/mcp">${h.secondary}</a></p>
   </section>
   <section class="wrap landing-flow" aria-label="${h.flowLabel}">
     <ol>${h.flow.map(([title, text], i) => `<li><span class="step" aria-hidden="true">${i + 1}</span><strong>${title}</strong><p>${text.replace('{SAT}', nextWeekday(6).iso)}</p></li>`).join('')}</ol>
   </section>
-  <section class="wrap landing-demos" aria-labelledby="demos-heading">
-    <div class="directory-caption"><h2 id="demos-heading">${h.demos}</h2><a href="/showcase">${h.demosAll}</a></div>
-    <div class="demo-cards">${demoCards(lang)}</div>
-  </section>
   <div class="wrap landing-body"><article class="docs-article">
     ${sections.map((s) => `<section id="${s.id}"><h2>${s.title}</h2>${s.html}</section>`).join('')}
+    <section id="mcp"><h2>${h.mcpH}</h2><p>${h.mcpText}</p></section>
     <section class="landing-build"><h2>${h.build}</h2><p>${h.buildText}</p></section>
   </article></div>
 </div>`;
@@ -148,7 +147,7 @@ export function homePage(ctx) {
     { '@type': 'WebPage', '@id': pageUrl(base, '/', lang), url: pageUrl(base, '/', lang), name: h.title, description: h.lead, inLanguage: lang, isPartOf: { '@id': ids(base).site }, about: { '@id': ids(base).org }, author: { '@id': ids(base).person } },
     { '@type': 'FAQPage', mainEntity: FAQ[lang].map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
   ];
-  return layout(ctx, { title: h.title, description: h.lead, active: '/', jsonld, body, head: '<link rel="stylesheet" href="/css/protocol.css"><link rel="stylesheet" href="/css/blog.css"><link rel="stylesheet" href="/css/showcase.css"><link rel="stylesheet" href="/css/landing.css">' });
+  return layout(ctx, { title: h.title, description: h.lead, active: '/', jsonld, body, head: '<link rel="stylesheet" href="/css/protocol.css"><link rel="stylesheet" href="/css/blog.css"><link rel="stylesheet" href="/css/landing.css">' });
 }
 
 // ---------- Blog ----------
