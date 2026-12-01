@@ -1,7 +1,7 @@
 // LAP Motion: an animation tool for AI agents, as a LAP provider.
 // GET pages only read and preview (INV-1); POST commits after recomputing against the current version (INV-3);
 // agents never commit without the person's click or a grant the person created (INV-4).
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
@@ -16,7 +16,7 @@ import { drawPage, e, embedPage, homePage, importPage, messagePage, previewPage,
 import { DRAWN, SAMPLES, SAMPLE_BY_PID } from './samples.js';
 import { LOOK_MAX, bodyPrompt, clothesPrompt, sheetPrompt, styleOf } from './core/rig.js';
 import { createStore, isId, newId } from './store.js';
-import { createDrafts, DRAFT_PATH } from './drafts.js';
+import { createDrafts, DRAFT_PATH, DRAFTS_PER_SENDER } from './drafts.js';
 import { parseChecks } from './measure.js';
 
 const wantsJson = (c) => c.req.query('lap') === 'json' || /application\/vnd\.lap\+json/.test(c.req.header('accept') ?? '');
@@ -44,11 +44,13 @@ function limiter() {
   };
 }
 
-export function createMotionApp({ origin, dataDir = null, now = () => Date.now(), ipHeader = 'x-forwarded-for' } = {}) {
+export function createMotionApp({ origin, dataDir = null, now = () => Date.now(), ipHeader = 'x-forwarded-for', hubSecret = '' } = {}) {
   const app = new Hono();
   const store = createStore({ dir: dataDir, now });
   const allow = limiter();
-  let renderingClip = false;
+  // Animated previews run in worker threads: two at a time, one per sender (the hub may use both).
+  const RENDER_SLOTS = 2;
+  const rendering = new Map(); // sender -> clips in progress
   const createdByKey = new Map(); // idempotency for project.create: key -> receipt url
   const base = (c) => origin || new URL(c.req.url).origin;
   const surfaces = (c) => discovery(base(c), new Date(now()).toISOString());
@@ -56,6 +58,12 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   // (Caddy replaces X-Forwarded-For from untrusted clients; X-Real-IP passes through unless the proxy sets it), and
   // the entry the nearest proxy wrote is the last one, so a client cannot pick its own key.
   const ip = (c) => (ipHeader && c.req.header(ipHeader)?.split(',').pop().trim()) || c.env?.incoming?.socket?.remoteAddress || 'local';
+  // The hosted LAP MCP calls from one address for everyone who uses it (every claude.ai user arrives from the same
+  // servers). It proves itself with a shared secret and gets its own, larger quota instead of one person's.
+  const sha = (v) => createHash('sha256').update(String(v)).digest();
+  const fromHub = (c) => Boolean(hubSecret) && timingSafeEqual(sha(c.req.header('x-lap-hub') ?? ''), sha(hubSecret));
+  const who = (c) => (fromHub(c) ? 'hub' : ip(c));
+  const quota = (c, n) => (fromHub(c) ? n * 20 : n);
 
   // Samples are read-only projects with fixed ids.
   const startedAt = new Date(now()).toISOString();
@@ -157,7 +165,10 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   function pictures(prefix, docOf) {
     // INV-1: script inputs act only on a simulation. The project and its history stay read-only.
     app.get(`${prefix}/preview.json`, async (c) => {
-      if (renderingClip || !allow(`clip|${ip(c)}`, 20, 60_000)) return c.json({ error: 'Preview busy. Try again shortly.' }, 429);
+      const sender = who(c);
+      const busy = [...rendering.values()].reduce((a, b) => a + b, 0);
+      if (busy >= RENDER_SLOTS || (rendering.get(sender) ?? 0) >= (sender === 'hub' ? RENDER_SLOTS : 1)) return c.json({ error: 'Preview busy. Try again shortly.' }, 429);
+      if (!allow(`clip|${sender}`, quota(c, 10), 60_000)) return c.json({ error: 'Too many previews; wait a minute.' }, 429);
       if ((prefix === '/new' || prefix.endsWith('/edit')) && !c.req.query('ops')?.trim()) return c.json({ error: 'Supply a link with ops to preview.' }, 422);
       const doc = docOf(c);
       if (!doc) return c.json({ error: 'Project unavailable or invalid steps. Check the original link with lap_check.' }, 404);
@@ -175,7 +186,7 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
       let checks;
       try { checks = parseChecks(doc, c.req.query('checks')); }
       catch (err) { return c.json({ error: err.message }, 422); }
-      renderingClip = true;
+      rendering.set(sender, (rendering.get(sender) ?? 0) + 1);
       let worker, timeout;
       try {
         worker = new Worker(new URL('./preview-worker.js', import.meta.url), { workerData: { doc, machine, animation, duration, events, checks, metricsOnly }, execArgv: [] });
@@ -190,11 +201,14 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
         return c.json({ error: 'Could not render this clip. Try a shorter duration.' }, 503);
       } finally {
         clearTimeout(timeout);
-        try { await worker?.terminate(); } finally { renderingClip = false; }
+        try { await worker?.terminate(); } finally {
+          const left = (rendering.get(sender) ?? 1) - 1;
+          if (left > 0) rendering.set(sender, left); else rendering.delete(sender);
+        }
       }
     });
     app.get(`${prefix}/board.png`, (c) => {
-      if (!allow(`png|${ip(c)}`, 240, 60_000)) return c.text('Too many pictures; wait a minute.', 429);
+      if (!allow(`png|${who(c)}`, quota(c, 240), 60_000)) return c.text('Too many pictures; wait a minute.', 429);
       const d = docOf(c);
       if (!d) return c.text('Not found or the link has problems; open it with &lap=json.', 404);
       // ?coats=base shows the bare body (grey), base,skin adds skin; ?wear=NAME or none picks the outfit.
@@ -203,14 +217,14 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
       return pngOut(c, boardPng(d, { width: Number(c.req.query('width') ?? 640), bones: c.req.query('bones') === '1' ? true : 'bare', coats: coats.length ? coats : null, wear: wear === undefined ? undefined : wear === 'none' ? '' : wear }));
     });
     app.get(`${prefix}/anim/:file`, (c) => {
-      if (!allow(`png|${ip(c)}`, 240, 60_000)) return c.text('Too many pictures; wait a minute.', 429);
+      if (!allow(`png|${who(c)}`, quota(c, 240), 60_000)) return c.text('Too many pictures; wait a minute.', 429);
       const d = docOf(c);
       const name = decodeURIComponent(c.req.param('file')).replace(/\.png$/, '');
       if (!d) return c.text('Not found or the link has problems; open it with &lap=json.', 404);
       return pngOut(c, animPng(d, name, { frames: Number(c.req.query('frames') ?? 8) }));
     });
     app.get(`${prefix}/machine/:file`, (c) => {
-      if (!allow(`png|${ip(c)}`, 240, 60_000)) return c.text('Too many pictures; wait a minute.', 429);
+      if (!allow(`png|${who(c)}`, quota(c, 240), 60_000)) return c.text('Too many pictures; wait a minute.', 429);
       const d = docOf(c);
       const file = decodeURIComponent(c.req.param('file'));
       const m = /^(.+)\.(png|txt)$/.exec(file);
@@ -253,7 +267,18 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   pictures('/new', (c) => previewDoc(c, emptyDoc()));
 
   const draftUrl = (c, id) => base(c) + DRAFT_PATH + '/' + id;
-  const draftDoc = draft => apply(emptyDoc(), draft.ops, { post: true });
+  // Drafts never change, so a draft is built once and reused by its page, its JSON and its pictures.
+  const built = new Map();
+  const draftDoc = (draft) => {
+    if (!draft.id) return apply(emptyDoc(), draft.ops, { post: true });
+    let r = built.get(draft.id);
+    if (!r) {
+      r = apply(emptyDoc(), draft.ops, { post: true });
+      built.set(draft.id, r);
+      if (built.size > 64) built.delete(built.keys().next().value);
+    }
+    return r;
+  };
   function missingDraft(c) {
     const message = 'Bản nháp đã hết hạn hoặc link không đúng. Nhờ AI gửi lại bản nháp.';
     return wantsJson(c) ? c.json({ lap: '1.0', action: ACTIONS.create, status: 'unavailable', risk: 'R1',
@@ -262,14 +287,14 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   }
   const draftBodyLimit = LIMITS.post.chars * 6 + 1024; // JSON can encode a UTF-16 code unit as six ASCII bytes.
   app.post(DRAFT_PATH, bodyLimit({ maxSize: draftBodyLimit, onError: c => c.json({ error: 'Draft body too large.' }, 413) }), async (c) => {
-    if (!allow(`draft|${ip(c)}`, 15, 3_600_000)) return c.json({ error: 'Too many drafts. Try again later.' }, 429);
+    if (!allow(`draft|${who(c)}`, quota(c, 15), 3_600_000)) return c.json({ error: 'Too many drafts. Try again later.' }, 429);
     if (!c.req.header('content-type')?.includes('application/json')) return c.json({ error: 'Send a JSON body with ops.' }, 415);
     const f = await body(c, draftBodyLimit);
     if (typeof f?.ops !== 'string' || f.ops.length > LIMITS.post.chars) return c.json({ error: `Provide ops up to ${LIMITS.post.chars} characters.` }, 422);
     const r = draftDoc(f);
     if (!r.steps.length || r.issues.length) return c.json({ error: 'Invalid draft steps.', issues: r.issues.slice(0, 20) }, 422);
-    const draft = drafts.add(f.ops);
-    if (!draft) return c.json({ error: 'Draft storage is full. Try again later.' }, 429);
+    const draft = drafts.add(f.ops, { who: who(c), limit: fromHub(c) ? DRAFTS_PER_SENDER * 20 : DRAFTS_PER_SENDER });
+    if (draft.error) return c.json({ error: draft.error === 'sender' ? `You already have ${DRAFTS_PER_SENDER} live drafts; create or wait for one to expire.` : 'Draft storage is full. Try again later.' }, 429);
     return c.json({ url: draftUrl(c, draft.id), expires_at: new Date(draft.until).toISOString(), steps: r.steps.length }, 201,
       { Location: draftUrl(c, draft.id), 'Cache-Control': 'no-store' });
   });

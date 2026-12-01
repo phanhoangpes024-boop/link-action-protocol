@@ -276,7 +276,7 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
   // LAP MCP: the page, and the server file itself straight from mcp/ in the repository (one source).
   app.get('/mcp', (c) => c.html(mcpPage(ctxOf(c))));
   // The same MCP hosted over HTTP, for clients that add a server by URL (claude.ai connectors).
-  mountRemoteMcp(app, { allowPrivate: config.checkerAllowPrivate, ipOf });
+  mountRemoteMcp(app, { allowPrivate: config.checkerAllowPrivate, ipOf, hubSecret: config.hubSecret, hubOrigins: config.hubOrigins });
   app.get(MCP_DOWNLOAD, (c) => {
     c.header('Content-Type', 'text/javascript; charset=utf-8');
     c.header('Content-Disposition', 'attachment; filename="lap-mcp.mjs"');

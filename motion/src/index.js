@@ -8,4 +8,6 @@ const origin = (process.env.PUBLIC_BASE_URL || `http://localhost:${port}`).repla
 const dataDir = process.env.MOTION_DATA || new URL('../data', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 // Header the reverse proxy overwrites with the client address, for rate limits (Caddy: X-Forwarded-For).
 const ipHeader = (process.env.IP_HEADER ?? 'x-forwarded-for').toLowerCase();
-serve({ fetch: createMotionApp({ origin, dataDir, ipHeader }).fetch, hostname, port }, () => console.log(`LAP Motion: ${origin} (data in ${dataDir})`));
+// Shared with the hosted LAP MCP on the main site, which gets its own quota (HUB_SECRET there too).
+const hubSecret = process.env.HUB_SECRET ?? '';
+serve({ fetch: createMotionApp({ origin, dataDir, ipHeader, hubSecret }).fetch, hostname, port }, () => console.log(`LAP Motion: ${origin} (data in ${dataDir})`));

@@ -24,5 +24,8 @@ export function loadConfig(env = process.env) {
     checkerAllowPrivate: env.CHECKER_ALLOW_PRIVATE === '1',
     // Hours between rechecks of approved websites.
     recheckHours: Number(env.RECHECK_HOURS ?? 24),
+    // Hosted LAP MCP: a secret the LAP apps also hold (HUB_SECRET), sent only to these origins, for their own quota.
+    hubSecret: env.HUB_SECRET ?? '',
+    hubOrigins: (env.HUB_ORIGINS ?? '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean),
   };
 }
