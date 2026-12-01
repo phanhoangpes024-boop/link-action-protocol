@@ -20,6 +20,7 @@ import { robotsTxt, sitemapXml, rssXml } from './seo.js';
 import { blenderPage, blenderGoPage, guideText as blenderGuide, LOCAL as BLENDER_LOCAL } from './blender.js';
 import { kritaPage, guideText as kritaGuide, LOCAL as KRITA_LOCAL } from './krita.js';
 import { mcpPage, MCP_FILE, MCP_DOWNLOAD } from './mcp.js';
+import { mountRemoteMcp } from './mcp-remote.js';
 import * as view from './render.js';
 import { categoryLabel } from './render.js';
 
@@ -274,6 +275,8 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
   app.get('/krita', (c) => c.html(kritaPage(ctxOf(c))));
   // LAP MCP: the page, and the server file itself straight from mcp/ in the repository (one source).
   app.get('/mcp', (c) => c.html(mcpPage(ctxOf(c))));
+  // The same MCP hosted over HTTP, for clients that add a server by URL (claude.ai connectors).
+  mountRemoteMcp(app, { allowPrivate: config.checkerAllowPrivate, ipOf });
   app.get(MCP_DOWNLOAD, (c) => {
     c.header('Content-Type', 'text/javascript; charset=utf-8');
     c.header('Content-Disposition', 'attachment; filename="lap-mcp.mjs"');

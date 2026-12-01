@@ -62,13 +62,13 @@ function checkUrl(u, allowPrivate) {
   }
 }
 
-function once(u, { timeoutMs, maxBytes, accept, allowPrivate, userAgent }) {
+function once(u, { timeoutMs, maxBytes, accept, allowPrivate, userAgent, method = 'GET', headers = {}, body = null }) {
   return new Promise((resolve, reject) => {
     const mod = u.protocol === 'https:' ? https : http;
     const req = mod.request(u, {
-      method: 'GET',
+      method,
       lookup: makeLookup(allowPrivate),
-      headers: { 'user-agent': userAgent, accept, 'accept-encoding': 'identity' },
+      headers: { ...headers, 'user-agent': userAgent, accept, 'accept-encoding': 'identity', ...(body !== null ? { 'content-length': Buffer.byteLength(body) } : {}) },
       timeout: timeoutMs,
     });
     const timer = setTimeout(() => req.destroy(new FetchError('timeout', `No response within ${timeoutMs / 1000} seconds`)), timeoutMs);
@@ -101,7 +101,7 @@ function once(u, { timeoutMs, maxBytes, accept, allowPrivate, userAgent }) {
       });
       res.on('error', (e) => { clearTimeout(timer); reject(e instanceof FetchError ? e : new FetchError('network', e.message)); });
     });
-    req.end();
+    req.end(body ?? undefined);
   });
 }
 
@@ -110,14 +110,15 @@ function once(u, { timeoutMs, maxBytes, accept, allowPrivate, userAgent }) {
  */
 export async function safeFetch(input, {
   timeoutMs = 6000, maxBytes = 512 * 1024, maxRedirects = 3, accept = '*/*',
-  allowPrivate = false, userAgent = 'LAP-Checker/0.1 (Works For AI directory)',
+  allowPrivate = false, userAgent = 'LAP-Checker/0.1 (Works For AI directory)', method = 'GET', headers = {}, body = null,
 } = {}) {
   let u;
   try { u = new URL(input); } catch { throw new FetchError('bad_url', 'Invalid URL'); }
   for (let hop = 0; hop <= maxRedirects; hop++) {
     checkUrl(u, allowPrivate);
-    const r = await once(u, { timeoutMs, maxBytes, accept, allowPrivate, userAgent });
-    if (r.status >= 300 && r.status < 400 && r.headers.location) {
+    const r = await once(u, { timeoutMs, maxBytes, accept, allowPrivate, userAgent, method, headers, body });
+    // Only reads follow redirects; a POST answers with its own status (a commit is never replayed elsewhere).
+    if (method === 'GET' && r.status >= 300 && r.status < 400 && r.headers.location) {
       try { u = new URL(r.headers.location, u); } catch { throw new FetchError('bad_redirect', 'Redirect to an invalid URL'); }
       continue;
     }
