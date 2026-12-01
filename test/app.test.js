@@ -199,7 +199,9 @@ test('Language: explicit choice, then cookie, then country, then Accept-Language
   assert.equal(detectLang({ country: 'VN', acceptLanguage: 'en-US' }), 'vi');
   assert.equal(detectLang({ country: 'JP', acceptLanguage: 'vi-VN' }), 'en');
   assert.equal(detectLang({ acceptLanguage: 'vi-VN,vi;q=0.9,en;q=0.8' }), 'vi');
-  assert.equal(detectLang({ acceptLanguage: 'en-US,vi;q=0.5' }), 'en');
+  assert.equal(detectLang({ acceptLanguage: 'en-US,vi;q=0.5' }), 'vi', 'Vietnamese anywhere in the list');
+  assert.equal(detectLang({ acceptLanguage: 'en-US,en;q=0.9,fr;q=0.8' }), 'en');
+  assert.equal(detectLang({ acceptLanguage: 'en-US,vi;q=0' }), 'en', 'q=0 means not wanted');
   assert.equal(detectLang({ query: 'fr' }), 'en');
   assert.equal(detectLang({}), 'en');
 });
@@ -217,9 +219,14 @@ test('Pages follow the visitor language; the switcher sets a cookie; machine out
   assert.ok(us.includes('When is the user asked?'));
   const vnDocs = await (await app.request('/protocol', { headers: { 'cf-ipcountry': 'VN' } })).text();
   assert.ok(vnDocs.includes('Khi nào người dùng phải duyệt?'));
-  const pick = await app.request('/?lang=en', { headers: { 'cf-ipcountry': 'VN' } });
+  // A shared ?lang= link shows that language once; only the language switch (remember=1) is remembered.
+  const shared = await app.request('/?lang=en', { headers: { 'cf-ipcountry': 'VN' } });
+  assert.match(await shared.text(), /<html lang="en">/);
+  assert.ok(!/lang=en/.test(shared.headers.get('set-cookie') ?? ''), 'a shared link sets no cookie');
+  const pick = await app.request('/?lang=en&remember=1', { headers: { 'cf-ipcountry': 'VN' } });
   assert.match(await pick.text(), /<html lang="en">/);
   assert.match(pick.headers.get('set-cookie'), /lang=en/);
+  assert.match(await (await app.request('/?lang=vi')).text(), /href="\/\?lang=en&amp;remember=1"/, 'the switch remembers');
   const remembered = await (await app.request('/', { headers: { 'cf-ipcountry': 'VN', cookie: 'lang=en' } })).text();
   assert.match(remembered, /<html lang="en">/);
   const api = await (await app.request('/api/report/nope', { method: 'POST', headers: { 'content-type': 'application/json', 'accept-language': 'vi' }, body: '{}' })).json();

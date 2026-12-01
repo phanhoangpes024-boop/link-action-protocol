@@ -110,8 +110,9 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
     });
     c.set('lang', lang);
     await next();
-    // Remember an explicit choice. A preference cookie only, no server state (INV-1 still holds).
-    if (LANGS.includes(query)) {
+    // Remember a choice made with the language switch (remember=1). A shared link with ?lang= shows that language
+    // once and leaves the visitor's own preference alone. A preference cookie only, no server state (INV-1 holds).
+    if (LANGS.includes(query) && c.req.query('remember') === '1') {
       const secure = config.publicBaseUrl?.startsWith('https://') ? '; Secure' : '';
       c.header('Set-Cookie', `${LANG_COOKIE}=${query}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`, { append: true });
     }

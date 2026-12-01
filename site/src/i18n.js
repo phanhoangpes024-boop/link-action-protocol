@@ -16,8 +16,10 @@ export function detectLang({ query, cookie, country, acceptLanguage }) {
   const explicit = pick(query) ?? pick(/(?:^|;\s*)lang=([a-z]{2})/.exec(cookie ?? '')?.[1]);
   if (explicit) return explicit;
   if (country) return country.trim().toUpperCase() === 'VN' ? 'vi' : 'en';
-  const first = String(acceptLanguage ?? '').split(',')[0].trim().toLowerCase();
-  return first.startsWith('vi') ? 'vi' : 'en';
+  // Vietnamese anywhere in the browser's list wins: many people in Vietnam run an English browser with Vietnamese
+  // second, and visitors from elsewhere rarely list Vietnamese at all.
+  const listed = String(acceptLanguage ?? '').toLowerCase().split(',').map((x) => x.trim().split(';'));
+  return listed.some(([tag, q]) => tag.startsWith('vi') && !/^q=0(\.0*)?$/.test((q ?? '').trim())) ? 'vi' : 'en';
 }
 
 export const LOCALE = { vi: 'vi-VN', en: 'en-GB' };

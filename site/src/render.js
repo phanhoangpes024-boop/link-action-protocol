@@ -35,10 +35,11 @@ function icon(name, cls = 'ui-icon') {
   return `<svg class="${cls}" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
 }
 
-/** The current page in another language: same path and query, with lang replaced. */
+/** The current page in another language: same path and query, with lang replaced; remember=1 keeps the choice. */
 function langHref(here = '/', lang) {
   const u = new URL(here, 'https://x.invalid');
   u.searchParams.set('lang', lang);
+  u.searchParams.set('remember', '1');
   return u.pathname + u.search + u.hash;
 }
 
