@@ -1,9 +1,12 @@
 // Server-rendered pages. People mostly watch and approve here; agents work through links and read pages.
 import { BRAND, TYPES } from './core/vocab.js';
 import { fmt } from './core/values.js';
-import { conditionText, layersOf } from './core/ops.js';
-import { DRAWN, SAMPLES, SHEET_SAMPLE } from './samples.js';
-import { LOOK_MAX, SHEET_ROWS, STYLES } from './core/rig.js';
+import { apply as applyOps, conditionText, emptyDoc, layersOf } from './core/ops.js';
+import { poseSvg } from './core/svg.js';
+import { applyM, solve } from './core/runtime.js';
+import { effectiveLayer } from './core/doc.js';
+import { DRAWN, SAMPLES, SHEET_BODY, SHEET_CLOTHES, SHEET_SAMPLE } from './samples.js';
+import { BODY_ROWS, CLOTHES_ROWS, LOOK_MAX, STYLES } from './core/rig.js';
 import { opsUrl } from './discovery.js';
 
 export const e = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -61,10 +64,10 @@ ${guideBlock(guide)}
 </section>
 <section class="wrap drawn" id="draw"><div class="drawn-in">
   <div><p class="eyebrow">Mới · Vẽ bằng AI</p><h2>Một bức vẽ thành nhân vật cử động được</h2>
-    <p class="lead">AI vẽ ảnh (ChatGPT, Gemini...) vẽ rất đẹp nhưng không biết làm hoạt ảnh. LAP Motion đưa nó một prompt có quy ước cứng: 22 bộ phận viền đen tô màu phẳng, kèm một hình toàn thân để so. Bạn thả ảnh vào, phần mềm tách từng mảnh thành hình vector giữ nguyên màu, gắn xương tay chân và làm sẵn 10 hoạt ảnh. Sau đó AI của bạn đọc dự án và sửa tiếp bằng link.</p>
-    <ol class="how"><li><a href="/draw">Lấy prompt vẽ</a>, dán vào AI vẽ ảnh.</li><li><a href="/import">Thả ảnh nó vẽ vào đây</a>.</li><li>Bấm Tạo dự án, rồi nhờ AI đổi màu, thêm động tác.</li></ol>
+    <p class="lead">AI vẽ ảnh (ChatGPT, Gemini...) vẽ rất đẹp nhưng không biết làm hoạt ảnh. LAP Motion dựng nhân vật theo tầng như búp bê thay đồ: bộ xương, thân trần, da, rồi quần áo. AI vẽ ảnh vẽ hai bảng có quy ước cứng: bảng thân và bảng quần áo. Bạn thả ảnh vào, phần mềm tách mảnh thành hình vector, gắn thân lên xương, mặc đồ lên thân và làm sẵn 10 hoạt ảnh. Vẽ thêm bảng quần áo là có thêm bộ để thay.</p>
+    <ol class="how"><li><a href="/draw">Lấy hai prompt vẽ</a>, dán vào AI vẽ ảnh.</li><li><a href="/import">Thả các ảnh nó vẽ vào đây</a>.</li><li>Bấm Tạo dự án, rồi nhờ AI đổi màu, thêm động tác, thêm bộ đồ.</li></ol>
     <p class="cta"><a class="btn primary" href="/draw">Bắt đầu vẽ</a><a class="btn ghost" href="/import">Thả ảnh có sẵn</a></p></div>
-  <figure class="drawn-fig"><img src="${SHEET_SAMPLE}" alt="Bảng 22 bộ phận do AI vẽ" width="768" height="650" loading="lazy"><img src="/p/${e(DRAWN[0].pid)}/board.png?width=360" alt="Nhân vật Bi sau khi ráp" width="360" height="${Math.round(360 * DRAWN[0].h / DRAWN[0].w)}" loading="lazy"></figure>
+  <figure class="drawn-fig"><img src="${SHEET_BODY}" alt="Bảng thân trần" width="768" height="700" loading="lazy"><img src="${SHEET_CLOTHES}" alt="Bảng quần áo" width="768" height="590" loading="lazy"><img src="/p/${e(DRAWN[0].pid)}/board.png?width=360" alt="Nhân vật Bi sau khi ráp" width="360" height="${Math.round(360 * DRAWN[0].h / DRAWN[0].w)}" loading="lazy"></figure>
 </div></section>
 <section class="wrap" id="samples"><h2>Mẫu</h2><div class="samples">${cards}</div></section>
 <section class="wrap agents" id="agents"><h2>Dùng với trợ lý AI</h2>
@@ -120,9 +123,19 @@ function treeHtml(doc) {
   const walk = (parent) => {
     const kids = doc.nodes.filter((n) => n.parent === parent);
     if (!kids.length) return '';
-    return `<ul>${kids.map((n) => `<li><span class="node-name">${e(n.name)}</span> <span class="tag">${e(TYPES[n.type].vi)}</span>${walk(n.name)}</li>`).join('')}</ul>`;
+    return `<ul>${kids.map((n) => `<li><span class="node-name">${e(n.name)}</span> <span class="tag">${e(TYPES[n.type].vi)}</span>${n.props.layer ? ` <span class="tag layer-tag">lớp ${e(n.props.layer)}</span>` : ''}${walk(n.name)}</li>`).join('')}</ul>`;
   };
   return walk(null) || '<p class="small">Chưa có phần nào.</p>';
+}
+
+/** Draw layers, front first as in a layer panel, with how many parts each holds. */
+function layersHtml(doc) {
+  const layers = doc.layers ?? [];
+  if (!layers.length) return '<p class="small">Chưa chia lớp: các phần vẽ theo thứ tự trong cây. Dựng bằng <code>skeleton:</code> hoặc thêm <code>layer:TÊN</code> để chia lớp.</p>';
+  const byName = new Map(doc.nodes.map((n) => [n.name, n]));
+  const count = (l) => doc.nodes.filter((n) => n.type !== 'group' && n.type !== 'bone' && effectiveLayer(doc, n.name, byName) === l).length;
+  const loose = count('');
+  return `<ol class="layers">${[...layers].reverse().map((l) => `<li><b>${e(l.name)}</b> <span class="small">${count(l.name)} hình${l.visible === false ? ' · đang ẩn' : ''}${l.opacity !== undefined ? ` · mờ ${fmt(l.opacity)}` : ''}</span></li>`).join('')}</ol>${loose ? `<p class="small">${loose} hình chưa thuộc lớp nào (vẽ dưới cùng).</p>` : ''}<p class="small">Trên cùng là lớp vẽ trước nhất. Đổi thứ tự: <code>layer:ArmL,below=Body</code>.</p>`;
 }
 
 function machinesHtml(doc) {
@@ -166,6 +179,7 @@ export function projectPage({ p, base, sample, grantKey, grants, flash }) {
         <p class="small links"><a href="/p/${e(p.id)}/export.html">Tải file HTML chạy offline</a> · <a href="/p/${e(p.id)}/embed?bg=0">Trang nền trong suốt (OBS)</a></p></section>
       ${grantBox}
       <section class="card"><h2>Lịch sử</h2><ul class="history">${history || `<li class="small">${sample ? 'Dự án mẫu không có lịch sử.' : 'Chưa có thay đổi.'}</li>`}</ul></section>
+      <section class="card"><h2>Lớp vẽ</h2>${layersHtml(doc)}</section>
       <section class="card"><h2>Các phần</h2><div class="tree">${treeHtml(doc)}</div></section>
     </aside>
   </div>
@@ -199,46 +213,76 @@ export function messagePage({ title, text, status = 400 }) {
   return { html: layout({ title: `${title} · ${BRAND}`, body, noindex: true }), status };
 }
 
-const ROLE_VI = { Head: 'đầu', HairBack: 'tóc sau', Bangs: 'tóc mái', Torso: 'thân', UpperArmL: 'tay trên trái', UpperArmR: 'tay trên phải', ForearmL: 'cẳng tay trái', ForearmR: 'cẳng tay phải', LegL: 'chân trái', LegR: 'chân phải', EyeL: 'mắt mở trái', EyeR: 'mắt mở phải', Reference: 'hình toàn thân để so', ShutL: 'mắt nhắm trái', ShutR: 'mắt nhắm phải', BrowL: 'lông mày trái', BrowR: 'lông mày phải', MouthRest: 'miệng ngậm', MouthA: 'miệng A', MouthE: 'miệng E', MouthO: 'miệng O', MouthSmile: 'miệng cười lớn', MouthM: 'miệng M' };
+const ROLE_VI_CLOTHES = { Top: 'áo (không có tay áo)', SleeveL: 'tay áo trái', SleeveR: 'tay áo phải', PantsL: 'ống quần trái', PantsR: 'ống quần phải', ShoeL: 'giày trái', ShoeR: 'giày phải', Dressed: 'nhân vật mặc bộ đồ này, để so' };
+const ROLE_VI = { ...ROLE_VI_CLOTHES, Head: 'đầu', HairBack: 'tóc sau', Bangs: 'tóc mái', Torso: 'thân', UpperArmL: 'tay trên trái', UpperArmR: 'tay trên phải', ForearmL: 'cẳng tay trái', ForearmR: 'cẳng tay phải', LegL: 'chân trái', LegR: 'chân phải', EyeL: 'mắt mở trái', EyeR: 'mắt mở phải', Reference: 'hình toàn thân để so', ShutL: 'mắt nhắm trái', ShutR: 'mắt nhắm phải', BrowL: 'lông mày trái', BrowR: 'lông mày phải', MouthRest: 'miệng ngậm', MouthA: 'miệng A', MouthE: 'miệng E', MouthO: 'miệng O', MouthSmile: 'miệng cười lớn', MouthM: 'miệng M' };
 
-/** Step 1: the prompt for the image model. */
-export function drawPage({ look, style, prompt }) {
-  const rows = SHEET_ROWS.map((r, i) => `<li><b>Hàng ${i + 1}</b>: ${r.map((x) => ROLE_VI[x]).join(', ')}</li>`).join('');
+// The skeleton the import page builds first, with its bone names, for the draw page.
+const SKELETON_ROWS = [
+  ['Spine', 'thân', 'áo', 'Body'],
+  ['Neck', 'đầu, mắt, lông mày, miệng', 'tóc mái (tóc sau ở lớp Back)', 'Head'],
+  ['ShoulderL/R, ElbowL/R', 'tay trên, cẳng tay và bàn tay', 'tay áo, một mảnh uốn theo khuỷu', 'ArmL / ArmR'],
+  ['HipL/R, KneeL/R', 'chân và bàn chân, uốn theo gối', 'ống quần uốn theo gối, giày', 'LegL / LegR'],
+];
+const SKELETON_FIGURE = (() => {
+  const doc = applyOps(emptyDoc(), 'board:size=360/430,bg=ffffff;skeleton:human,at=180/415,height=390,body=1').doc;
+  const { W } = solve(doc, null);
+  const labels = doc.nodes.filter((n) => n.type === 'bone' && !/R$/.test(n.name)).map((n) => {
+    const [x, y] = applyM(W.get(n.name), n.props.length / 2, 0);
+    const left = n.name.endsWith('L');
+    return `<text x="${Math.round(left ? x - 14 : x + 12)}" y="${Math.round(y + 4)}" text-anchor="${left ? 'end' : 'start'}" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#1f2430" stroke="#ffffff" stroke-width="4" paint-order="stroke">${n.name}</text>`;
+  }).join('');
+  return poseSvg(doc, null, { width: 360, bones: true, background: false }).replace('</svg>', `${labels}</svg>`);
+})();
+
+/** Step 1: the prompts for the image model, one for the bare body and one per outfit. */
+export function drawPage({ look, style, prompts }) {
+  const rowsOf = (rows) => rows.map((r, i) => `<li><b>Hàng ${i + 1}</b>: ${r.map((x) => ROLE_VI[x] ?? x).join(', ')}</li>`).join('');
+  const sheet = (id, n, title, text, rows, img, alt) => `<section class="sheet-step">
+    <h2>${n}. ${title}</h2><p>${text}</p>
+    <div class="prompt-box"><pre id="${id}" lang="en">${e(prompts[id === 'prompt-body' ? 'body' : 'clothes'])}</pre><button class="btn primary" type="button" data-copy="${id}">Chép prompt</button></div>
+    <div class="draw-grid"><section><p>Phần mềm biết mảnh nào là gì nhờ vị trí trên bảng:</p><ol class="rows">${rowsOf(rows)}</ol></section>
+      <figure><img src="${img}" alt="${alt}" width="768" height="${img.includes('clothes') ? 590 : 700}" loading="lazy"><figcaption>${alt}.</figcaption></figure></div>
+  </section>`;
   const body = `${top}<main class="wrap draw">
-  <p class="eyebrow">Vẽ bằng AI · bước 1 trong 2</p>
-  <h1>Prompt vẽ bảng bộ phận</h1>
-  <p class="lead">Chọn phong cách, tả nhân vật, chép prompt rồi dán vào ChatGPT hoặc AI vẽ ảnh bất kỳ. Nó vẽ một bảng 22 bộ phận viền đen tô màu phẳng và một hình toàn thân. Tải ảnh về rồi thả vào <a href="/import">trang thả ảnh</a>.</p>
+  <p class="eyebrow">Vẽ bằng AI · xương, thân trần, rồi mới đến quần áo</p>
+  <h1>Vẽ nhân vật theo tầng</h1>
+  <p class="lead">Nhân vật được dựng theo thứ tự: bộ xương có sẵn, rồi thân trần (chưa da, chưa đồ), rồi bọc da, rồi mặc đồ. Bạn nhờ AI vẽ ảnh (ChatGPT, Gemini...) vẽ hai bảng: <b>bảng thân</b> và <b>bảng quần áo</b>. Mỗi bảng quần áo là một bộ đồ: vẽ thêm bảng là có thêm bộ để thay. Rồi thả các ảnh vào <a href="/import">trang thả ảnh</a>.</p>
+  <section class="skeleton-first">
+    <figure>${SKELETON_FIGURE}<figcaption>Bộ xương <code>skeleton:human</code> với thân trần. Trong mỗi lớp: thân nằm dưới, da ở giữa, quần áo trên cùng.</figcaption></figure>
+    <div><h2>1. Bộ xương và các tầng</h2><p>Khi bạn thả ảnh, máy dựng bộ xương trước, chỉnh từng xương cho khớp với bảng thân, gắn thân trần lên xương, rồi mặc từng bảng quần áo lên trên:</p>
+      <table class="bones"><thead><tr><th>Xương</th><th>Bảng thân</th><th>Bảng quần áo</th><th>Lớp</th></tr></thead><tbody>${SKELETON_ROWS.map((r) => `<tr><td><code>${r[0]}</code></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table>
+      <p class="small">Thứ tự lớp từ sau ra trước: Back, LegL, LegR, Body, Head, ArmL, ArmR. Trên trang dự án có nút <b>Thân trần</b> (xám, chưa da), <b>Có da</b> và <b>Mặc đồ</b>, cùng nút chọn bộ đồ. AI đổi bộ bằng <code>wear:Outfit2</code>. Muốn thú 4 chân, chim, rắn: nhờ AI dùng <code>skeleton:animal</code>, <code>bird</code>, <code>snake</code> rồi vẽ từng phần bằng <code>part:</code>, xem <a href="/p/samplecat222">Mèo Mun</a>.</p></div>
+  </section>
+  <h2>2. Phong cách và nhân vật</h2>
   <nav class="styles" aria-label="Phong cách">${Object.entries(STYLES).map(([k, st]) => `<a class="style${k === style ? ' on' : ''}" href="/draw?style=${k}${look ? `&amp;look=${encodeURIComponent(look)}` : ''}"${k === style ? ' aria-current="true"' : ''}><b>${e(st.vi)}</b><span>${e(st.about)}</span></a>`).join('')}</nav>
   <p class="small">Kiểu hợp nhất: đầu to, thân tròn, tay chân ngắn, áo ôm người. Kiểu nên tránh: anime vẽ kỹ, váy xòe, áo choàng, tay áo rộng, tóc dài rủ qua vai (ghép mảnh cứng sẽ lộ khớp).</p>
-  <form method="get" action="/draw" class="look"><input type="hidden" name="style" value="${e(style)}"><label for="look">Nhân vật trông thế nào (tiếng Việt hay tiếng Anh đều được)</label><textarea id="look" name="look" maxlength="${LOOK_MAX}" rows="2" placeholder="${e(STYLES[style].look)}">${e(look)}</textarea><button class="btn small" type="submit">Cập nhật prompt</button></form>
-  <div class="prompt-box"><pre id="prompt" lang="en">${e(prompt)}</pre><button class="btn primary" type="button" data-copy="prompt">Chép prompt</button></div>
-  <div class="draw-grid">
-    <section><h2>Vì sao phải có quy ước</h2><p>Phần mềm biết mảnh nào là gì nhờ vị trí trên bảng, nên AI vẽ phải đặt đúng thứ tự:</p><ol class="rows">${rows}</ol>
-    <p>Mỗi mảnh vẽ trọn, kể cả phần bị che; tay chân vẽ thẳng đứng, đầu khớp ở trên. Viền đen phải khép kín, màu bên trong phẳng, không tô màu đen. Hình toàn thân ở hàng cuối được giữ ẩn trong dự án để so tỉ lệ. Vẽ sai một chút vẫn nhập được: phần mềm báo chỗ lệch, AI của bạn ráp lại bằng link.</p></section>
-    <figure><img src="${SHEET_SAMPLE}" alt="Ví dụ một bảng bộ phận đúng quy ước" width="768" height="650" loading="lazy"><figcaption>Ví dụ đúng quy ước (nhân vật Bi).</figcaption></figure>
-  </div>
+  <form method="get" action="/draw" class="look"><input type="hidden" name="style" value="${e(style)}"><label for="look">Nhân vật trông thế nào, mặc gì (tiếng Việt hay tiếng Anh đều được)</label><textarea id="look" name="look" maxlength="${LOOK_MAX}" rows="2" placeholder="${e(STYLES[style].look)}">${e(look)}</textarea><button class="btn small" type="submit">Cập nhật prompt</button></form>
+  ${sheet('prompt-body', 3, 'Bảng 1: thân trần', 'Một thân búp bê trơn một màu da: đầu trọc không mặt, thân, tay, chân trần, kèm mắt, lông mày, miệng để làm mặt. Không quần áo, không tóc.', BODY_ROWS, SHEET_BODY, 'Ví dụ bảng thân của Bi')}
+  ${sheet('prompt-clothes', 4, 'Bảng 2: quần áo (mỗi bảng một bộ)', 'Tóc và quần áo cho cùng nhân vật: tóc sau, tóc mái, áo không tay, hai tay áo, hai ống quần, hai chiếc giày. Muốn nhiều bộ: dán lại prompt này với mô tả bộ khác (đồ ngủ, đồ đi học...), mỗi ảnh là một bộ.', CLOTHES_ROWS, SHEET_CLOTHES, 'Ví dụ bảng quần áo của Bi')}
+  <p>Mỗi mảnh vẽ trọn, kể cả phần bị che; tay chân, tay áo, ống quần vẽ thẳng đứng, đầu khớp ở trên. Viền đen phải khép kín, màu bên trong phẳng, không tô màu đen. Hình toàn thân ở hàng cuối được giữ ẩn trong dự án để so tỉ lệ. Vẽ sai một chút vẫn nhập được: phần mềm báo chỗ lệch, AI của bạn ráp lại bằng link. Bảng kiểu cũ (một nhân vật mặc sẵn đồ, 23 mảnh) vẫn nhập được.</p>
   <p class="cta"><a class="btn primary" href="/import">Có ảnh rồi: thả vào đây</a></p>
 </main>${foot}<script type="module" src="/js/page.js"></script>`;
-  return layout({ title: `Prompt vẽ bảng bộ phận · ${BRAND}`, body, description: 'Prompt cho AI vẽ ảnh: một bảng 22 bộ phận tô màu phẳng để LAP Motion biến thành nhân vật có xương và hoạt ảnh.' });
+  return layout({ title: `Vẽ nhân vật theo tầng · ${BRAND}`, body, description: 'Prompt cho AI vẽ ảnh: bảng thân trần và bảng quần áo, để LAP Motion dựng xương, thân, da rồi mặc từng bộ đồ.' });
 }
 
-/** Step 2: the person drops the picture; tracing and rigging run in the browser (public/js/import.js). */
+/** Step 2: the person drops the pictures; tracing and rigging run in the browser (public/js/import.js). */
 export function importPage() {
   const body = `${top}<main class="wrap import">
-  <p class="eyebrow">Vẽ bằng AI · bước 2 trong 2</p>
-  <h1>Thả bảng bộ phận vào đây</h1>
-  <p class="lead">Bảng 22 bộ phận theo <a href="/draw">prompt vẽ</a>, viền đen tô màu phẳng (ảnh chỉ có nét đen cũng được). Máy của bạn tách từng mảnh thành hình vector giữ nguyên màu, gắn xương và làm sẵn 10 hoạt ảnh. Ảnh không được tải lên; chỉ khi bấm Tạo dự án thì các bước dựng nhân vật mới được lưu.</p>
+  <p class="eyebrow">Vẽ bằng AI · thả ảnh</p>
+  <h1>Thả bảng thân và bảng quần áo</h1>
+  <p class="lead">Thả <a href="/draw">bảng thân</a> và bao nhiêu bảng quần áo cũng được, thứ tự nào cũng được. Máy của bạn tách từng mảnh thành hình vector giữ nguyên màu, dựng bộ xương, gắn thân trần lên xương, rồi mặc từng bảng quần áo lên thành một bộ đồ, kèm sẵn 10 hoạt ảnh. Ảnh không được tải lên; chỉ khi bấm Tạo dự án thì các bước dựng nhân vật mới được lưu.</p>
   <div class="drop" id="drop" tabindex="0" role="button" aria-label="Chọn hoặc thả ảnh">
-    <p><b>Kéo ảnh vào đây</b>, dán bằng Ctrl+V, hoặc <label class="linkish">chọn file<input type="file" id="file" accept="image/*" hidden></label>.</p>
-    <p class="small">Chưa có ảnh? <button type="button" class="linkish" id="sample" data-src="${SHEET_SAMPLE}">Dùng ảnh mẫu</button></p>
+    <p><b>Kéo ảnh vào đây</b> (được nhiều ảnh), dán bằng Ctrl+V, hoặc <label class="linkish">chọn file<input type="file" id="file" accept="image/*" multiple hidden></label>.</p>
+    <p class="small">Chưa có ảnh? <button type="button" class="linkish" data-src="${SHEET_BODY}">Dùng bảng thân mẫu</button> · <button type="button" class="linkish" data-src="${SHEET_CLOTHES}">Dùng bảng quần áo mẫu</button> · <button type="button" class="linkish" data-src="${SHEET_SAMPLE}">Bảng kiểu cũ</button></p>
   </div>
   <p class="status" id="status" role="status" aria-live="polite"></p>
   <ul class="notes" id="notes"></ul>
   <div class="import-grid" id="result" hidden>
-    <figure class="card sheet"><figcaption>Các mảnh tìm thấy</figcaption><canvas id="sheet" aria-label="Bảng bộ phận với tên từng mảnh"></canvas></figure>
+    <div class="sheets" id="sheets"></div>
     <figure class="stage big"><figcaption>Kết quả: rê chuột, bấm vào nhân vật, thử các nút</figcaption><div class="canvas" id="stage"></div><p class="small" id="ref-row" hidden><button type="button" class="btn small" id="ref" aria-pressed="false">So với hình mẫu</button> Hình toàn thân AI vẽ, đè mờ lên nhân vật đã ráp.</p><div class="controls" id="controls"></div></figure>
   </div>
-  <form class="commit" id="create" hidden><label>Tên <input id="title" maxlength="40" value="Nhân vật" required></label><button class="btn primary" type="submit">Tạo dự án</button><span class="small">Bạn nhận một link riêng; AI đọc file.txt của dự án để sửa màu, thêm động tác.</span></form>
+  <form class="commit" id="create" hidden><label>Tên <input id="title" maxlength="40" value="Nhân vật" required></label><button class="btn primary" type="submit">Tạo dự án</button><span class="small">Bạn nhận một link riêng; AI đọc file.txt của dự án để sửa màu, thêm động tác, thêm bộ đồ.</span></form>
 </main>${foot}<script type="module" src="/js/import.js"></script>`;
-  return layout({ title: `Thả bảng bộ phận · ${BRAND}`, body, description: 'Thả ảnh bảng bộ phận: LAP Motion tách mảnh, gắn xương và làm hoạt ảnh ngay trên máy bạn.' });
+  return layout({ title: `Thả bảng thân và quần áo · ${BRAND}`, body, description: 'Thả ảnh bảng thân và bảng quần áo: LAP Motion dựng xương, thân trần, da rồi mặc từng bộ đồ ngay trên máy bạn.' });
 }
+

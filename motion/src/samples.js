@@ -148,11 +148,59 @@ const button = [
   'on:Btn,up,set=down:0',
 ].join(';');
 
+// Built skeleton first: the bones of an animal, a part drawn on each bone, layers for depth (far legs and ears
+// behind), a walk with planted feet and a tail that swings after the body.
+const cat = [
+  'board:name=Mèo Mun,size=640/420,bg=fdf6e3',
+  'skeleton:animal,at=330/392,height=300',
+  'layer:Ears,below=Head',
+  'part:Tail1,name=TailA,thick=26,fill=f2994a,stroke=ink,stroke_width=4',
+  'part:Tail2,name=TailB,thick=22,fill=f2994a,stroke=ink,stroke_width=4',
+  'part:Tail3,name=TailC,thick=18,fill=fff3e0,stroke=ink,stroke_width=4',
+  'part:ShoulderR,name=LegFR,thick=30,fill=d9822b,stroke=ink,stroke_width=4',
+  'part:ElbowR,name=PawFR,thick=26,fill=d9822b,stroke=ink,stroke_width=4',
+  'part:HipR,name=LegBR,thick=38,fill=d9822b,stroke=ink,stroke_width=4',
+  'part:KneeR,name=PawBR,thick=26,fill=d9822b,stroke=ink,stroke_width=4',
+  'part:Spine,name=Body,shape=ellipse,thick=118,over=44,fill=f2994a,stroke=ink,stroke_width=4',
+  'part:Spine,name=Belly,shape=ellipse,thick=50,over=-10,fill=fff3e0,at=110/26',
+  'part:ShoulderL,name=LegFL,thick=30,fill=f2994a,stroke=ink,stroke_width=4',
+  'part:ElbowL,name=PawFL,thick=26,fill=f2994a,stroke=ink,stroke_width=4',
+  'part:HipL,name=LegBL,thick=38,fill=f2994a,stroke=ink,stroke_width=4',
+  'part:KneeL,name=PawBL,thick=26,fill=f2994a,stroke=ink,stroke_width=4',
+  'part:Neck,name=Head,shape=ellipse,thick=124,over=14,fill=f2994a,stroke=ink,stroke_width=4',
+  'add:group,name=Face,parent=Neck,at=58/0,rot=60',
+  'add:polygon,name=EarB,parent=Face,sides=3,at=-26/-50,size=46/52,rot=-12,fill=d9822b,stroke=ink,stroke_width=4,layer=Ears',
+  'add:polygon,name=EarF,parent=Face,sides=3,at=18/-56,size=46/52,rot=14,fill=f2994a,stroke=ink,stroke_width=4,layer=Ears',
+  'add:ellipse,name=Muzzle,parent=Face,at=34/18,size=50/36,fill=fff3e0',
+  'add:group,name=Eyes,parent=Face',
+  'add:ellipse,name=EyeB,parent=Eyes,at=8/-8,size=13/19,fill=ink',
+  'add:ellipse,name=EyeF,parent=Eyes,at=38/-10,size=15/21,fill=ink',
+  'add:ellipse,name=Nose,parent=Face,at=54/10,size=12/9,fill=e5484d',
+  'add:path,name=Mouth,parent=Face,pts=40/22|46/27|52/22,closed=0,stroke=ink,stroke_width=3,fill=none',
+  'preset:blink,node=Eyes,anim=Blink,every=3.5',
+  'gait:Walk,type=walk,dur=0.9',
+  'spring:Walk,node=Tail1,stiff=0.35',
+  'anim:Idle,dur=2.4,loop=loop',
+  'key:Idle,Tail1.rotation,0=-160,1.2=-140,2.4=-160',
+  'key:Idle,Spine.scale_y,0=1,1.2=1.04,2.4=1',
+  'spring:Idle,node=Tail2,stiff=0.3',
+  'machine:Main',
+  'input:Main,walk,type=bool',
+  'state:Main,Sitting,anim=Idle,layer=body',
+  'state:Main,Walking,anim=Walk,layer=body',
+  'go:Main,Sitting>Walking,when=walk,fade=0.2',
+  'go:Main,Walking>Sitting,when=!walk,fade=0.3',
+  'state:Main,Blinking,anim=Blink,layer=eyes',
+  'on:Char,enter,set=walk:1',
+  'on:Char,leave,set=walk:0',
+].join(';');
+
 export const SAMPLES = [
   { id: 'ti', title: 'Tí, nhân vật biết nói', note: 'Thở, chớp mắt, nhìn theo chuột, nói kèm bong bóng thoại, vẫy tay, nhảy. State machine 5 lớp, sự kiện, đổ bóng, mặt nạ.', ops: ti },
   { id: 'arm', title: 'Tay máy theo chuột', note: 'Hai xương với IK: bàn tay với tới chỗ con trỏ, thân tay uốn theo xương (skin). Bấm để kẹp.', ops: arm },
   { id: 'ball', title: 'Quả bóng nảy', note: 'Một chuyển động có sẵn: nén, bật, rơi.', ops: ball },
   { id: 'button', title: 'Nút bấm có trạng thái', note: 'Rê chuột thì phồng lên, bấm thì lún xuống.', ops: button },
+  { id: 'cat', title: 'Mèo Mun, dựng xương trước', note: 'Bộ xương thú 4 chân, vẽ từng phần lên xương, chia lớp cho chân xa và tai, dáng đi chân bám đất, đuôi lắc theo quán tính. Rê chuột vào để mèo đi.', ops: cat },
 ];
 export const SAMPLE = Object.fromEntries(SAMPLES.map((s) => [s.id, s]));
 
@@ -173,10 +221,10 @@ import { readFileSync } from 'node:fs';
 import { traceLineArt } from './core/trace.js';
 import { autoRig } from './core/rig.js';
 import { decodePng } from './images.js';
-export const SHEET_SAMPLE = '/img/sheet-sample.png';
-const sheet = traceLineArt(decodePng(readFileSync(new URL('../public/img/sheet-sample.png', import.meta.url))));
+export const SHEET_SAMPLE = '/img/sheet-sample.png', SHEET_BODY = '/img/sheet-body.png', SHEET_CLOTHES = '/img/sheet-clothes.png';
+const traced = (file) => traceLineArt(decodePng(readFileSync(new URL(`../public${file}`, import.meta.url))));
 export const DRAWN = [
-  { id: 'bi', title: 'Bi, vẽ bằng AI', note: 'GPT vẽ bảng 22 bộ phận; LAP Motion tự tách, gắn xương tay chân, tô màu và làm sẵn 10 hoạt ảnh: nói, đi, nhảy, vẫy tay, suy nghĩ, chỉ tay...', ops: autoRig(sheet, { name: 'Bi' }).ops, sheet: SHEET_SAMPLE },
+  { id: 'bi', title: 'Bi, vẽ bằng AI', note: 'Hai bảng: thân trần và quần áo. LAP Motion dựng xương, gắn thân, bọc da, mặc bộ đồ và làm sẵn 10 hoạt ảnh: nói, đi, nhảy, vẫy tay, suy nghĩ, chỉ tay...', ops: autoRig(traced(SHEET_BODY), { name: 'Bi', clothes: [traced(SHEET_CLOTHES)] }).ops, sheet: SHEET_BODY, clothes: SHEET_CLOTHES },
 ];
 for (const s of DRAWN) {
   const r = apply(emptyDoc(), s.ops, { post: true });

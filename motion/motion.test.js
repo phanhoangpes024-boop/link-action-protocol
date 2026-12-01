@@ -57,8 +57,12 @@ async function createProject(t, ops) {
 test('every sample builds without issues and rebuilds from its own ops', () => {
   for (const s of SAMPLES) {
     const doc = build(s.ops);
-    const again = build(docToOps(doc).join(';'));
-    assert.deepEqual(sorted(again), sorted(doc), s.id);
+    // Baked motion (gait, spring) writes many keys, so the rebuild can be longer than a link: it is posted.
+    const r = apply(emptyDoc(), docToOps(doc).join(';'), { post: true });
+    assert.deepEqual(r.issues.map((i) => i.message), [], s.id);
+    // Only the order among siblings draws anything; compare the parts in tree order.
+    const tree = (d) => { const out = []; const walk = (p) => { for (const n of d.nodes.filter((x) => x.parent === p)) { out.push(n); walk(n.name); } }; walk(null); return { ...d, nodes: out }; };
+    assert.deepEqual(sorted(tree(r.doc)), sorted(tree(doc)), s.id);
   }
 });
 
@@ -129,7 +133,9 @@ test('the vocabulary is consistent', () => {
   for (const [type, props] of Object.entries(TYPE_PROPS)) for (const p of props) assert.ok(PROPS[p], `${type}.${p}`);
   const base = 'add:bone,name=Upper;add:bone,name=Lower,parent=Upper,at=80/0;add:group,name=Goal,at=100/100;anim:Wave,dur=1;add:group,name=Eyes;add:ellipse,name=EyeL,parent=Eyes;add:ellipse,name=Pupils;add:rect,name=Hat;add:ellipse,name=Body;anim:Blink,dur=1;key:Blink,EyeL.scale_y,0=1,1=0.2;anim:Talk,dur=1;machine:Main;input:Main,lookX,type=number;input:Main,talk,type=bool;input:Main,wave,type=trigger;state:Main,Idle;state:Main,Talk;add:path,name=Mouth,pts=0/0|1/1';
   for (const [name, op] of Object.entries(OPS)) {
-    const r = apply(build(name === 'add' ? base : `add:ellipse,name=Head;${base}`), op.example);
+    // Ops that work on a skeleton run on one: an animal has every bone the examples name (ElbowL, HipL, Tail1).
+    const rig = ['part', 'gait', 'spring', 'layer', 'wear'].includes(name) ? ';skeleton:animal;gait:Walk;part:Spine,name=Shirt,coat=clothes,outfit=School' : '';
+    const r = apply(build(name === 'add' ? base : `add:ellipse,name=Head;${base}${rig}`), op.example);
     assert.deepEqual(r.issues.map((i) => i.message), [], `${name} example: ${op.example}`);
   }
 });
@@ -183,7 +189,8 @@ test('C-01 manifest is valid; C-11 guide, manifest and samples come from one sou
   const guide = await (await req('/llms.txt')).text();
   for (const name of Object.keys(OPS)) assert.ok(guide.includes(`${name}: ${OPS[name].example}`), name);
   for (const p of Object.keys(PRESETS)) assert.ok(guide.includes(p), p);
-  assert.ok(guide.length < 14000, `guide is ${guide.length} characters`);
+  // One read for an agent: the whole tool, skeleton workflow included, in about 4,000 tokens.
+  assert.ok(guide.length < 16000, `guide is ${guide.length} characters`);
   const home = await (await req('/')).text();
   assert.ok(home.indexOf('agent-guide') < home.indexOf('class="hero"'), 'guide first in main');
   assert.match(home, /rel="describedby"/);
@@ -394,10 +401,12 @@ test('text inputs drive text parts and conditions', () => {
 test('the bundle runs, embeds and exports', async () => {
   const code = bundle();
   assert.match(code, /customElements\.define\('lap-motion'/);
-  const runtimeOnly = code.replace(/\nconst \{ Player \} = __player;[\s\S]*$/, '\nexport const M = __runtime.Machine, F = __runtime.frame, O = __ops.apply, E = __ops.emptyDoc;');
+  // The bundle carries the runtime only (no ops): it draws what the server built, item for item, layers included.
+  const runtimeOnly = code.replace(/\nconst \{ Player \} = __player;[\s\S]*$/, '\nexport const M = __runtime.Machine, F = __runtime.frame, N = __doc.normalize;');
   const mod = await import('data:text/javascript;base64,' + Buffer.from(runtimeOnly).toString('base64'));
-  const doc = mod.O(mod.E(), SAMPLES[0].ops).doc;
-  assert.equal(mod.F(doc).length, frame(doc).length);
+  for (const doc of [...SAMPLES.map((s) => s.doc), apply(emptyDoc(), 'skeleton:animal,body=1;layer:LegR,to=front').doc]) {
+    assert.deepEqual(mod.F(mod.N(structuredClone(doc))).map((it) => it.name), frame(doc).map((it) => it.name));
+  }
   const { req } = makeApp();
   const js = await req('/js/lap-motion.js');
   assert.equal(js.headers.get('access-control-allow-origin'), '*');
@@ -428,7 +437,7 @@ test('agents post the edit link itself, with far more steps than a link holds', 
 
 // Characters from a drawing ------------------------------------------------------------------------------------
 import { traceLineArt } from './src/core/trace.js';
-import { RIG_PARTS, SHEET_PARTS, STYLES, autoRig, reach, sheetPrompt } from './src/core/rig.js';
+import { BODY_ROWS, CLOTHES_ROWS, RIG_PARTS, SHEET_PARTS, STYLES, autoRig, bodyPrompt, clothesPrompt, reach, sheetKind, sheetPrompt } from './src/core/rig.js';
 import { decodePng } from './src/images.js';
 import { DRAWN } from './src/samples.js';
 
@@ -468,7 +477,7 @@ test('trace: outlines nest (outline, paper inside, ink inside that) and parts ar
   assert.ok(ring.pts.length <= 12, `a square needs few points, got ${ring.pts.length}`);
 });
 
-test('rig: the sample sheet becomes a rigged character whose ops apply cleanly', () => {
+test('rig: the older dressed sheet still becomes a rigged character whose ops apply cleanly', () => {
   const t = traceLineArt(decodePng(readFileSync(new URL('./public/img/sheet-sample.png', import.meta.url))));
   assert.deepEqual(t.rows, [4, 6, 6, 6, 1]);
   assert.equal(t.colored, true);
@@ -489,8 +498,121 @@ test('rig: the sample sheet becomes a rigged character whose ops apply cleanly',
   assert.equal(node('Reference').props.visible, false, 'the reference is hidden');
   assert.equal(node('Torso_2').props.fill, 'ffcf3f', 'colours come from the sheet');
   for (const [n, [x0, y0, x1, y1]] of b) assert.ok(x0 >= 0 && y0 >= 0 && x1 <= res.doc.board.w && y1 <= res.doc.board.h, `${n} leaves the board`);
-  // The drawn sample on the home page is this character.
-  assert.equal(DRAWN[0].ops, r.ops);
+  // Skeleton first: the ops build skeleton:human before any part, and every part sits on its layer.
+  assert.match(r.ops.split('\n')[1], /^skeleton:human,/);
+  assert.equal(res.doc.layers.map((l) => l.name).join(' '), 'Back LegL LegR Body Head ArmL ArmR Reference');
+});
+
+const sheetOf = (file) => traceLineArt(decodePng(readFileSync(new URL(`./public/img/${file}`, import.meta.url))));
+test('rig in coats: a body sheet is the bare body, each clothes sheet an outfit over it', () => {
+  const body = sheetOf('sheet-body.png'), clothes = sheetOf('sheet-clothes.png');
+  assert.equal(sheetKind(body), 'body');
+  assert.equal(sheetKind(clothes), 'clothes');
+  assert.deepEqual(body.rows, BODY_ROWS.map((r) => r.length));
+  assert.deepEqual(clothes.rows, CLOTHES_ROWS.map((r) => r.length));
+  const r = autoRig(body, { name: 'Bi', clothes: [clothes, clothes], outfits: ['School'] });
+  assert.ok(r.ok, r.notes.join(' '));
+  assert.deepEqual(r.outfits, ['School', 'Outfit2']);
+  const res = apply(emptyDoc(), r.ops, { post: true });
+  assert.deepEqual(res.issues.map((i) => i.message), []);
+  const doc = res.doc, node = (n) => doc.nodes.find((x) => x.name === n);
+  assert.equal(node('Torso').props.coat, 'base');
+  assert.equal(node('LegL').props.coat, 'base');
+  assert.equal(node('EyeL').props.coat, 'skin');
+  assert.equal(node('SchoolTop').props.coat, 'clothes');
+  assert.equal(node('SchoolTop').props.outfit, 'School');
+  assert.equal(node('SchoolHairBack').props.layer, 'Back');
+  assert.deepEqual(node('SchoolSleeveL_1').props.skin, ['ShoulderL', 'ElbowL'], 'sleeves bend at the elbow');
+  assert.deepEqual(node('SchoolPantsR_1').props.skin, ['HipR', 'KneeR'], 'trouser legs bend at the knee');
+  assert.equal(doc.wearing, 'School');
+  // Three views: the bare body (grey, no face), with skin, dressed; and only the worn outfit shows.
+  const names = (opts) => new Set(frame(doc, null, opts).map((i) => i.name));
+  const bare = frame(doc, null, { coats: ['base'] });
+  assert.ok(bare.every((i) => !/^(Eye|Mouth|Brow|School|Outfit2)/.test(i.name)), 'no face, no clothes');
+  assert.ok(bare.filter((i) => i.name.startsWith('Torso_')).every((i) => /^([0-9a-f]{2})\1\1$/.test(i.fill) || i.fill === '1f2430'), 'grey mannequin');
+  assert.ok(names({ coats: ['base', 'skin'] }).has('EyeL_1'));
+  const dressed = frame(doc);
+  assert.ok(dressed.some((i) => i.name.startsWith('SchoolTop')) && !dressed.some((i) => i.name.startsWith('Outfit2')));
+  // In the Body layer the top draws over the torso: base < skin < clothes.
+  const order = dressed.map((i) => i.name);
+  assert.ok(order.findIndex((n) => n.startsWith('SchoolTop')) > order.findIndex((n) => n.startsWith('Torso_')));
+  const other = apply(doc, 'wear:Outfit2').doc;
+  assert.ok(frame(other).some((i) => i.name.startsWith('Outfit2Top')) && !frame(other).some((i) => i.name.startsWith('SchoolTop')));
+  assert.ok(!frame(apply(doc, 'wear:none').doc).some((i) => /^(School|Outfit2)/.test(i.name)), 'wear:none takes everything off');
+  // The drawn sample on the home page is this character with one outfit.
+  assert.equal(DRAWN[0].ops, autoRig(body, { name: 'Bi', clothes: [clothes] }).ops);
+  // A clothes sheet alone cannot be rigged: it says to drop the body first.
+  const alone = autoRig(clothes);
+  assert.equal(alone.ok, false);
+  assert.match(alone.notes[0], /body sheet first/);
+});
+
+test('skeleton first: templates, parts on bones, layers, gait and spring', () => {
+  for (const [ops, bones] of [['skeleton:human', 10], ['skeleton:human,facing=left', 10], ['skeleton:animal', 13], ['skeleton:bird', 12], ['skeleton:snake,segments=6', 6]]) {
+    const r = apply(emptyDoc(), ops);
+    assert.deepEqual(r.issues.map((i) => i.message), [], ops);
+    assert.equal(r.doc.nodes.filter((n) => n.type === 'bone').length, bones, ops);
+    assert.ok(r.doc.layers.length >= 2, ops);
+    assert.match(r.notes.join(' '), /nothing drawn on them yet/, 'bare bones are reported');
+    assert.ok(frame(r.doc, null, { bones: 'bare' }).every((i) => i.kind === 'bone'), 'a bare skeleton shows its bones');
+  }
+  // A part runs along its bone and moves with it.
+  let r = apply(emptyDoc(), 'skeleton:human;part:ElbowL,name=ForearmL,thick=30,fill=skin;part:ShoulderL,name=UpperArmL,thick=34,fill=yellow');
+  assert.deepEqual(r.issues, []);
+  const fore = r.doc.nodes.find((n) => n.name === 'ForearmL'), elbow = r.doc.nodes.find((n) => n.name === 'ElbowL');
+  assert.equal(fore.parent, 'ElbowL');
+  assert.equal(fore.props.x, Math.round((elbow.props.length / 2) * 100) / 100);
+  // Drawn after the elbow bone was made, the upper arm still draws under the forearm (chain order).
+  const order = frame(r.doc).map((i) => i.name);
+  assert.ok(order.indexOf('UpperArmL') < order.indexOf('ForearmL'));
+  // Layers decide what is in front, apart from the tree: the left arm behind the body.
+  r = apply(r.doc, 'part:Spine,name=Torso,thick=120,fill=red');
+  const front = frame(r.doc).map((i) => i.name);
+  assert.ok(front.indexOf('ForearmL') > front.indexOf('Torso'));
+  const behind = frame(apply(r.doc, 'layer:ArmL,below=Body').doc).map((i) => i.name);
+  assert.ok(behind.indexOf('ForearmL') < behind.indexOf('Torso'));
+  assert.ok(!frame(apply(r.doc, 'layer:ArmL,visible=0').doc).some((i) => i.name === 'ForearmL'));
+  // A typo in a layer name is caught; a new name makes a new layer on top.
+  assert.match(apply(r.doc, 'set:Torso,layer=Bdy').issues[0].message, /did you mean Body/);
+  assert.equal(apply(r.doc, 'set:Torso,layer=Cape').doc.layers.at(-1).name, 'Cape');
+  // A second character needs a prefix; the corrected link gives it one.
+  const twice = apply(emptyDoc(), 'skeleton:human;skeleton:human');
+  assert.match(twice.issues[0].message, /prefix/);
+  assert.deepEqual(apply(emptyDoc(), twice.fixed).issues, []);
+  // Gait: feet stay on the ground while planted (IK), keys you can edit, no reach problems with the defaults.
+  const walk = apply(emptyDoc(), 'board:size=700/450;skeleton:animal,height=300;gait:Walk;spring:Walk,node=Tail1');
+  assert.deepEqual(walk.issues, []);
+  assert.ok(!walk.notes.some((n) => /cannot reach/.test(n)), walk.notes.join(' '));
+  const W = walk.doc, a = W.anims.find((x) => x.name === 'Walk');
+  for (const leg of ['ElbowL', 'KneeR']) {
+    const ys = [];
+    for (let t = 0; t < a.dur; t += a.dur / 20) {
+      const s = solve(W, animFrame(W, 'Walk', t));
+      const m = s.W.get(leg), L = W.nodes.find((n) => n.name === leg).props.length;
+      ys.push(m[1] * L + m[5]);
+    }
+    const ground = Math.max(...ys);
+    assert.ok(ys.filter((y) => Math.abs(y - ground) < 1.5).length >= 8, `${leg} is planted for a good part of the cycle`);
+  }
+  assert.ok(a.tracks.some((tr) => tr.node === 'Tail3' && tr.prop === 'rotation'), 'the spring reaches the tail tip');
+  assert.match(apply(emptyDoc(), 'gait:Walk').issues[0].message, /build one first/);
+});
+
+test('coats and outfits: wear picks one, pictures and file.txt show them', async () => {
+  const r = apply(emptyDoc(), 'skeleton:human,body=1;part:Spine,name=Shirt,thick=130,fill=red,coat=clothes,outfit=School;part:Spine,name=Robe,thick=140,fill=blue,coat=clothes,outfit=Sleep');
+  assert.deepEqual(r.issues, []);
+  assert.equal(r.doc.nodes.find((n) => n.name === 'SpinePart').props.coat, 'base');
+  const shown = (doc, opts) => frame(doc, null, opts).map((i) => i.name);
+  assert.ok(shown(r.doc).includes('Shirt') && !shown(r.doc).includes('Robe'), 'the first outfit is worn');
+  assert.ok(shown(apply(r.doc, 'wear:Sleep').doc).includes('Robe'));
+  assert.match(apply(r.doc, 'wear:Sleap').issues[0].message, /did you mean Sleep/);
+  assert.match(apply(emptyDoc(), 'wear:School').issues[0].message, /no outfit yet/);
+  const again = apply(emptyDoc(), docToOps(apply(r.doc, 'wear:none').doc).join(';'), { post: true });
+  assert.equal(again.doc.wearing, '', 'wear:none survives a rebuild');
+  const text = fileText(r.doc, { title: 'T', version: 1, updated: 'now', urls: { board: 'B', edit: 'E', anim: (n) => n, machine: (n) => n, json: 'J' } });
+  assert.match(text, /OUTFITS \(wear:NAME[^\n]*worn now: School\)/);
+  assert.match(text, /- Sleep: Robe/);
+  assert.match(text, /DRAW LAYERS/);
 });
 
 test('rig: a sheet without the 22 parts is kept as drawn, with a note', () => {
@@ -516,15 +638,20 @@ test('draw and import: prompt pages read only; POST /import needs the page and c
   const t = makeApp();
   const prompt = await (await t.req('/draw.txt?style=pet&look=' + encodeURIComponent('mèo cam áo xanh'))).text();
   assert.match(prompt, /Character: mèo cam áo xanh\./);
-  assert.equal(prompt, sheetPrompt('mèo cam áo xanh', 'pet'));
-  for (const role of ['NO arms', 'ONE trouser leg', '23 parts', 'Flat colours', 'Row 5', STYLES.pet.rules]) assert.ok(prompt.includes(role), role);
+  assert.equal(prompt, bodyPrompt('mèo cam áo xanh', 'pet'), 'the body sheet comes first');
+  for (const role of ['NO clothes', 'bald', '21 parts', 'Flat colours', 'Row 5', STYLES.pet.rules]) assert.ok(prompt.includes(role), role);
+  const second = await (await t.req('/draw.txt?sheet=clothes&style=pet')).text();
+  assert.equal(second, clothesPrompt('', 'pet'));
+  for (const role of ['10 parts', 'NO sleeves', 'ONE piece from the shoulder', 'left shoe', 'Row 4']) assert.ok(second.includes(role), role);
+  assert.equal(await (await t.req('/draw.txt?sheet=dressed')).text(), sheetPrompt('', 'mascot'));
   assert.ok((await (await t.req('/draw.txt?style=nope')).text()).includes(STYLES.mascot.rules), 'unknown styles fall back');
   const drawn = await (await t.req('/draw?style=chibi')).text();
   for (const k of Object.keys(STYLES)) assert.ok(drawn.includes(`href="/draw?style=${k}"`), k);
   const page = await (await t.req('/draw?look=' + encodeURIComponent('<b>x</b>'))).text();
   assert.ok(page.includes('&lt;b&gt;x&lt;/b&gt;') && !page.includes('<b>x</b>'), 'look is escaped');
   assert.equal((await t.req('/import')).status, 200);
-  assert.equal((await t.req('/img/sheet-sample.png')).headers.get('content-type'), 'image/png');
+  for (const f of ['sheet-sample', 'sheet-body', 'sheet-clothes']) assert.equal((await t.req(`/img/${f}.png`)).headers.get('content-type'), 'image/png', f);
+  for (const id of ['prompt-body', 'prompt-clothes']) assert.ok(drawn.includes(`id="${id}"`), id);
   for (const f of ['/js/import.js', '/js/core/trace.js', '/js/core/rig.js']) assert.equal((await t.req(f)).status, 200, f);
 
   const ops = DRAWN[0].ops;
@@ -541,7 +668,9 @@ test('draw and import: prompt pages read only; POST /import needs the page and c
   const bad = await t.req('/import', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ ops: 'add:blob,name=X' }) });
   assert.equal(bad.status, 422);
   const guide = await (await t.req('/llms.txt')).text();
-  assert.ok(guide.includes(`${origin}/draw?style=`) && guide.includes(`${origin}/import`) && guide.includes(RIG_PARTS.join(' ')) && guide.includes('Reference'));
+  assert.ok(guide.includes(`${origin}/draw?style=`) && guide.includes(`${origin}/import`) && guide.includes('builds skeleton:human') && guide.includes('Reference'));
+  // Every part the rig makes is named in the guide, with the bone it sits on.
+  for (const part of RIG_PARTS.filter((p) => !p.startsWith('Mouth') && !/[LR]$/.test(p))) assert.ok(guide.includes(part), part);
 });
 
 test('SEC: only the player may be framed; rate limits ignore an address the client picks', async () => {

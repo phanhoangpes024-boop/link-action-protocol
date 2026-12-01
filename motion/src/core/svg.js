@@ -48,7 +48,8 @@ export function itemsMarkup(doc, items, { prefix = 'g', background = true, names
     const data = names ? ` data-n="${esc(it.name)}"` : '';
     const op = it.op < 1 ? ` opacity="${r2(it.op)}"` : '';
     if (it.kind === 'bone') {
-      body.push(`<g transform="${matrix(it.m)}" opacity="0.7" pointer-events="none"><path d="M0 0L${r2(it.len)} 0" stroke="#ff4fa3" stroke-width="3" vector-effect="non-scaling-stroke"/><circle r="4" fill="#ff4fa3"/></g>`);
+      const L = r2(it.len), w = r2(Math.min(10, Math.max(3, it.len * 0.12)));
+      body.push(`<g transform="${matrix(it.m)}" opacity="0.8" pointer-events="none"><path d="M0 0L${w} ${-w}L${L} 0L${w} ${w}Z" fill="#ff4fa3" fill-opacity="0.35" stroke="#ff4fa3" stroke-width="1.5" vector-effect="non-scaling-stroke"/><circle r="4" fill="#ff4fa3"/></g>`);
       return;
     }
     let fxOpen = '';
@@ -89,10 +90,10 @@ export function itemsMarkup(doc, items, { prefix = 'g', background = true, names
 }
 
 /** A whole SVG document for a pose. */
-export function poseSvg(doc, pose, { width, height, prefix, bones = false, background = true } = {}) {
+export function poseSvg(doc, pose, { width, height, prefix, bones = 'bare', background = true, coats = null, wear } = {}) {
   const b = doc.board;
   const w = width ?? b.w, h = height ?? Math.round((w * b.h) / b.w);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${b.w} ${b.h}" width="${w}" height="${h}">${itemsMarkup(doc, frame(doc, pose, { bones }), { prefix, background, names: false })}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${b.w} ${b.h}" width="${w}" height="${h}">${itemsMarkup(doc, frame(doc, pose, { bones, coats, wear }), { prefix, background, names: false })}</svg>`;
 }
 
 /**
@@ -110,7 +111,7 @@ export function stripSvg(doc, cells, { cell = 220, cols = 4, title = '' } = {}) 
   cells.forEach((c, i) => {
     const x = pad + (i % cols) * (cw + pad), y = head + pad + Math.floor(i / cols) * (ch + cap + pad);
     parts.push(`<rect x="${x - 1}" y="${y - 1}" width="${cw + 2}" height="${ch + 2}" fill="#d9d5cc"/>`);
-    parts.push(`<svg x="${x}" y="${y}" width="${cw}" height="${ch}" viewBox="0 0 ${b.w} ${b.h}">${itemsMarkup(doc, frame(doc, c.pose, { bones: c.bones }), { prefix: `c${i}`, names: false })}</svg>`);
+    parts.push(`<svg x="${x}" y="${y}" width="${cw}" height="${ch}" viewBox="0 0 ${b.w} ${b.h}">${itemsMarkup(doc, frame(doc, c.pose, { bones: c.bones ?? 'bare' }), { prefix: `c${i}`, names: false })}</svg>`);
     parts.push(`<text x="${x}" y="${y + ch + 17}" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#3b4150">${esc(c.label)}</text>`);
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${parts.join('')}</svg>`;

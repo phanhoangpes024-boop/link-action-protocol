@@ -6,13 +6,10 @@ import {
 } from './vocab.js';
 import { fmt, formatValue, nearest, parseEase, parsePaint, parseValue, round4 } from './values.js';
 
-export const emptyDoc = () => ({ board: { name: 'Untitled', w: 500, h: 500, bg: 'ffffff' }, nodes: [], anims: [], machines: [], constraints: [] });
-/** Older projects have no constraints list or animation events; give them empty ones. */
-export function normalize(doc) {
-  doc.constraints ??= [];
-  for (const a of doc.anims) a.events ??= [];
-  return doc;
-}
+import { animOf, bareBones, effectiveLayer, emptyDoc, layerOf, layersOf, machineOf, nodeOf, normalize, outfitsOf, propValue } from './doc.js';
+import { GAITS, PART_SHAPES, SKELETONS, SKELETON_NAMES, chainFrom, gait as gaitKeys, mannequinColor, partProps, skeletonNodes, spring as springKeys, template } from './skeleton.js';
+// Lookups live in doc.js so the runtime does not import the ops; they are re-exported here for older importers.
+export { animOf, emptyDoc, layersOf, machineOf, nodeOf, normalize, propValue };
 const SHAPES = ['rect', 'ellipse', 'polygon', 'star', 'path'];
 const clone = (v) => structuredClone(v);
 
@@ -66,17 +63,12 @@ export function serializeStep(st) {
 export const serializeOps = (steps) => steps.map(serializeStep).join(';');
 
 // Helpers on a document -------------------------------------------------------------------------------------------
-export const nodeOf = (doc, name) => doc.nodes.find((n) => n.name === name);
-export const animOf = (doc, name) => doc.anims.find((a) => a.name === name);
-export const machineOf = (doc, name) => doc.machines.find((m) => m.name === name);
-export const propValue = (node, prop) => (node.props[prop] !== undefined ? node.props[prop] : PROPS[prop].def);
 export function descendants(doc, name) {
   const out = [];
   const walk = (p) => { for (const n of doc.nodes) if (n.parent === p) { out.push(n.name); walk(n.name); } };
   walk(name);
   return out;
 }
-export const layersOf = (m) => [...new Set(m.states.map((s) => s.layer))];
 const allNames = (doc) => [...doc.nodes.map((n) => n.name), ...doc.anims.map((a) => a.name), ...doc.machines.map((m) => m.name)];
 function uniqueName(doc, base) {
   const taken = new Set(allNames(doc));
@@ -195,11 +187,46 @@ function writeProps(ctx, node, params, skip = []) {
     }
     if (staged.skin.length > 8) { ctx.issue('out_of_range', 'at most 8 bones per shape'); return null; }
   }
+  if (staged.layer) {
+    // A draw layer must exist; a new name is added on top, a near miss is a typo.
+    const names = ctx.doc.layers.map((l) => l.name);
+    if (!names.includes(staged.layer)) {
+      const near = nearest(staged.layer, names);
+      if (near && near.toLowerCase() === staged.layer.toLowerCase()) staged.layer = near;
+      else if (near) return ctx.issue('unknown_code', `no layer "${staged.layer}"; did you mean ${near}? (layer:${staged.layer} first makes a new one)`, { value: staged.layer, fix: (f) => { const x = f.params.find((y) => y[0] === 'layer'); if (x) x[1] = near; } });
+      else if (!NAME_RE.test(staged.layer)) return ctx.issue('invalid_param', `layer "${staged.layer}" must start with a letter and use only A-Z, a-z, 0-9, _`, { value: staged.layer });
+      else {
+        if (ctx.doc.layers.length >= LIMITS.drawLayers) return ctx.issue('out_of_range', `at most ${LIMITS.drawLayers} draw layers`);
+        ctx.doc.layers.push({ name: staged.layer });
+        ctx.change(`Thêm lớp ${staged.layer} ở trên cùng`);
+      }
+    }
+  }
+  if (staged.outfit) {
+    if (!NAME_RE.test(staged.outfit)) return ctx.issue('invalid_param', `outfit "${staged.outfit}" must start with a letter and use only A-Z, a-z, 0-9, _`, { value: staged.outfit });
+    const all = outfitsOf(ctx.doc);
+    const near = nearest(staged.outfit, all);
+    if (!all.includes(staged.outfit) && near && near.toLowerCase() === staged.outfit.toLowerCase()) staged.outfit = near;
+    else if (!all.includes(staged.outfit)) ctx.change(`Bộ đồ mới ${staged.outfit}${ctx.doc.wearing === undefined && !all.length ? ' (đang mặc)' : ''}`);
+  }
   for (const [k, v] of Object.entries(staged)) {
-    if ((k === 'clip' && !v) || (k === 'skin' && !v.length)) { delete node.props[k]; delete staged[k]; }
+    if (((k === 'clip' || k === 'layer' || k === 'outfit') && !v) || (k === 'skin' && !v.length) || (k === 'coat' && v === 'none')) { delete node.props[k]; delete staged[k]; }
   }
   Object.assign(node.props, staged);
   return written;
+}
+
+/**
+ * Add a node. Inside a bone, a drawing goes before the bone's child bones, so it draws under them: a skeleton is
+ * built first, and a limb still overlaps the way it hangs (forearm over upper arm, shin over thigh).
+ */
+function insertNode(doc, node) {
+  const parent = node.parent ? nodeOf(doc, node.parent) : null;
+  if (parent?.type === 'bone' && node.type !== 'bone') {
+    const i = doc.nodes.findIndex((n) => n.parent === parent.name && n.type === 'bone');
+    if (i >= 0) { doc.nodes.splice(i, 0, node); return; }
+  }
+  doc.nodes.push(node);
 }
 
 const HANDLERS = {
@@ -217,6 +244,157 @@ const HANDLERS = {
     }
     ctx.doc.board = b;
     ctx.change(`Khung hình ${b.name}: ${b.w}×${b.h}`);
+  },
+
+  // Skeleton first: a template's bones in their rest pose, their draw layers, and (body=1) a simple shape on each.
+  skeleton(ctx, st) {
+    const kind = String(st.target ?? '').toLowerCase();
+    if (!SKELETONS[kind]) {
+      const near = nearest(kind, SKELETON_NAMES);
+      return ctx.issue('unknown_code', `unknown skeleton "${st.target ?? ''}"${near ? `; did you mean ${near}?` : '.'} Skeletons: ${SKELETON_NAMES.join(', ')}`, { value: st.target, fix: near ? (f) => { f.target = near; } : undefined });
+    }
+    const p = paramMap(st), doc = ctx.doc;
+    const known = ['name', 'at', 'height', 'build', 'facing', 'segments', 'prefix', 'body'];
+    for (const k of p.keys()) if (!known.includes(k)) {
+      const near = nearest(k, known);
+      return ctx.issue('invalid_param', `skeleton takes ${known.join(', ')}${near ? `; did you mean ${near}?` : ''}`, { value: k, fix: near ? (f) => { const x = f.params.find((y) => y[0] === k); if (x) x[0] = near; } : undefined });
+    }
+    const prefix = p.get('prefix') ?? '';
+    if (prefix && !/^[A-Za-z][A-Za-z0-9_]{0,11}$/.test(prefix)) return ctx.issue('invalid_param', 'prefix: a letter, then letters, digits or _ (12 at most)', { value: prefix });
+    const build = (p.get('build') ?? 'mascot').toLowerCase();
+    if (!['mascot', 'kid', 'adult'].includes(build)) return ctx.issue('invalid_param', 'build is mascot, kid or adult', { value: build });
+    let facing = (p.get('facing') ?? (kind === 'human' ? 'front' : 'right')).toLowerCase();
+    if (!['front', 'right', 'left'].includes(facing)) return ctx.issue('invalid_param', 'facing is front, right or left', { value: facing });
+    if (kind !== 'human' && facing === 'front') facing = 'right';
+    const segments = p.has('segments') ? Number(p.get('segments')) : 8;
+    if (!(segments >= 3 && segments <= 24)) return ctx.issue('out_of_range', 'segments is 3 to 24', { value: p.get('segments') });
+    const b = doc.board;
+    const height = p.has('height') ? Number(p.get('height')) : Math.round(kind === 'snake' ? b.w * 0.4 : b.h * 0.8);
+    if (!(height >= 20 && height <= 4000)) return ctx.issue('out_of_range', 'height is 20 to 4000 px', { value: p.get('height') });
+    let at = [b.w / 2, b.h - Math.max(10, b.h * 0.05)];
+    if (p.has('at')) {
+      at = String(p.get('at')).split('/').map(Number);
+      if (at.length !== 2 || !at.every(Number.isFinite)) return ctx.issue('invalid_param', 'at is X/Y in board pixels (where the feet stand)', { value: p.get('at') });
+    }
+    const root = p.get('name') ?? prefix + 'Char';
+    const t = template(kind, { build, facing, segments, prefix });
+    const nodes = skeletonNodes(t, { root, at, height });
+    if (doc.nodes.length + nodes.length * 2 > LIMITS.nodes) return ctx.issue('out_of_range', `at most ${LIMITS.nodes} parts`);
+    const used = allNames(doc);
+    const taken = nodes.map((n) => n.name).filter((n) => used.includes(n));
+    if (taken.length) {
+      const free = ['B', 'C', 'D', 'E', 'F'].find((x) => !nodes.some((n) => used.includes(x + n.name.slice(prefix.length))));
+      return ctx.issue('conflict', `the project already has ${taken.slice(0, 6).join(', ')}; give this skeleton a prefix`, { value: taken[0], fix: free ? (f) => { const x = f.params.find((y) => y[0] === 'prefix'); if (x) x[1] = free; else f.params.push(['prefix', free]); const nm = f.params.find((y) => y[0] === 'name'); if (nm) nm[1] = free + nm[1]; } : undefined });
+    }
+    if (!ctx.newName(root)) return null;
+    const added = [];
+    for (const name of t.layers) if (!layerOf(doc, name)) {
+      if (doc.layers.length >= LIMITS.drawLayers) return ctx.issue('out_of_range', `at most ${LIMITS.drawLayers} draw layers`);
+      doc.layers.push({ name });
+      added.push(name);
+    }
+    doc.nodes.push(...nodes);
+    let parts = 0;
+    if (p.get('body') === '1' || p.get('body') === 'true') {
+      for (const tb of t.bones) {
+        if (!tb.part) continue;
+        const bone = nodeOf(doc, tb.name);
+        const { type, props } = partProps(bone, { shape: tb.part.shape, thick: tb.part.thick * height, over: tb.part.over !== undefined ? tb.part.over * height : undefined });
+        doc.nodes.push({ name: uniqueName(doc, tb.name + 'Part'), type, parent: tb.name, props: { ...props, fill: mannequinColor(tb.part.color), stroke: '1f2430', stroke_width: Math.max(2, Math.round(height / 140)), coat: 'base' } });
+        parts++;
+      }
+    }
+    ctx.change(`Bộ xương ${SKELETONS[kind].vi}: ${nodes.length - 1} xương${added.length ? `, ${added.length} lớp vẽ (${added.join(', ')})` : ''}${parts ? `, thân trần ${parts} hình (coat=base)` : ''}`);
+  },
+
+  // Draw a part onto a bone: the shape runs along the bone, so it moves and turns with it.
+  part(ctx, st) {
+    const boneName = ctx.node(st.target);
+    if (!boneName) return null;
+    const bone = nodeOf(ctx.doc, boneName);
+    if (bone.type !== 'bone') return ctx.issue('invalid_param', `part goes on a bone; ${boneName} is a ${bone.type} (use add:...,parent=${boneName} for other parents)`);
+    if (ctx.doc.nodes.length >= LIMITS.nodes) return ctx.issue('out_of_range', `at most ${LIMITS.nodes} parts`);
+    const p = paramMap(st);
+    const shape = (p.get('shape') ?? 'capsule').toLowerCase();
+    if (!PART_SHAPES.includes(shape)) {
+      const near = nearest(shape, PART_SHAPES);
+      return ctx.issue('invalid_param', `shape is ${PART_SHAPES.join(', ')}`, { value: shape, fix: near ? (f) => { const x = f.params.find((y) => y[0] === 'shape'); if (x) x[1] = near; } : undefined });
+    }
+    const num = (k) => (p.has(k) ? Number(p.get(k)) : undefined);
+    const thick = num('thick'), over = num('over');
+    if (thick !== undefined && !(thick > 0 && thick <= 5000)) return ctx.issue('out_of_range', 'thick is px across the bone, more than 0', { value: p.get('thick') });
+    if (over !== undefined && !(Math.abs(over) <= 5000)) return ctx.issue('out_of_range', 'over is px past each joint', { value: p.get('over') });
+    if (shape === 'path' && !p.has('pts')) return ctx.issue('missing_param', 'a path part needs pts=x/y|x/y|... measured from the joint, x along the bone');
+    let name = p.get('name');
+    if (name === undefined) name = uniqueName(ctx.doc, boneName + 'Part');
+    else if (!ctx.newName(name)) return null;
+    const { type, props } = partProps(bone, { shape, thick, over });
+    const node = { name, type, parent: boneName, props: { ...(ADD_DEFAULTS[type] ?? {}), ...props } };
+    if (!writeProps(ctx, node, st.params, ['name', 'shape', 'thick', 'over'])) return null;
+    insertNode(ctx.doc, node);
+    ctx.change(`Vẽ ${name} lên xương ${boneName}${node.props.layer ? `, lớp ${node.props.layer}` : ''}`);
+  },
+
+  // Which outfit is on: the parts of the other outfits are hidden. none takes every outfit off.
+  wear(ctx, st) {
+    const all = outfitsOf(ctx.doc);
+    const name = st.target;
+    if (name === 'none' || name === '') { ctx.doc.wearing = ''; return ctx.change('Cởi hết đồ: chỉ còn thân và da'); }
+    if (!all.length) return ctx.issue('missing_param', 'there is no outfit yet: give parts outfit=NAME (with coat=clothes) first');
+    const picked = ctx.pick('outfit', name, all, (n) => (f) => { f.target = n; });
+    if (!picked) return null;
+    ctx.doc.wearing = picked;
+    ctx.change(`Mặc bộ ${picked}`);
+  },
+
+  // Draw layers: back to front, apart from the bones. Parts take their own layer or their nearest parent's.
+  layer(ctx, st) {
+    const name = st.target;
+    if (!name) return ctx.issue('missing_param', 'layer needs a name: layer:Body');
+    if (!NAME_RE.test(name)) return ctx.issue('invalid_param', `layer "${name}" must start with a letter and use only A-Z, a-z, 0-9, _`, { value: name });
+    const p = paramMap(st), doc = ctx.doc;
+    const known = ['above', 'below', 'to', 'visible', 'opacity', 'rename'];
+    for (const k of p.keys()) if (!known.includes(k)) return ctx.issue('invalid_param', `layer takes ${known.join(', ')}`, { value: k });
+    let L = layerOf(doc, name);
+    const created = !L;
+    if (created) {
+      if (doc.layers.length >= LIMITS.drawLayers) return ctx.issue('out_of_range', `at most ${LIMITS.drawLayers} draw layers`);
+      L = { name };
+      doc.layers.push(L);
+    }
+    const others = () => doc.layers.filter((x) => x !== L).map((x) => x.name);
+    for (const k of ['above', 'below']) if (p.has(k)) {
+      const ref = ctx.pick('layer', p.get(k), others(), (n) => (f) => { const x = f.params.find((y) => y[0] === k); if (x) x[1] = n; });
+      if (!ref) return null;
+      doc.layers.splice(doc.layers.indexOf(L), 1);
+      const i = doc.layers.findIndex((x) => x.name === ref);
+      doc.layers.splice(k === 'above' ? i + 1 : i, 0, L);
+    }
+    if (p.has('to')) {
+      const to = p.get('to');
+      if (!['front', 'back'].includes(to)) return ctx.issue('invalid_param', 'to is front or back', { value: to });
+      doc.layers.splice(doc.layers.indexOf(L), 1);
+      if (to === 'front') doc.layers.push(L); else doc.layers.unshift(L);
+    }
+    if (p.has('visible')) {
+      const v = p.get('visible');
+      if (!['0', '1', 'true', 'false'].includes(v)) return ctx.issue('invalid_param', 'visible is 0 or 1', { value: v });
+      if (v === '0' || v === 'false') L.visible = false; else delete L.visible;
+    }
+    if (p.has('opacity')) {
+      const o = Number(p.get('opacity'));
+      if (!(o >= 0 && o <= 1)) return ctx.issue('out_of_range', 'opacity is 0 to 1', { value: p.get('opacity') });
+      if (o < 1) L.opacity = o; else delete L.opacity;
+    }
+    if (p.has('rename')) {
+      const to = p.get('rename');
+      if (!NAME_RE.test(to)) return ctx.issue('invalid_param', `layer "${to}" must start with a letter and use only A-Z, a-z, 0-9, _`, { value: to });
+      if (layerOf(doc, to)) return ctx.issue('conflict', `there is already a layer ${to}`, { value: to });
+      for (const n of doc.nodes) if (n.props.layer === name) n.props.layer = to;
+      L.name = to;
+    }
+    const order = doc.layers.map((x) => x.name).join(' < ');
+    ctx.change(`${created ? 'Thêm' : 'Sửa'} lớp ${L.name} (từ sau ra trước: ${order})`);
   },
 
   add(ctx, st) {
@@ -239,7 +417,7 @@ const HANDLERS = {
     if (type === 'path' && (p.get('closed') === '0' || p.get('closed') === 'false')) { node.props.fill = 'none'; node.props.stroke = '1f2430'; }
     if (type === 'path' && !p.has('pts')) return ctx.issue('missing_param', 'a path needs pts=x/y|x/y|...');
     if (!writeProps(ctx, node, st.params, ['name', 'parent'])) return null;
-    ctx.doc.nodes.push(node);
+    insertNode(ctx.doc, node);
     ctx.change(`Thêm ${TYPES[type].vi} ${name}${parent ? ` trong ${parent}` : ''}`);
   },
 
@@ -284,6 +462,14 @@ const HANDLERS = {
         if (s.blend) s.blend.points = s.blend.points.filter((x) => x.anim !== name);
       }
       return ctx.change(`Xóa hoạt ảnh ${name}`);
+    }
+    if (kind === 'layer') {
+      const name = ctx.pick('layer', st.target, doc.layers.map((l) => l.name), (n) => (f) => { f.target = n; });
+      if (!name) return null;
+      doc.layers = doc.layers.filter((l) => l.name !== name);
+      let moved = 0;
+      for (const n of doc.nodes) if (n.props.layer === name) { delete n.props.layer; moved++; }
+      return ctx.change(`Xóa lớp ${name}${moved ? `; ${moved} phần không còn lớp riêng` : ''}`);
     }
     if (kind === 'constraint') {
       const name = ctx.node(st.target);
@@ -625,6 +811,85 @@ const HANDLERS = {
     ctx.change(`Chuyển động ${kind} cho ${nodeName} trong ${a.name}`);
   },
 
+  // Motion from the skeleton: a gait cycle with planted feet (two-bone IK), keys you can edit afterwards.
+  gait(ctx, st) {
+    const animName = st.target;
+    if (!animName) return ctx.issue('missing_param', 'gait needs an animation name: gait:Walk');
+    const p = paramMap(st), doc = ctx.doc;
+    const known = ['type', 'skeleton', 'prefix', 'dur', 'stride', 'lift', 'bob', 'root'];
+    for (const k of p.keys()) if (!known.includes(k)) return ctx.issue('invalid_param', `gait takes ${known.join(', ')}`, { value: k });
+    const prefix = p.get('prefix') ?? '';
+    const has = (n) => doc.nodes.some((x) => x.name === prefix + n && x.type === 'bone');
+    let kind = p.get('skeleton')?.toLowerCase();
+    if (kind && !SKELETONS[kind]) return ctx.issue('unknown_code', `skeleton is ${SKELETON_NAMES.join(', ')}`, { value: kind });
+    kind ??= has('Seg1') ? 'snake' : has('WingL') ? 'bird' : has('Tail1') && has('ShoulderL') ? 'animal' : has('HipL') ? 'human' : null;
+    if (!kind) return ctx.issue('missing_param', `no skeleton found${prefix ? ` with prefix ${prefix}` : ''}: build one first with skeleton:human (or animal, bird, snake)`);
+    const type = (p.get('type') ?? SKELETONS[kind].gaits[0]).toLowerCase();
+    if (!SKELETONS[kind].gaits.includes(type)) return ctx.issue('invalid_param', `a ${kind} gait is ${SKELETONS[kind].gaits.join(' or ')}`, { value: type, fix: (f) => { const x = f.params.find((y) => y[0] === 'type'); if (x) x[1] = SKELETONS[kind].gaits[0]; } });
+    const root = p.get('root') ?? prefix + 'Char';
+    if (!nodeOf(doc, root)) return ctx.issue('unknown_code', `no root group ${root}; give root=NAME (the group the skeleton stands in)`, { value: root });
+    let segments = 0;
+    while (has(`Seg${segments + 1}`)) segments++;
+    // Front or side: in a front view the shoulders sit far apart, in a side view they almost overlap.
+    let facing = 'right';
+    if (kind === 'human') {
+      const L = nodeOf(doc, prefix + 'ShoulderL'), R = nodeOf(doc, prefix + 'ShoulderR'), S = nodeOf(doc, prefix + 'Spine');
+      const apart = L && R ? Math.hypot(propValue(L, 'x') - propValue(R, 'x'), propValue(L, 'y') - propValue(R, 'y')) : 0;
+      facing = apart > 0.25 * (S ? propValue(S, 'length') : 100) ? 'front' : 'right';
+    }
+    const t = template(kind, { facing, segments: segments || 8, prefix });
+    const need = [...t.legs.flatMap((l) => [l.upper, l.lower]), ...t.arms.map((a) => a.upper), ...t.wings.flat(), ...(type === 'slither' ? t.chain : [])];
+    const missing = need.filter((n) => !doc.nodes.some((x) => x.name === n && x.type === 'bone'));
+    if (missing.length) return ctx.issue('unknown_code', `this ${kind} gait moves ${missing.slice(0, 6).join(', ')}, which the project does not have as bones`, { value: missing[0] });
+    const opt = {};
+    for (const [k, lo, hi] of [['dur', 0.1, 20], ['stride', 0, 5000], ['lift', 0, 5000], ['bob', 0, 5000]]) if (p.has(k)) {
+      const v = Number(p.get(k));
+      if (!(v >= lo && v <= hi)) return ctx.issue('out_of_range', `${k} is ${lo} to ${hi}`, { value: p.get(k) });
+      opt[k] = v;
+    }
+    const dur = opt.dur ?? { walk: 0.8, run: 0.5, fly: 0.6, slither: 1.2 }[type];
+    let a = animOf(doc, animName);
+    if (!a) {
+      if (!ctx.newName(animName, 'anim')) return null;
+      a = { name: animName, dur, loop: 'loop', tracks: [], events: [] };
+      doc.anims.push(a);
+    } else if (opt.dur) a.dur = opt.dur;
+    const r = gaitKeys(doc, t, { root, kind: type, dur: a.dur, stride: opt.stride, lift: opt.lift, bob: opt.bob });
+    for (const tr of r.tracks) {
+      a.tracks = a.tracks.filter((x) => !(x.node === tr.node && x.prop === tr.prop));
+      a.tracks.push(tr);
+    }
+    for (const n of r.notes) ctx.note(n);
+    ctx.change(`Dáng ${type} (${GAITS[type]}) cho ${kind} trong ${a.name}: ${r.tracks.length} đường khóa`);
+  },
+
+  // Follow-through: a chain of bones lags and settles like a spring behind what the animation already moves.
+  spring(ctx, st) {
+    const animName = ctx.anim(st.target);
+    if (!animName) return null;
+    const p = paramMap(st), doc = ctx.doc;
+    const known = ['node', 'stiff', 'damp', 'amount'];
+    for (const k of p.keys()) if (!known.includes(k)) return ctx.issue('invalid_param', `spring takes ${known.join(', ')}`, { value: k });
+    const nodeName = ctx.node(p.get('node'), (n) => (f) => { const x = f.params.find((y) => y[0] === 'node'); if (x) x[1] = n; });
+    if (!nodeName) return null;
+    if (nodeOf(doc, nodeName).type !== 'bone') return ctx.issue('invalid_param', `spring swings a chain of bones; ${nodeName} is a ${nodeOf(doc, nodeName).type}`);
+    const opt = {};
+    for (const [k, lo, hi] of [['stiff', 0, 1], ['damp', 0, 1], ['amount', 0, 3]]) if (p.has(k)) {
+      const v = Number(p.get(k));
+      if (!(v >= lo && v <= hi)) return ctx.issue('out_of_range', `${k} is ${lo} to ${hi}`, { value: p.get(k) });
+      opt[k] = v;
+    }
+    const a = animOf(doc, animName);
+    const chain = chainFrom(doc, nodeName);
+    const r = springKeys(doc, animName, chain, opt);
+    for (const tr of r.tracks) {
+      a.tracks = a.tracks.filter((x) => !(x.node === tr.node && x.prop === tr.prop));
+      a.tracks.push(tr);
+    }
+    for (const n of r.notes) ctx.note(n);
+    ctx.change(`Lắc theo quán tính cho ${chain.join(' > ')} trong ${animName}`);
+  },
+
   machine(ctx, st) {
     if (machineOf(ctx.doc, st.target)) return ctx.change(`State machine ${st.target} đã có`);
     if (!ctx.newName(st.target)) return null;
@@ -950,6 +1215,16 @@ export function apply(doc, opsText, { post = false } = {}) {
       }
     }
   }
+  // A short report after skeleton work, like the rigging report of an agentic rigger.
+  if (steps.some((x) => x.op === 'skeleton' || x.op === 'part')) {
+    const bare = bareBones(ctx.doc);
+    if (bare.length) ctx.notes.push(`Bones with nothing drawn on them yet (pink in pictures): ${bare.slice(0, 24).join(', ')}${bare.length > 24 ? '...' : ''}. Draw each with part:BONE,name=...,shape=...,thick=... or add:...,parent=BONE.`);
+  }
+  if (ctx.doc.layers.length && steps.some((x) => ['skeleton', 'part', 'add', 'copy', 'parent'].includes(x.op))) {
+    const byName = new Map(ctx.doc.nodes.map((n) => [n.name, n]));
+    const loose = ctx.doc.nodes.filter((n) => !['group', 'bone'].includes(n.type) && !effectiveLayer(ctx.doc, n.name, byName)).map((n) => n.name);
+    if (loose.length) ctx.notes.push(`On no draw layer, so drawn under every layer: ${loose.slice(0, 12).join(', ')}${loose.length > 12 ? '...' : ''}. Give them layer=NAME (layers: ${ctx.doc.layers.map((l) => l.name).join(' < ')}).`);
+  }
   if (JSON.stringify(ctx.doc).length > LIMITS.docBytes) ctx.issues.push({ code: 'out_of_range', param: 'ops', message: 'the project would be too large; remove parts or keys', step: -1, short: 'too large' });
   const fixed = ctx.fixes.size ? serializeOps(steps.map((s, i) => ctx.fixes.get(i) ?? s)) : null;
   return { doc: ctx.doc, steps, issues: ctx.issues, notes: ctx.notes, changes: ctx.changes, fixed };
@@ -977,6 +1252,7 @@ export function docToOps(doc) {
   const lines = [];
   const b = doc.board;
   lines.push(`board:name=${quote(b.name)},size=${fmt(b.w)}/${fmt(b.h)},bg=${b.bg}`);
+  for (const l of doc.layers ?? []) lines.push(`layer:${l.name}${l.visible === false ? ',visible=0' : ''}${l.opacity !== undefined ? `,opacity=${fmt(l.opacity)}` : ''}`);
   const walk = (parent) => {
     for (const n of doc.nodes.filter((x) => x.parent === parent)) {
       const params = [['name', n.name], ...(n.parent ? [['parent', n.parent]] : []), ...propParams(n)];
@@ -989,6 +1265,7 @@ export function docToOps(doc) {
     const refs = ['clip', 'skin'].filter((k) => n.props[k] !== undefined).map((k) => `${k}=${formatValue(k, n.props[k])}`);
     if (refs.length) lines.push(`set:${n.name},${refs.join(',')}`);
   }
+  if (doc.wearing !== undefined && outfitsOf(doc).length) lines.push(`wear:${doc.wearing || 'none'}`);
   for (const a of doc.anims) {
     lines.push(`anim:${a.name},dur=${fmt(a.dur)},loop=${a.loop}`);
     for (const t of a.tracks) {

@@ -2,6 +2,7 @@
 // small control panel for the state machine inputs.
 import { Machine, animFrame, frame } from './core/runtime.js';
 import { itemsMarkup } from './core/svg.js';
+import { outfitsOf, wornOutfit } from './core/doc.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 let uid = 0;
@@ -43,6 +44,9 @@ export class Player {
     this.hover = new Set();
     this.down = [];
     this.controls = controls;
+    // What to show: every coat (null) or some of them, and the outfit worn (undefined = the project's choice).
+    this.coats = null;
+    this.wearing = undefined;
     this.bindPointer();
     if (controls) this.buildControls();
     this.draw();
@@ -78,7 +82,7 @@ export class Player {
 
   draw() {
     this.origins = new Map();
-    const items = frame(this.doc, this.pose(), { origins: this.origins });
+    const items = frame(this.doc, this.pose(), { origins: this.origins, bones: 'bare', coats: this.coats, wear: this.wearing });
     this.svg.innerHTML = itemsMarkup(this.doc, items, { prefix: this.prefix, background: !this.transparent });
   }
 
@@ -142,6 +146,21 @@ export class Player {
     return this.solo;
   }
 
+  /** Put an outfit on ('' takes every outfit off). Returns the outfit worn. */
+  wear(name) {
+    this.wearing = name === '' || outfitsOf(this.doc).includes(name) ? name : undefined;
+    this.draw();
+    this.buildControls();
+    return this.wearing ?? wornOutfit(this.doc);
+  }
+
+  /** Show some coats only: ['base'] is the bare body in mannequin grey, ['base', 'skin'] adds skin and face. */
+  showCoats(list) {
+    this.coats = list && list.length < 3 ? list : null;
+    this.draw();
+    this.buildControls();
+  }
+
   buildControls() {
     const box = this.controls;
     if (!box) return;
@@ -159,6 +178,29 @@ export class Player {
       row.append(sel);
     }
     box.append(row);
+    // Layered characters: the bare body, with skin, dressed; and the outfits to choose from.
+    const coated = this.doc.nodes.some((n) => n.props.coat && n.props.coat !== 'none');
+    const outfits = outfitsOf(this.doc);
+    if (coated || outfits.length) {
+      const look = el('div', { class: 'row coats', role: 'group', 'aria-label': 'Xem' });
+      const now = this.coats ? this.coats.join() : 'all';
+      for (const [label, list] of [['Thân trần', ['base']], ['Có da', ['base', 'skin']], ['Mặc đồ', null]]) {
+        const b = el('button', { type: 'button', class: 'btn small toggle', 'aria-pressed': String(now === (list ? list.join() : 'all')) }, label);
+        b.addEventListener('click', () => this.showCoats(list));
+        look.append(b);
+      }
+      box.append(look);
+      if (outfits.length && !this.coats) {
+        const worn = this.wearing ?? wornOutfit(this.doc);
+        const row2 = el('div', { class: 'row outfits', role: 'group', 'aria-label': 'Bộ đồ' });
+        for (const [label, name] of [...outfits.map((o) => [o, o]), ['Không mặc', '']]) {
+          const b = el('button', { type: 'button', class: 'btn small toggle', 'aria-pressed': String(worn === name) }, label);
+          b.addEventListener('click', () => this.wear(name));
+          row2.append(b);
+        }
+        box.append(row2);
+      }
+    }
     if (this.solo) {
       const p = el('p', { class: 'solo' }, `Đang xem riêng hoạt ảnh ${this.solo}. `);
       if (this.machine) {

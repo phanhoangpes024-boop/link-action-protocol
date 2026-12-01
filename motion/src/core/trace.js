@@ -303,12 +303,12 @@ const r1 = (v) => Math.round(v * 10) / 10;
  * Ops for one traced part: a group (name, parent, at, extra params) and its shapes as paths around the centre of
  * the part's box, scaled. fills(shape, index) gives a shape's paint; ink stays dark by default.
  */
-export function partOps(p, { name = p.name, parent = null, at = [0, 0], scale = 1, extra = '', fills = null } = {}) {
+export function partOps(p, { name = p.name, parent = null, at = [0, 0], scale = 1, extra = '', each = '', fills = null } = {}) {
   const cx = (p.box[0] + p.box[2]) / 2, cy = (p.box[1] + p.box[3]) / 2;
   const ops = [`add:group,name=${name}${parent ? `,parent=${parent}` : ''},at=${r1(at[0])}/${r1(at[1])}${extra ? ',' + extra : ''}`];
   p.shapes.forEach((s, i) => {
     const pts = s.pts.map(([x, y]) => `${r1((x - cx) * scale)}/${r1((y - cy) * scale)}`).join('|');
-    ops.push(`add:path,name=${name}_${i + 1},parent=${name},pts=${pts},fill=${(fills && fills(s, i)) || (s.ink ? INK : 'ffffff')}`);
+    ops.push(`add:path,name=${name}_${i + 1},parent=${name},pts=${pts},fill=${(fills && fills(s, i)) || (s.ink ? INK : 'ffffff')}${each ? ',' + each : ''}`);
   });
   return ops;
 }

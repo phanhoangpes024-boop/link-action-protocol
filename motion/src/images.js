@@ -32,9 +32,10 @@ export function startPose(doc) {
   return doc.machines.length ? new Machine(doc, doc.machines[0].name).pose() : null;
 }
 
-export function boardPng(doc, { width = 640, bones = false } = {}) {
+/** coats: show some coats only (['base'] = bare body in grey); wear: an outfit name or '' for none. */
+export function boardPng(doc, { width = 640, bones = 'bare', coats = null, wear } = {}) {
   const w = Math.max(64, Math.min(1600, Math.round(width)));
-  return png(`b|${docKey(doc)}|${w}|${bones}`, () => poseSvg(doc, startPose(doc), { width: w, bones }));
+  return png(`b|${docKey(doc)}|${w}|${bones}|${coats ?? ''}|${wear ?? '-'}`, () => poseSvg(doc, startPose(doc), { width: w, bones, coats, wear }));
 }
 
 export function animPng(doc, name, { frames = 8 } = {}) {

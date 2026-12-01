@@ -1,7 +1,8 @@
 // INV-9: the manifest, the agent guide (home page and /llms.txt) and /examples.txt come from vocab.js and samples.js.
-import { BRAND, COLORS, CONSTRAINTS, EASES, EVENTS, INPUT_TYPES, LIMITS, LOOPS, OPS, PRESETS, PROPS, SHORT, TYPES, TYPE_PROPS } from './core/vocab.js';
+import { BRAND, COLORS, EASES, EVENTS, INPUT_TYPES, LIMITS, LOOPS, OPS, PRESETS, PROPS, SHORT, TYPES, TYPE_PROPS } from './core/vocab.js';
 import { DRAWN, SAMPLES } from './samples.js';
-import { RIG_PARTS, STYLES, SHEET_PARTS } from './core/rig.js';
+import { BODY_ROWS, CLOTHES_ROWS, STYLES } from './core/rig.js';
+import { GAITS, SKELETONS } from './core/skeleton.js';
 
 export const ACTIONS = { create: 'project.create', edit: 'project.edit', read: 'project.read', run: 'machine.run' };
 
@@ -92,19 +93,22 @@ function guideText(origin, updated) {
     ...Object.entries(OPS).map(([k, o]) => `${k}: ${o.example}${Object.keys(o.params).length ? `  (${Object.entries(o.params).map(([p, d]) => `${p}: ${d}`).join('; ')})` : ''}`),
     '',
     `TYPES: ${Object.entries(TYPES).map(([k, t]) => `${k} = ${t.en}`).join('; ')}.`,
-    `PROPERTIES by type: ${Object.entries(TYPE_PROPS).filter(([k]) => k !== 'group' && k !== 'bone').map(([k, ps]) => `${k}: ${ps.filter((p) => !['x', 'y', 'rotation', 'scale_x', 'scale_y', 'opacity', 'visible', 'behind', 'clip'].includes(p)).join(' ')}`).join(' | ')}. Every type: x y rotation scale_x scale_y opacity visible behind clip. bone: length.`,
+    `PROPERTIES by type: ${Object.entries(TYPE_PROPS).filter(([k]) => k !== 'group' && k !== 'bone').map(([k, ps]) => `${k}: ${ps.filter((p) => !['x', 'y', 'rotation', 'scale_x', 'scale_y', 'opacity', 'visible', 'behind', 'clip', 'layer', 'skin'].includes(p)).join(' ')}`).join(' | ')}. Every type: x y rotation scale_x scale_y opacity visible behind clip layer; shapes also skin. bone: length.`,
     `Shorthands: ${Object.entries(SHORT).map(([k, v]) => `${k}=${v.join('/')}`).join(', ')} (scale=1.2 sets both).`,
-    `Details: ${['offset_x', 'behind', 'clip', 'smooth', 'inner', 'trim_start', 'dash_on', 'shadow_x', 'blur', 'wrap'].map(propLine).join('; ')}.`,
+    `Details: ${['offset_x', 'clip', 'smooth', 'trim_start', 'shadow_x'].map(propLine).join('; ')}.`,
     `Colours: hex (ff8800), none, ${Object.keys(COLORS).join(' ')}. Gradients: linear:c1/c2[/c3]@angle (CSS angles: 90 left to right, 180 top to bottom), radial:c1/c2.`,
     '',
     'ANIMATION',
     `key:ANIM,Part.prop,TIME=VALUE,... sets keys (seconds). Shorthand props work: Part.at=x/y, Part.scale. Points animate too (same count): Mouth.pts. ~ease after a value eases the segment that starts there; ease=NAME sets all. Eases: ${Object.entries(EASES).map(([k, v]) => `${k} (${v})`).join(', ')}, bezier:x1/y1/x2/y2.`,
     `anim:NAME,dur=SECONDS,loop=${Object.keys(LOOPS).join('|')}. A key past the end makes the animation longer.`,
-    `Presets write ordinary keys you can edit: ${Object.entries(PRESETS).map(([k, p]) => `${k} (${p.about}; ${Object.entries(p.params).map(([a, b]) => `${a}=${b}`).join(' ')})`).join(', ')}. wave also takes raise=DEGREES (negative lifts a right-side arm, positive a left-side arm).`,
+    `Presets write ordinary keys you can edit (params: amount, dur, every): ${Object.entries(PRESETS).map(([k, p]) => `${k} (${p.about})`).join(', ')}. wave also takes raise=DEGREES.`,
     '',
-    'RIGGING',
-    `Bones point along their +x axis for length px (rot=90 points down). Rotate a bone and everything inside it turns. A shape with skin=Upper/Lower bends with those bones instead: draw it in its rest shape around the bones, next to them (not inside them).`,
-    `Constraints run after the animations, in order: ${Object.entries(CONSTRAINTS).map(([k, v]) => `${k}: ${v}`).join('; ')}. IK goes on the lower bone; its parent is the upper bone; the target is any part, often a group you animate or bind to the pointer.`,
+    'CHARACTERS: SKELETON FIRST, THEN PARTS, THEN LAYERS',
+    `1. skeleton:TEMPLATE builds the bones in a root group Char whose pivot is at the feet. ${Object.entries(SKELETONS).map(([k, v]) => `${k}: ${v.about}`).join('. ')}. L is the left of the picture (front) or the near side (side views). Bones point along +x; bare bones show pink.`,
+    '2. Draw each part on its bone: part:BONE,name=...,shape=capsule|ellipse|rect|path,thick=PX,fill=... runs the shape along the bone (x from the joint to the tip, y across); it turns with the bone. Drawings in a bone go under its child bones (forearm over upper arm). add:TYPE,parent=BONE works too. skin=Upper/Lower bends one outline with two bones: draw it next to them, not inside.',
+    '3. Layers set what is in front, apart from the bones. Each skeleton makes its own (human front: Back < LegL < LegR < Body < Head < ArmL < ArmR) and every bone is on one. A part takes its layer= or its nearest parent\'s; parts on no layer draw under all. layer:ArmL,below=Body puts the left arm behind the body. Not the state machine layers.',
+    '3b. Coats, like a doll you dress: coat=base (bare body), skin (its colours, face), clothes; in each layer base < skin < clothes. outfit=NAME groups clothes; wear:NAME shows one outfit, wear:none none. board.png?coats=base shows the bare body in grey, ?wear=NAME an outfit. skeleton:...,body=1 starts with a plain bare body.',
+    `4. Motion: gait:ANIM,type=${Object.keys(GAITS).join('|')} writes a cycle, feet planted on the ground by IK, body dipping; spring:ANIM,node=Tail1 makes a chain lag and settle (tails, ears, hair). Both write keys you can edit. Constraints run after animations: ik (put it on the lower bone: its tip reaches the target; bend=1|-1), aim, follow, limit.`,
     '',
     'STATE MACHINES (like Rive)',
     `machine:Main; input:Main,NAME,type=${Object.keys(INPUT_TYPES).join('|')}; state:Main,NAME,anim=ANIM,layer=LAYER; go:Main,FROM>TO,when=COND,fade=SECONDS,exit=SHARE.`,
@@ -115,18 +119,17 @@ function guideText(origin, updated) {
     'Events: event:ANIM,at=SECONDS,name=NAME fires while the animation plays; state:...,enter=NAME fires when a state starts; on:...,emit=NAME fires on a pointer event. Runs (.txt) list them; pages that embed the project get them as lapmotion DOM events.',
     '',
     'CHARACTERS FROM A DRAWING (image models draw, you animate)',
-    `Give the person ${origin}/draw?style=STYLE&look=WHAT+IT+LOOKS+LIKE (any language). Styles that cut into parts well: ${Object.keys(STYLES).join(', ')} (default mascot; round shapes and short limbs look best, wide sleeves, skirts and long hair do not). The page holds a prompt for an image model (ChatGPT, Gemini...): a sheet of ${SHEET_PARTS.length} parts in 5 rows, black outlines with flat colours, the last part the whole character. The plain prompt is ${origin}/draw.txt?style=...&look=... if you can hand it over yourself.`,
-    `The person drops the picture on ${origin}/import: their browser traces it into paths, rigs it and they click Create. You get a normal project; read /p/ID/file.txt.`,
-    `Parts: ${RIG_PARTS.join(' ')}, and Reference (the whole character as drawn, hidden, in front at the same height: preview with set:Reference,visible=1 to compare and move parts to match). Colours come from the sheet. Each is a group of paths NAME_1, NAME_2... in drawing order (dark outlines, then the regions inside them): recolour a region with set:Torso_2,fill=ff6b6b. Bones: HipL HipR (legs), ShoulderL ElbowL ShoulderR ElbowR (arms), group HeadRig (head), root group Char at the feet. Machine Main: inputs ${'talk walk dance think point (bool), wave happy surprise (trigger), lookX lookY'}; animations Idle Blink Talk Wave Happy Walk Dance Think Point Surprise. Eyes and mouths swap by opacity.`,
-    `A drawn sample: ${origin}/p/${DRAWN[0].pid}/file.txt (its sheet: ${origin}${DRAWN[0].sheet}).`,
+    `Give the person ${origin}/draw?style=STYLE&look=WHAT+IT+LOOKS+LIKE (any language; styles ${Object.keys(STYLES).join(', ')}): two prompts for an image model. Sheet 1, the bare body: ${BODY_ROWS.flat().length} parts (bald faceless head, torso, arms, legs, eyes, brows, mouths). Sheet 2, clothes, one per outfit: ${CLOTHES_ROWS.flat().length} parts (back hair, bangs, top, two sleeves, two trouser legs, two shoes). Plain prompts: ${origin}/draw.txt?sheet=body|clothes&style=...&look=.... The person drops the pictures on ${origin}/import: the browser builds skeleton:human, fits the bones to the body, puts it on as coat=base (face coat=skin), dresses each clothes sheet as outfit Outfit1, Outfit2... (coat=clothes) and they click Create.`,
+    'Parts on bones: Torso (Spine); HeadRig group on Neck with Head, EyeL/R, ShutL/R, BrowL/R, mouths MouthRest A E O Smile M (swap by opacity); UpperArm (Shoulder), Forearm (Elbow); LegL/R skinned to Hip/Knee; Reference hidden (set:Reference,visible=1 to compare). Clothes: OUTFITHairBack (layer Back), OUTFITBangs, OUTFITTop, OUTFITSleeveL/R and OUTFITPantsL/R (skinned), OUTFITShoeL/R. Parts are groups of paths NAME_1... (outlines first): set:Torso_2,fill=ff6b6b recolours. Machine Main: talk walk dance think point (bool), wave happy surprise (trigger), lookX lookY.',
+    `A drawn sample: ${origin}/p/${DRAWN[0].pid}/file.txt (sheets ${origin}${DRAWN[0].sheet} and ${origin}${DRAWN[0].clothes}).`,
     '',
     'USE IT ELSEWHERE',
     `Any web page: <script type="module" src="${origin}/js/lap-motion.js"></script> then <lap-motion src="${origin}/p/ID/project.json"></lap-motion>; el.set('talk', true), el.fire('wave'). Offline file: ${origin}/p/ID/export.html. Transparent page for OBS: ${origin}/p/ID/embed?bg=0.`,
     '',
     'WORKFLOW',
-    '1. Plan the parts as a tree: a group for the whole character with its pivot at the feet, bones for limbs, a group for the eyes so one blink moves both. Put the face inside the body so a click on the face reaches the body\'s listener.',
-    '2. Use copy:EyeL,name=EyeR,mirror=x for left/right pairs; children and keys are copied and mirrored.',
-    '3. Open the link with &lap=json, read the issues and the picture links, look at the PNG strips, fix, repeat. Then give the person the final link.',
+    '1. Characters: skeleton, then a part on each bone, then layer order, then motion. Props and scenes: groups and shapes. A group for the eyes lets one blink move both.',
+    '2. copy:EyeL,name=EyeR,mirror=x mirrors a left/right pair with its children and keys.',
+    '3. Open the link with &lap=json: read issues and notes (bare bones, parts on no layer), look at the PNG strips, fix, repeat. Then give the person the final link.',
     `4. Big projects: several links in a row (create, then edits), ${LIMITS.ops} steps and ${LIMITS.link} characters per link; or one post with a key.`,
     '',
     `Example: ${origin}${opsUrl('/new', SAMPLES.find((x) => x.id === 'ball').ops)}`,

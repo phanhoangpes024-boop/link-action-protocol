@@ -1,8 +1,8 @@
 // The runtime: animations, state machines, constraints, skinning and the drawing list. The browser player and the
 // server (PNG strips, state machine traces) run this same file, so what an agent sees is what a person sees (INV-9).
 import { PROPS } from './vocab.js';
-import { clamp, easeFn, fmt, mix } from './values.js';
-import { animOf, layersOf, machineOf, nodeOf } from './ops.js';
+import { clamp, easeFn, fmt, mix, paintObj } from './values.js';
+import { animOf, bareBones, drawLayers, effectiveCoat, effectiveLayer, effectiveOutfit, layersOf, machineOf, nodeOf, outfitsOf, wornOutfit } from './doc.js';
 
 // Animations ------------------------------------------------------------------------------------------------------
 export function animTime(anim, t) {
@@ -250,8 +250,8 @@ export class Machine {
 // Matrices --------------------------------------------------------------------------------------------------------
 const DEG = 180 / Math.PI;
 export const IDENT = [1, 0, 0, 1, 0, 0];
-const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
-function invert(m) {
+export const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+export function invert(m) {
   const det = m[0] * m[3] - m[1] * m[2] || 1e-12;
   return [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, (m[2] * m[5] - m[3] * m[4]) / det, (m[1] * m[4] - m[0] * m[5]) / det];
 }
@@ -260,7 +260,7 @@ function local(x, y, deg, sx, sy) {
   return [c * sx, s * sx, -s * sy, c * sy, x, y];
 }
 export const applyM = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-const rotOf = (m) => Math.atan2(m[1], m[0]) * DEG;
+export const rotOf = (m) => Math.atan2(m[1], m[0]) * DEG;
 const wrap180 = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 const lerpAngle = (a, b, s) => a + wrap180(b - a) * s;
 
@@ -473,15 +473,37 @@ export function textLines(text, size, wrap) {
   return lines.slice(0, 40);
 }
 
+// Draw layers and bare bones only change with the document, not with the pose: worked out once per document.
+const ORDER = new WeakMap();
+function orderOf(doc) {
+  let o = ORDER.get(doc);
+  if (!o) {
+    const byName = new Map(doc.nodes.map((n) => [n.name, n]));
+    const index = new Map(drawLayers(doc).map((l, i) => [l.name, i]));
+    const layer = new Map(doc.nodes.map((n) => [n.name, effectiveLayer(doc, n.name, byName)]));
+    const coat = new Map(doc.nodes.map((n) => [n.name, effectiveCoat(doc, n.name, byName)]));
+    const outfit = new Map(doc.nodes.map((n) => [n.name, effectiveOutfit(doc, n.name, byName)]));
+    const coated = [...coat.values()].some((c) => c !== 'none');
+    o = { index, layer, coat, outfit, coated, outfits: outfitsOf(doc), bare: new Set(bareBones(doc)), looks: new Map(drawLayers(doc).map((l) => [l.name, l])) };
+    ORDER.set(doc, o);
+  }
+  return o;
+}
+
 /**
- * The drawing list for a document and a pose: parts in draw order (depth first, siblings in order, behind before
- * the parent), each with its world matrix, outline, paint, clip and effects. Groups and bones draw nothing but
- * carry their children.
+ * The drawing list for a document and a pose. Draw layers come first: every part draws on its layer (its own or
+ * its nearest parent's), back to front in the layer list; parts on no layer draw under all of them. Inside one
+ * layer, parts keep the tree order (depth first, siblings in order, behind before the parent). Each item carries
+ * its world matrix, outline, paint, clip and effects. Groups and bones draw nothing but carry their children.
+ * bones: true shows every bone, 'bare' only bones with nothing drawn on them yet (a skeleton waiting for parts).
+ * Inside a layer, coats stack: base (the bare body) < skin < clothes. Only the worn outfit shows (wear overrides
+ * doc.wearing). coats: which coats to show; without skin, the bare body turns mannequin grey.
  */
-export function frame(doc, pose = null, { bones = false, origins = null } = {}) {
+export function frame(doc, pose = null, { bones = false, origins = null, coats = null, wear = undefined } = {}) {
   const solved = solve(doc, pose);
   const { W, kids, byName } = solved;
   if (origins) for (const [name, m] of W) origins.set(name, [m[4], m[5]]);
+  const order = orderOf(doc);
   const items = [];
   const behind = (n) => Boolean(solved.value(n, 'behind'));
   const clipOf = (name) => {
@@ -504,7 +526,7 @@ export function frame(doc, pose = null, { bones = false, origins = null } = {}) 
       if (n.type === 'text') {
         items.push({ name: n.name, kind: 'text', m: M, lines: textLines(v('text'), v('font_size'), v('wrap')), lh: v('line_height'), size: v('font_size'), weight: v('font_weight'), align: v('align'), ox: v('offset_x'), oy: v('offset_y'), fill: v('fill'), stroke: v('stroke'), sw: v('stroke_width'), op, clip: myClip, fx });
       } else if (n.type === 'bone') {
-        if (bones) items.push({ name: n.name, kind: 'bone', m: M, len: v('length'), op: 1 });
+        if (bones === true || (bones === 'bare' && order.bare.has(n.name))) items.push({ name: n.name, kind: 'bone', m: M, len: v('length'), op: 1 });
       } else if (n.type !== 'group') {
         let segs = shapeSegs(n.type, v);
         let m = M;
@@ -523,7 +545,40 @@ export function frame(doc, pose = null, { bones = false, origins = null } = {}) 
   };
   walk('', 1, null, 0, true); // top-level parts marked behind go under everything else
   walk('', 1, null, 0, false);
-  return items;
+  if (!order.index.size && !order.coated && !order.outfits.length && !coats) return items;
+  // Stable sort by layer, then coat; bones on top so a skeleton stays visible while parts are drawn onto it.
+  const worn = wear !== undefined ? wear : wornOutfit(doc);
+  const show = coats ? new Set(coats) : null;
+  const COAT_RANK = { none: 0, base: 0, skin: 1, clothes: 2 };
+  const rank = (it) => (it.kind === 'bone' ? [Infinity, 0] : [order.index.get(order.layer.get(it.name)) ?? -1, COAT_RANK[order.coat.get(it.name)] ?? 0]);
+  const out = [];
+  for (const [it] of items.map((x, i) => [x, rank(x), i]).sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1] || a[2] - b[2])) {
+    if (it.kind !== 'bone') {
+      const look = order.looks.get(order.layer.get(it.name));
+      if (look?.visible === false) continue;
+      if (look?.opacity !== undefined && look.opacity < 1) it.op *= look.opacity;
+      const outfit = order.outfit.get(it.name);
+      if (outfit && outfit !== worn) continue;
+      if (show) {
+        const c = order.coat.get(it.name), coat = c === 'none' ? 'base' : c;
+        if (!show.has(coat)) continue;
+        if (coat === 'base' && !show.has('skin')) Object.assign(it, { fill: mannequin(it.fill) });
+      }
+    }
+    out.push(it);
+  }
+  return out;
+}
+
+/** A paint as mannequin grey: dark ink stays, lighter colours become greys that keep their lightness order. */
+function mannequin(paint) {
+  const p = paintObj(paint);
+  if (p.type === 'none' || !p.stops.length) return paint;
+  const [r, g, b] = p.stops[0];
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  if (lum < 70) return paint;
+  const v = Math.round(clamp(170 + (lum - 128) * 0.35, 150, 236)).toString(16).padStart(2, '0');
+  return v + v + v;
 }
 
 /** World bounding box of each drawn part at a pose: name -> [x0, y0, x1, y1]. */

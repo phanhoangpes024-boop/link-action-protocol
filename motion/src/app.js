@@ -12,16 +12,16 @@ import { animPng, boardPng, machinePng, machineText, runMachine } from './images
 import { bundle, exportHtml } from './bundle.js';
 import { drawPage, e, embedPage, homePage, importPage, messagePage, previewPage, projectPage, receiptPage } from './pages.js';
 import { DRAWN, SAMPLES, SAMPLE_BY_PID } from './samples.js';
-import { LOOK_MAX, sheetPrompt, styleOf } from './core/rig.js';
+import { LOOK_MAX, bodyPrompt, clothesPrompt, sheetPrompt, styleOf } from './core/rig.js';
 import { createStore, isId, newId } from './store.js';
 
 const wantsJson = (c) => c.req.query('lap') === 'json' || /application\/vnd\.lap\+json/.test(c.req.header('accept') ?? '');
 const JS = 'text/javascript; charset=utf-8';
 const STATIC = {
-  '/js/core/vocab.js': './core/vocab.js', '/js/core/values.js': './core/values.js', '/js/core/ops.js': './core/ops.js',
+  '/js/core/vocab.js': './core/vocab.js', '/js/core/values.js': './core/values.js', '/js/core/ops.js': './core/ops.js', '/js/core/doc.js': './core/doc.js', '/js/core/skeleton.js': './core/skeleton.js',
   '/js/core/runtime.js': './core/runtime.js', '/js/core/svg.js': './core/svg.js', '/js/core/trace.js': './core/trace.js', '/js/core/rig.js': './core/rig.js',
   '/js/player.js': '../public/js/player.js', '/js/page.js': '../public/js/page.js', '/js/import.js': '../public/js/import.js', '/css/motion.css': '../public/css/motion.css',
-  '/img/sheet-sample.png': '../public/img/sheet-sample.png',
+  '/img/sheet-sample.png': '../public/img/sheet-sample.png', '/img/sheet-body.png': '../public/img/sheet-body.png', '/img/sheet-clothes.png': '../public/img/sheet-clothes.png',
 };
 const TYPES = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', png: 'image/png' };
 const FAVICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1f2430"/><circle cx="16" cy="17" r="9" fill="#2bb3a3"/><circle cx="12.5" cy="15.5" r="2.4" fill="#fff"/><circle cx="19.5" cy="15.5" r="2.4" fill="#fff"/><path d="M13 20.5q3 2.4 6 0" stroke="#1f2430" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
@@ -149,7 +149,10 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
       if (!allow(`png|${ip(c)}`, 240, 60_000)) return c.text('Too many pictures; wait a minute.', 429);
       const d = docOf(c);
       if (!d) return c.text('Not found or the link has problems; open it with &lap=json.', 404);
-      return pngOut(c, boardPng(d, { width: Number(c.req.query('width') ?? 640), bones: c.req.query('bones') === '1' }));
+      // ?coats=base shows the bare body (grey), base,skin adds skin; ?wear=NAME or none picks the outfit.
+      const coats = String(c.req.query('coats') ?? '').split(',').filter((x) => ['base', 'skin', 'clothes'].includes(x));
+      const wear = c.req.query('wear');
+      return pngOut(c, boardPng(d, { width: Number(c.req.query('width') ?? 640), bones: c.req.query('bones') === '1' ? true : 'bare', coats: coats.length ? coats : null, wear: wear === undefined ? undefined : wear === 'none' ? '' : wear }));
     });
     app.get(`${prefix}/anim/:file`, (c) => {
       if (!allow(`png|${ip(c)}`, 240, 60_000)) return c.text('Too many pictures; wait a minute.', 429);
@@ -213,8 +216,10 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   // Tracing and rigging run in the person's browser (core/trace.js, core/rig.js); the server only sees the ops.
   const lookOf = (c) => String(c.req.query('look') ?? '').slice(0, LOOK_MAX);
   const styleOfQ = (c) => styleOf(c.req.query('style'));
-  app.get('/draw', (c) => c.html(drawPage({ look: lookOf(c), style: styleOfQ(c), prompt: sheetPrompt(lookOf(c), styleOfQ(c)) })));
-  app.get('/draw.txt', (c) => c.text(sheetPrompt(lookOf(c), styleOfQ(c))));
+  // Two sheets: the bare body, then clothes (one sheet per outfit). sheet=dressed is the older single sheet.
+  const PROMPTS = { body: bodyPrompt, clothes: clothesPrompt, dressed: sheetPrompt };
+  app.get('/draw', (c) => c.html(drawPage({ look: lookOf(c), style: styleOfQ(c), prompts: { body: bodyPrompt(lookOf(c), styleOfQ(c)), clothes: clothesPrompt(lookOf(c), styleOfQ(c)) } })));
+  app.get('/draw.txt', (c) => c.text((PROMPTS[c.req.query('sheet')] ?? bodyPrompt)(lookOf(c), styleOfQ(c))));
   app.get('/import', (c) => c.html(importPage()));
   app.post('/import', async (c) => {
     if (!sameOrigin(c)) return c.json({ error: 'forbidden', message: 'Only the import page of LAP Motion creates projects from a picture.' }, 403);

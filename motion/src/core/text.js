@@ -2,6 +2,7 @@
 import { TYPES } from './vocab.js';
 import { fmt, formatValue } from './values.js';
 import { conditionText, docToOps, layersOf } from './ops.js';
+import { bareBones, effectiveCoat, effectiveLayer, effectiveOutfit, outfitsOf, wornOutfit } from './doc.js';
 import { boxes } from './runtime.js';
 
 const box = (b) => (b ? `box ${fmt(b[0])},${fmt(b[1])} to ${fmt(b[2])},${fmt(b[3])}` : '');
@@ -27,6 +28,47 @@ export function fileText(doc, { title, version, updated, urls }) {
   walk(null, 0);
   if (!doc.nodes.length) L.push('(none yet)');
   L.push('');
+  // Draw order: layers first (back to front), then the tree order inside each layer.
+  const layers = doc.layers ?? [];
+  if (layers.length) {
+    const byName = new Map(doc.nodes.map((n) => [n.name, n]));
+    const drawn = doc.nodes.filter((n) => n.type !== 'group' && n.type !== 'bone');
+    const on = (l) => drawn.filter((n) => effectiveLayer(doc, n.name, byName) === l).map((n) => n.name);
+    L.push(`DRAW LAYERS (${layers.length}, back to front; a part is on its own layer or its nearest parent's)`);
+    const loose = on('');
+    if (loose.length) L.push(`- (no layer, under all): ${loose.join(' ')}`);
+    for (const l of layers) {
+      const names = on(l.name);
+      L.push(`- ${l.name}${l.visible === false ? ' (hidden)' : ''}${l.opacity !== undefined ? ` (opacity ${fmt(l.opacity)})` : ''}: ${names.length > 14 ? `${names.slice(0, 14).join(' ')} ... (${names.length} parts)` : names.join(' ') || '(empty)'}`);
+    }
+    L.push('');
+  }
+  // Coats and outfits: the bare body, its skin, and the clothes of each outfit.
+  const coated = doc.nodes.some((n) => n.props.coat && n.props.coat !== 'none');
+  const outfits = outfitsOf(doc);
+  if (coated || outfits.length) {
+    const byName = new Map(doc.nodes.map((n) => [n.name, n]));
+    const drawnParts = doc.nodes.filter((n) => n.type !== 'group' && n.type !== 'bone');
+    const tops = (list) => list.filter((n) => !n.parent || !list.some((x) => x.name === n.parent)).map((n) => n.name);
+    const groupsOf = (pred) => tops(doc.nodes.filter((n) => pred(n.name) && (n.type === 'group' || drawnParts.includes(n))));
+    L.push('COATS (inside each draw layer: base < skin < clothes)');
+    for (const c of ['base', 'skin', 'clothes']) {
+      const names = groupsOf((nm) => (effectiveCoat(doc, nm, byName) === c || (c === 'base' && effectiveCoat(doc, nm, byName) === 'none')) && !effectiveOutfit(doc, nm, byName));
+      if (names.length) L.push(`- ${c}${c === 'base' ? ' (the bare body)' : c === 'skin' ? ' (skin colours, face)' : ' (worn always)'}: ${names.slice(0, 30).join(' ')}`);
+    }
+    if (outfits.length) {
+      const worn = wornOutfit(doc);
+      L.push(`OUTFITS (wear:NAME puts one on, wear:none takes them off; worn now: ${worn || 'none'})`);
+      for (const o of outfits) L.push(`- ${o}: ${groupsOf((nm) => effectiveOutfit(doc, nm, byName) === o).slice(0, 30).join(' ')}`);
+    }
+    L.push(`Pictures: ${urls.board}?coats=base (bare body, grey) | ?coats=base,skin | ?wear=NAME`);
+    L.push('');
+  }
+  const bare = bareBones(doc);
+  if (bare.length) {
+    L.push(`BONES WITH NOTHING DRAWN ON THEM (${bare.length}): ${bare.join(' ')}. Draw each with part:BONE,name=...,shape=capsule,thick=PX,fill=...`);
+    L.push('');
+  }
   L.push(`ANIMATIONS (${doc.anims.length})`);
   for (const a of doc.anims) {
     L.push(`- ${a.name}: ${fmt(a.dur)}s, ${a.loop}. Frames: ${urls.anim(a.name)}`);

@@ -152,6 +152,20 @@ form.inline { display: inline; }
 .draw-grid img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #fff; }
 .draw-grid figcaption { font-size: .84rem; color: var(--muted); margin-top: 6px; }
 .rows { padding-left: 22px; }
+.sheets { display: grid; gap: 14px; align-content: start; }
+.sheets canvas { display: block; width: 100%; height: auto; }
+.sheet-step { margin-top: 28px; }
+.skeleton-first { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 28px; align-items: start; margin: 22px 0 28px; }
+.skeleton-first figure { margin: 0; }
+.skeleton-first svg { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #fff; }
+.skeleton-first figcaption { font-size: .84rem; color: var(--muted); margin-top: 6px; }
+.skeleton-first h2 { font-size: 1.2rem; margin-top: 0; }
+.bones { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.bones th, .bones td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.layers { padding-left: 20px; margin: 0 0 8px; }
+.layers li { padding: 2px 0; }
+.layer-tag { background: #ffe3f1; }
+.controls .coats, .controls .outfits { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .styles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 18px 0 8px; }
 .style { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); text-decoration: none; }
 .style span { font-size: .84rem; color: var(--muted); }
@@ -172,7 +186,7 @@ form.inline { display: inline; }
   .top nav a:nth-child(n+3) { display: none; } /* footer links them too */
 }
 @media (max-width: 900px) {
-  .drawn-in, .draw-grid, .import-grid { grid-template-columns: 1fr; }
+  .drawn-in, .draw-grid, .import-grid, .skeleton-first { grid-template-columns: 1fr; }
   .styles { grid-template-columns: 1fr 1fr; }
   .drawn-fig img + img { position: static; width: 60%; margin: 12px auto 0; display: block; }
   .hero-in, .pair, .project-grid { grid-template-columns: 1fr; }

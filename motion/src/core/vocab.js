@@ -2,10 +2,10 @@
 // pages all read these tables. Shared with the browser as it is, so keep it free of Node APIs.
 
 export const BRAND = 'LAP Motion';
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export const LIMITS = {
-  link: 8000, ops: 160, nodes: 600, anims: 100, tracks: 600, keys: 400, machines: 8, layers: 12, states: 120,
+  link: 8000, ops: 160, nodes: 600, anims: 100, tracks: 600, keys: 400, machines: 8, layers: 12, drawLayers: 40, states: 120,
   inputs: 60, transitions: 300, listeners: 80, binds: 120, constraints: 80, events: 200, pts: 400,
   board: { min: 16, max: 4096 }, dur: 120, text: 400, name: 40, docBytes: 1_000_000, history: 60,
   // An agent posting with a key (or through an MCP) is not limited by URL length.
@@ -36,7 +36,10 @@ export const PROPS = {
   scale_y: { kind: 'num', def: 1 },
   opacity: { kind: 'num', def: 1, min: 0, max: 1 },
   visible: { kind: 'bool', def: true },
-  behind: { kind: 'bool', def: false, about: 'draw behind the parent (ears behind a head, an arm behind a body)' },
+  behind: { kind: 'bool', def: false, about: 'draw behind the parent, inside the same draw layer (ears behind a head)' },
+  coat: { kind: 'enum', def: 'none', values: ['none', 'base', 'skin', 'clothes'], about: 'base = the bare body, skin = its colours and face, clothes = worn over it; in a draw layer base < skin < clothes. Children take their parent\'s' },
+  outfit: { kind: 'ref', def: '', about: 'the outfit this part belongs to (children too); wear:NAME shows that outfit and hides the others' },
+  layer: { kind: 'ref', def: '', about: 'the draw layer this part and its children are on (layer:NAME makes one; a new name is added on top); parts without one take their parent layer' },
   offset_x: { kind: 'num', def: 0, about: 'moves the drawing away from the pivot (a limb hangs from its joint: offset_y = half its length)' },
   offset_y: { kind: 'num', def: 0 },
   width: { kind: 'num', def: 100, min: 0, max: 20000 },
@@ -73,7 +76,7 @@ export const PROPS = {
   wrap: { kind: 'num', def: 0, min: 0, max: 20000, about: 'break text into lines no wider than this (px, 0 = never)' },
 };
 
-const COMMON = ['x', 'y', 'rotation', 'scale_x', 'scale_y', 'opacity', 'visible', 'behind', 'clip'];
+const COMMON = ['x', 'y', 'rotation', 'scale_x', 'scale_y', 'opacity', 'visible', 'behind', 'clip', 'layer', 'coat', 'outfit'];
 const FX = ['shadow_x', 'shadow_y', 'shadow_blur', 'shadow_color', 'blur'];
 const PAINT = ['fill', 'stroke', 'stroke_width', 'cap', 'join', 'offset_x', 'offset_y', 'trim_start', 'trim_end', 'dash_on', 'dash_off', 'dash_offset', ...FX, 'skin'];
 export const TYPE_PROPS = {
@@ -142,6 +145,10 @@ export const PRESETS = {
 // The op list, in the order the guide shows it. params: name -> short description.
 export const OPS = {
   board: { vi: 'Khung hình', target: 'none', params: { name: 'title', size: 'W/H px', bg: 'colour or none' }, example: 'board:name=Hello,size=500/500,bg=cream' },
+  skeleton: { vi: 'Bộ xương', target: 'template', params: { at: 'X/Y of the feet', height: 'px, feet to head top', build: 'human: mascot|kid|adult', facing: 'front|right|left', segments: 'snake: 3..24', name: 'root group (Char)', prefix: 'names of a second character', body: '1 = simple shapes to start from' }, example: 'skeleton:human,at=250/480,height=420,build=mascot' },
+  part: { vi: 'Vẽ lên xương', target: 'bone', params: { name: 'part name', shape: 'capsule|ellipse|rect|path', thick: 'px across', over: 'px past each joint', pts: 'path: x/y|..., x along the bone', '+': 'fill, stroke, layer...' }, example: 'part:ElbowL,name=ForearmL,shape=capsule,thick=34,fill=skin,stroke=ink' },
+  wear: { vi: 'Mặc đồ', target: 'outfit', params: {}, example: 'wear:School' },
+  layer: { vi: 'Lớp vẽ', target: 'name', params: { above: 'another layer', below: 'another layer', to: 'front | back', visible: '0 | 1', opacity: '0..1', rename: 'new name' }, example: 'layer:ArmR,below=Body' },
   add: { vi: 'Thêm', target: 'type', params: { name: 'unique name', parent: 'parent name' }, example: 'add:ellipse,name=Head,at=250/200,size=160/150,fill=skin' },
   set: { vi: 'Sửa', target: 'node', params: {}, example: 'set:Head,fill=f2c6a0,stroke=ink,stroke_width=4' },
   delete: { vi: 'Xóa', target: 'name', params: { kind: 'node (default) | anim | machine | state | input | go | on | bind' }, example: 'delete:Hat' },
@@ -153,6 +160,8 @@ export const OPS = {
   key: { vi: 'Khóa hình', target: 'anim', params: { ease: 'default ease', 'T=V': 'time in seconds = value, ~ease after a value' }, example: 'key:Blink,EyeL.scale_y,0=1,3.8=1,3.9=0.1~linear,4=1' },
   unkey: { vi: 'Bỏ khóa', target: 'anim', params: { at: 'one time only' }, example: 'unkey:Blink,EyeL.scale_y' },
   preset: { vi: 'Chuyển động có sẵn', target: 'preset', params: { node: 'node', anim: 'animation (made if missing)' }, example: 'preset:blink,node=Eyes,anim=Blink' },
+  gait: { vi: 'Dáng đi', target: 'anim', params: { type: 'walk|run|fly|slither', skeleton: 'found from the bones', prefix: 'skeleton prefix', dur: 's per cycle', stride: 'px', lift: 'px', bob: 'px' }, example: 'gait:Walk,type=walk,dur=0.8' },
+  spring: { vi: 'Lắc theo quán tính', target: 'anim', params: { node: 'first bone of a chain', stiff: '0..1', damp: '0..1', amount: '0..3' }, example: 'spring:Walk,node=Tail1,stiff=0.4' },
   machine: { vi: 'State machine', target: 'name', params: {}, example: 'machine:Main' },
   input: { vi: 'Đầu vào', target: 'machine', params: { type: 'bool | number | trigger', value: 'start value' }, example: 'input:Main,talk,type=bool' },
   state: { vi: 'Trạng thái', target: 'machine', params: { anim: 'animation', layer: 'layer name (default base)', speed: 'play speed', blend: 'input:Anim@value|Anim@value', entry: '1 = start here', enter: 'event fired when the state starts' }, example: 'state:Main,Talk,anim=Talk,layer=mouth' },
@@ -163,4 +172,4 @@ export const OPS = {
   event: { vi: 'Sự kiện', target: 'anim', params: { at: 'seconds', name: 'event name' }, example: 'event:Wave,at=0.3,name=hello' },
 };
 export const OP_NAMES = Object.keys(OPS);
-export const DELETE_KINDS = ['node', 'anim', 'machine', 'state', 'input', 'go', 'on', 'bind', 'constraint', 'event'];
+export const DELETE_KINDS = ['node', 'anim', 'machine', 'state', 'input', 'go', 'on', 'bind', 'constraint', 'event', 'layer'];

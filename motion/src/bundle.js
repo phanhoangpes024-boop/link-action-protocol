@@ -3,15 +3,15 @@
 import { readFileSync } from 'node:fs';
 
 const FILES = [
-  ['vocab', './core/vocab.js'], ['values', './core/values.js'], ['ops', './core/ops.js'],
+  ['vocab', './core/vocab.js'], ['values', './core/values.js'], ['doc', './core/doc.js'],
   ['runtime', './core/runtime.js'], ['svg', './core/svg.js'], ['player', '../public/js/player.js'],
 ];
 
 const ELEMENT = `
 const { Player } = __player;
-const { normalize } = __ops;
-/** <lap-motion src="https://.../p/ID/project.json" machine="Main" transparent></lap-motion>
- *  el.set('talk', true), el.fire('wave'), el.inputs; state machine events arrive as 'lapmotion' DOM events. */
+const { normalize } = __doc;
+/** <lap-motion src="https://.../p/ID/project.json" machine="Main" outfit="School" transparent></lap-motion>
+ *  el.set('talk', true), el.fire('wave'), el.wear('School'), el.inputs; machine events arrive as 'lapmotion' DOM events. */
 class LapMotion extends HTMLElement {
   connectedCallback() {
     if (this.player || !this.getAttribute('src')) return;
@@ -26,11 +26,13 @@ class LapMotion extends HTMLElement {
     svg.style.display = 'block';
     svg.style.width = '100%';
     svg.style.height = 'auto';
+    if (this.hasAttribute('outfit')) this.player.wear(this.getAttribute('outfit'));
     this.dispatchEvent(new CustomEvent('ready'));
     return this.player;
   }
   set(name, value) { return this.player?.machine?.set(name, value) ?? false; }
   fire(name) { return this.player?.machine?.fire(name) ?? false; }
+  wear(name) { return this.player?.wear(name); }
   get inputs() { return { ...(this.player?.machine?.inputs ?? {}) }; }
 }
 if (!customElements.get('lap-motion')) customElements.define('lap-motion', LapMotion);
