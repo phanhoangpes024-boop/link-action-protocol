@@ -3,13 +3,24 @@ import { BRAND, COLORS, EASES, EVENTS, INPUT_TYPES, LIMITS, LOOPS, OPS, PRESETS,
 import { DRAWN, SAMPLES } from './samples.js';
 import { BODY_ROWS, CLOTHES_ROWS, STYLES } from './core/rig.js';
 import { GAITS, SKELETONS } from './core/skeleton.js';
+import { parseOps } from './core/ops.js';
 
 export const ACTIONS = { create: 'project.create', edit: 'project.edit', read: 'project.read', run: 'machine.run' };
 
 /** A link with ops, keeping ; : , = / | readable so agents can copy the format. */
-export function opsUrl(path, ops) {
-  return `${path}?ops=` + encodeURIComponent(ops).replace(/%3B/g, ';').replace(/%3A/g, ':').replace(/%2C/g, ',').replace(/%3D/g, '=').replace(/%2F/g, '/').replace(/%7C/g, '|').replace(/%40/g, '@').replace(/%3E/g, '>').replace(/%21/g, '!').replace(/%7E/g, '~');
+export function opsUrl(path, ops, { steps = parseOps(ops).length, ops_length = ops.length, version } = {}) {
+  const query = new URLSearchParams();
+  if (steps) query.set('steps', steps);
+  if (ops_length) query.set('ops_length', ops_length);
+  if (version !== undefined) query.set('version', version);
+  return `${path}?${query.size ? query + '&' : ''}ops=` + encodeURIComponent(ops).replace(/%3B/g, ';').replace(/%3A/g, ':').replace(/%2C/g, ',').replace(/%3D/g, '=').replace(/%2F/g, '/').replace(/%7C/g, '|').replace(/%40/g, '@').replace(/%3E/g, '>').replace(/%21/g, '!').replace(/%7E/g, '~');
 }
+
+const checkParams = {
+  steps: { type: 'integer', minimum: 1, maximum: LIMITS.ops, description: 'Expected number of ops. Put before ops to detect a truncated link.' },
+  ops_length: { type: 'integer', minimum: 1, maximum: LIMITS.link, description: 'Optional exact JavaScript string length of decoded ops. Put before ops to detect truncation inside the final step.' },
+};
+const versionParam = { type: 'integer', minimum: 1, description: 'Project version the edit was prepared against. Read it from file.txt before writing the link.' };
 
 // Examples on an existing project use the Ti sample: it opens for anyone (C-02), and editing it makes a copy.
 const EXAMPLE_PROJECT = SAMPLES.find((s) => s.id === 'ti').pid;
@@ -23,13 +34,13 @@ export function discovery(origin, updated) {
     {
       id: ACTIONS.create, kind: 'propose', risk: 'R1', profile: 'render',
       summary: 'Start a new animation project from steps: parts, animations, state machine. The page shows it playing; the person clicks Create and gets a private project link.',
-      url_template: origin + '/new{?ops}', params: { ops: opsParam }, resolve: { json: true },
+      url_template: origin + '/new{?steps,ops_length,ops}', params: { ...checkParams, ops: opsParam }, resolve: { json: true },
       commit: { consent: 'interactive', idempotency: true }, receipt, examples: createExamples,
     },
     {
       id: ACTIONS.edit, kind: 'propose', risk: 'R1', profile: 'render',
       summary: 'Change a project: the page plays it before and after; Apply makes a new version, and the receipt can undo it. An agent with a grant from the owner can apply directly.',
-      url_template: origin + '/p/{project}/edit{?ops}', params: { project: projectParam, ops: opsParam }, resolve: { json: true },
+      url_template: origin + '/p/{project}/edit{?steps,ops_length,version,ops}', params: { project: projectParam, ...checkParams, version: versionParam, ops: opsParam }, resolve: { json: true },
       commit: { consent: 'interactive', idempotency: true }, receipt,
       examples: [{ utterance: 'Make the character blink faster', url: origin + opsUrl(`/p/${EXAMPLE_PROJECT}/edit`, 'preset:blink,node=Eyes,anim=Blink,every=2') }],
       undo: { action: ACTIONS.edit },
@@ -79,13 +90,14 @@ function guideText(origin, updated) {
     'You write the link; the person opens it and watches the result play. Nothing changes until they click Create or Apply. Check your link first with &lap=json (problems come with a corrected link).',
     '',
     'LINKS',
+    ...Object.entries({ ...checkParams, version: versionParam }).map(([name, p]) => `${name}: ${p.description}`),
     `New project: ${origin}/new?ops=STEP;STEP;...  -> the person clicks Create and gets a project link ${origin}/p/ID`,
     `Change a project: ${origin}/p/ID/edit?ops=STEP;STEP  -> plays before and after; Apply makes a new version, undo on the receipt.`,
     `Read a project: ${origin}/p/ID/file.txt (parts with positions and boxes, animations, machines, and the ops that rebuild it)`,
     `See it: ${origin}/p/ID/board.png (start pose), ${origin}/p/ID/anim/NAME.png (8 frames), ${origin}/p/ID/machine/NAME.png?do=0.3:talk=1|1.5:wave (frames of a run; .txt for the trace)`,
     `Pictures of a link before it exists: ${origin}/new/board.png?ops=... and ${origin}/new/anim/NAME.png?ops=... (same for /p/ID/edit/...).`,
-    `Animated preview: add /preview.json to the new, edit or project path; preserve ops. Optional machine, do (timed inputs) and duration (3, 4 or 5 seconds). Returns an animated PNG in image (base64) and timed transitions/events. In LAP MCP call lap_preview with the original link and script.`,
-    `Agents with a key: the owner clicks "Tạo khóa cho agent" on the project page and gives you a key. POST the edit link itself (${origin}/p/ID/edit?ops=...) or ${origin}/p/ID/apply with Authorization: Bearer KEY (JSON {"ops": "...", "version": N} in the body works too) -> 201 receipt JSON with undo_url. A post may carry ${LIMITS.post.ops} steps and ${LIMITS.post.chars} characters. Without a key, hand the person the link.`,
+    'LAP MCP lap_preview takes the original link and timed inputs. It returns a 3–5 second clip and transition times.',
+    `With a key from the project owner, POST the edit link or ${origin}/p/ID/apply (JSON {"ops":"...","version":N}) with Authorization: Bearer KEY for a receipt with undo_url. POST limit: ${LIMITS.post.ops} steps, ${LIMITS.post.chars} characters. Otherwise give the person the link.`,
     '',
     'STEP FORMAT: op:target,key=value,...  Values with , ; or " go in double quotes. Names: letters, digits, _ (start with a letter), unique in the project.',
     'Coordinates: pixels, x right, y down. Every part has a pivot at x/y inside its parent (board: from the top-left). Rotation (degrees, clockwise) and scale turn around the pivot. offset=dx/dy moves the drawing away from the pivot.',

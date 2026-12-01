@@ -10,6 +10,7 @@ export const MCP_DOWNLOAD = '/downloads/lap-mcp.mjs';
 const fileSize = (() => { try { return Math.round(statSync(MCP_FILE).size / 1024); } catch { return null; } })();
 const arrow = '<svg class="ui-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-5-5 5 5-5 5"/></svg>';
 const SOURCE = 'https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/mcp';
+const CODEX_CMD = 'codex mcp add lap --url https://linkactionprotocol.com/mcp/server';
 
 const T = {
   vi: {
@@ -71,6 +72,7 @@ const T = {
       'Mọi website trong <a href="/directory">danh bạ</a>, và mọi nơi thêm LAP về sau, không cần cập nhật gì.',
     ],
     installH: 'Cài trong một phút: từ xa hoặc trên máy',
+    codex: { copy: 'Chép lệnh cài Codex', done: 'Đã chép', try: 'Mở một phiên Codex mới và thử hỏi “Dùng lap_site xem LAP Motion có những tác vụ nào.”' },
     install: [
       'Claude trên web hoặc điện thoại (không cần cài gì): <b>Settings › Connectors › Add custom connector</b>, dán <code>https://linkactionprotocol.com/mcp/server</code>. Bản chạy từ xa này chỉ với tới các site công khai và không giữ khóa: muốn AI tự áp dụng thì bạn đưa khóa ngay trong cuộc trò chuyện.',
       `Trên máy: tải <a href="${MCP_DOWNLOAD}" download>lap-mcp.mjs</a> (một file, không cần <code>npm install</code>). Bản này với tới cả plugin trên máy (Blender, Krita) và nhớ khóa giúp bạn.`,
@@ -146,6 +148,7 @@ const T = {
       'Every site in the <a href="/directory">directory</a>, and every place that adds LAP later, with nothing to update.',
     ],
     installH: 'Install in a minute: hosted or on your computer',
+    codex: { copy: 'Copy the Codex install command', done: 'Copied', try: 'Start a new Codex session and ask “Use lap_site to list the actions available on LAP Motion.”' },
     install: [
       'Claude on the web or on a phone (nothing to install): <b>Settings › Connectors › Add custom connector</b> and paste <code>https://linkactionprotocol.com/mcp/server</code>. This hosted server reaches public sites only and keeps no keys: to let the AI commit, give it the key in the chat.',
       `On your computer: download <a href="${MCP_DOWNLOAD}" download>lap-mcp.mjs</a> (one file, no <code>npm install</code>). It also reaches plugins on your computer (Blender, Krita) and remembers keys for you.`,
@@ -190,7 +193,9 @@ export function mcpPage(ctx) {
     <section id="levels"><h2>${t.levelsH}</h2><ul>${t.levels.map((x) => `<li>${x}</li>`).join('')}</ul><p>${t.levelsNote}</p></section>
     <section id="tools"><h2>${t.toolsH}</h2><div class="table-scroll"><table><tbody>${t.tools.map(([n, d]) => `<tr><th scope="row"><code>${n}</code></th><td>${d}</td></tr>`).join('')}</tbody></table></div></section>
     <section id="works"><h2>${t.worksH}</h2><ul>${t.works.map((x) => `<li>${x}</li>`).join('')}</ul></section>
-    <section id="install"><h2>${t.installH}</h2><ol class="bl-install">${t.install.map((x) => `<li>${x}</li>`).join('')}</ol></section>
+    <section id="install"><h2>${t.installH}</h2><ol class="bl-install">
+      <li><strong>Codex</strong><br><code id="codex-install">${CODEX_CMD}</code><br><button type="button" data-copy="codex-install" data-done="${t.codex.done}"><span>${t.codex.copy}</span></button><br>${t.codex.try}</li>
+      ${t.install.map((x) => `<li>${x}</li>`).join('')}</ol></section>
     <section id="never"><h2>${t.neverH}</h2><ul>${t.never.map((x) => `<li>${x}</li>`).join('')}</ul></section>
   </article></div>
 </div>`;
@@ -198,5 +203,5 @@ export function mcpPage(ctx) {
     { '@type': 'SoftwareApplication', name: 'LAP MCP', applicationCategory: 'DeveloperApplication', operatingSystem: 'Node.js 18+', softwareVersion: VERSION, downloadUrl: `${base}${MCP_DOWNLOAD}`, url: pageUrl(base, '/mcp', lang), description: t.lead, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, author: { '@id': ids(base).person } },
     breadcrumb(base, lang, [['LAP', '/'], ['MCP', '/mcp']]),
   ];
-  return layout(ctx, { title: t.title, description: t.lead, active: '/mcp', jsonld, body, head: HEAD });
+  return layout(ctx, { title: t.title, description: t.lead, active: '/mcp', jsonld, body: body + '<span id="copy-status" class="sr-only" role="status"></span><script type="module" src="/js/showcase.js"></script>', head: HEAD });
 }

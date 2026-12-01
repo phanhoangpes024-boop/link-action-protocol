@@ -808,7 +808,13 @@ const HANDLERS = {
       a.tracks = a.tracks.filter((t) => !(t.node === nodeName && t.prop === prop));
       a.tracks.push({ node: nodeName, prop, keys });
     }
-    ctx.change(`Chuyển động ${kind} cho ${nodeName} trong ${a.name}`);
+    if (kind === 'blink' && p.has('every')) {
+      // Replacing a blink can shorten its loop, while independent tracks and events still need their time.
+      a.dur = Math.max(d, ...a.tracks.map(t => t.keys.at(-1)?.t ?? 0), ...(a.events ?? []).map(event => event.t));
+    }
+    ctx.change(kind === 'blink'
+      ? `Chớp mắt · ${nodeName} · chu kỳ ${fmt(a.dur)} giây`
+      : `Chuyển động ${kind} cho ${nodeName} trong ${a.name}`);
   },
 
   // Motion from the skeleton: a gait cycle with planted feet (two-bone IK), keys you can edit afterwards.
@@ -914,10 +920,17 @@ const HANDLERS = {
       if (type === 'number' && !Number.isFinite(value)) return ctx.issue('invalid_param', 'value must be a number', { value: raw });
     }
     const old = m.inputs.find((x) => x.name === name);
+    const label = p.get('label')?.trim();
+    if (label && label.length > 80) return ctx.issue('out_of_range', 'label is at most 80 characters');
     if (old) Object.assign(old, { type, value });
     else {
       if (m.inputs.length >= LIMITS.inputs) return ctx.issue('out_of_range', `at most ${LIMITS.inputs} inputs`);
       m.inputs.push({ name, type, value });
+    }
+    if (p.has('label')) {
+      const input = old ?? m.inputs.at(-1);
+      if (label) input.label = label;
+      else delete input.label;
     }
     ctx.change(`Đầu vào ${name} (${type}) cho ${mName}`);
   },
@@ -1286,7 +1299,7 @@ export function docToOps(doc) {
   }
   for (const m of doc.machines) {
     lines.push(`machine:${m.name}`);
-    for (const i of m.inputs) lines.push(`input:${m.name},${i.name},type=${i.type}${i.type !== 'trigger' && i.value ? `,value=${i.type === 'bool' ? 1 : i.type === 'text' ? formatValue('text', i.value) : fmt(i.value)}` : ''}`);
+    for (const i of m.inputs) lines.push(`input:${m.name},${i.name},type=${i.type}${i.type !== 'trigger' && i.value ? `,value=${i.type === 'bool' ? 1 : i.type === 'text' ? formatValue('text', i.value) : fmt(i.value)}` : ''}${i.label ? `,label=${quote(i.label)}` : ''}`);
     for (const s of m.states) {
       const ps = [];
       if (s.layer !== 'base') ps.push(`layer=${s.layer}`);

@@ -1,5 +1,5 @@
 // Server-rendered pages. People mostly watch and approve here; agents work through links and read pages.
-import { BRAND, TYPES } from './core/vocab.js';
+import { BRAND, inputLabel, TYPES } from './core/vocab.js';
 import { fmt } from './core/values.js';
 import { apply as applyOps, conditionText, emptyDoc, layersOf } from './core/ops.js';
 import { poseSvg } from './core/svg.js';
@@ -93,28 +93,82 @@ function issuesHtml(r, fixedUrl) {
 
 function changesHtml(changes) {
   if (!changes.length) return '';
-  const max = 40;
-  return `<section class="changes"><h2>Các bước (${changes.length})</h2><ol>${changes.slice(0, max).map((c) => `<li>${e(c)}</li>`).join('')}</ol>${changes.length > max ? `<p class="small">và ${changes.length - max} bước nữa.</p>` : ''}</section>`;
+  return `<details class="changes"><summary>Xem đủ ${changes.length} bước</summary><ol>${changes.map(c => `<li>${e(c)}</li>`).join('')}</ol></details>`;
+}
+
+function editRequest({ base, project, preview, sample, doc }) {
+  const url = `${base}/p/${project.id}`;
+  const context = [
+    `Dự án LAP Motion phiên bản ${project.version}: ${url}`,
+    `Đọc dữ liệu dự án tại ${url}/file.txt và hướng dẫn tại ${base}/llms.txt.`,
+    ...(preview ? [`Bản sửa đang xem: ${preview}`, 'Hãy đưa toàn bộ thay đổi của bản đang xem và góp ý mới vào cùng một link sửa trên phiên bản gốc.'] : []),
+    'Trả về một link sửa để mình xem trước và xác nhận. Đặt số bước và phiên bản trước ops trong link.',
+  ].join('\n');
+  return `<details class="card edit-request" data-edit-request>
+    <summary>${preview ? 'Nhờ AI chỉnh tiếp' : sample ? 'Nhờ AI sửa mẫu này' : 'Nhờ AI sửa'}</summary>
+    ${sample ? '<p class="small">Khi xác nhận, bản sửa sẽ được lưu thành bản sao của bạn.</p>' : ''}
+    <label>Phần muốn sửa <select data-edit-target><option value="">Cả dự án</option>${doc.anims.map(a => `<option value="Hoạt ảnh ${e(a.name)}">Hoạt ảnh · ${e(a.name)}</option>`).join('')}${doc.nodes.map(n => `<option value="Bộ phận ${e(n.name)}">Bộ phận · ${e(n.name)}</option>`).join('')}</select></label>
+    <label>Bạn muốn đổi gì? <textarea rows="3" maxlength="2000" data-edit-message placeholder="Ví dụ, cho nhân vật chớp mắt mỗi 2 giây"></textarea></label>
+    <button type="button" class="btn" data-edit-copy>Chép yêu cầu cho AI</button>
+    <p class="small" role="status" data-edit-status>Dán vào trợ lý bạn đang dùng, rồi mở link xem trước mà trợ lý gửi lại.</p>
+    <textarea hidden readonly rows="5" aria-label="Yêu cầu hoàn chỉnh" data-edit-output></textarea>
+    <pre hidden data-edit-context>${e(context)}</pre>
+  </details>`;
+}
+
+function animationReview(before, after) {
+  const previous = new Map(before.anims.map(a => [a.name, a]));
+  const machineMotions = new Set();
+  for (const machine of after.machines) {
+    const oldMachine = before.machines.find(m => m.name === machine.name);
+    const oldStates = new Map(oldMachine?.states.map(state => [state.name, state]));
+    for (const state of machine.states) {
+      if (state.anim && JSON.stringify(oldStates.get(state.name)) !== JSON.stringify(state)) machineMotions.add(state.anim);
+    }
+  }
+  return after.anims.flatMap(a => {
+    const old = previous.get(a.name);
+    const animationChanged = JSON.stringify(a) !== JSON.stringify(old);
+    if (!animationChanged && !machineMotions.has(a.name)) return [];
+    const duration = old && old.dur !== a.dur ? ` từ ${fmt(old.dur)} ${a.dur > old.dur ? 'lên' : 'xuống'} ${fmt(a.dur)} giây` : '';
+    const name = a.name === 'Blink' ? 'Chớp mắt' : a.name === 'Roar' || a.name === 'Fire' ? 'Phun lửa' : a.name;
+    const summary = !old ? `Thêm ${name} · ${fmt(a.dur)} giây` : duration ? `${name} · ${a.loop === 'loop' ? 'chu kỳ' : 'thời lượng'}${duration}`
+      : animationChanged ? `Đã chỉnh hoạt ảnh ${name}` : `Đã chỉnh trạng thái dùng hoạt ảnh ${name}`;
+    return [{ id: a.name, name, summary, animationChanged }];
+  });
 }
 
 /** The preview for /new and /p/ID/edit. */
-export function previewPage({ mode, project, r, before, after, opsText, form, fixedUrl, sample }) {
+export function previewPage({ mode, project, r, before, after, opsText, form, fixedUrl, sample, base, canonical }) {
   const isNew = mode === 'new';
   const title = isNew ? `Xem trước: ${after.board.name}` : `Xem trước thay đổi · ${project.doc.board.name}`;
   const ok = !r.issues.length && r.steps.length;
+  const review = before ? animationReview(before, after) : [];
   const commit = !ok ? '' : `<form class="commit" method="post" action="${e(form.action)}">
     <input type="hidden" name="ops" value="${e(opsText)}"><input type="hidden" name="token" value="${e(form.token)}"><input type="hidden" name="idem" value="${e(form.idem)}">${form.version !== undefined ? `<input type="hidden" name="version" value="${e(form.version)}">` : ''}
-    <button class="btn primary" type="submit">${e(form.label)}</button>${isNew ? ' <button class="btn ghost" type="button" hidden data-save-copy>Lưu và chép link</button>' : ''}<span class="small">${e(form.hint)}</span></form>`;
-  const stages = isNew ? stage('after', { label: 'Kết quả', big: true }) : `<div class="pair">${stage('before', { label: `Bây giờ (phiên bản ${project.version})`, controls: false })}${stage('after', { label: 'Sau khi áp dụng' })}</div>`;
+    <button class="btn primary" type="submit"${isNew ? '' : ' name="return_to" value="project"'}>${e(form.label)}</button>${isNew ? ' <button class="btn ghost" type="button" hidden data-save-copy>Lưu và chép link</button>' : ''}<span class="small">${e(form.hint)}</span></form>`;
+  const stages = isNew ? stage('after', { label: 'Kết quả', big: true }) : `<section class="review" data-review>
+    <div class="review-tools" hidden>
+      <div class="review-switch" role="group" aria-label="So sánh"><button class="btn" type="button" data-side="before" aria-pressed="false">Trước</button><button class="btn" type="button" data-side="after" aria-pressed="true">Sau</button></div>
+      ${review.filter(a => a.animationChanged).map(a => `<button class="btn" type="button" data-review-anim="${e(a.id)}">Thử ${e(a.name.toLowerCase())}</button>`).join('')}
+      <button class="btn" type="button" data-review-live${review.some(a => a.animationChanged) ? '' : ' hidden'}>Thử cả dự án</button>
+      <button class="btn" type="button" data-review-pause>Tạm dừng</button>
+      <button class="btn" type="button" data-review-replay>Chạy lại</button>
+    </div>
+    ${stage('before', { label: `Trước · phiên bản ${project.version}`, big: true })}${stage('after', { label: 'Sau khi sửa', big: true })}
+  </section>`;
+  const inputs = [...new Set(after.machines.flatMap(m => m.inputs.filter(i => ['bool', 'trigger'].includes(i.type)).map(inputLabel)))];
   const body = `${top}<main class="wrap preview">
   <p class="eyebrow">${isNew ? 'Dự án mới' : sample ? 'Dự án mẫu · tạo bản sao có thay đổi' : `Dự án ${e(project.id)} · phiên bản ${project.version}`}</p>
   <h1>${e(title)}</h1>
-  <p class="lead">${isNew ? 'Đây là hoạt ảnh AI vừa dựng. <span data-unsaved>Chưa có gì được lưu.</span>' : 'Bên trái là dự án bây giờ, bên phải là sau khi áp dụng. Chưa có gì thay đổi.'} Bấm vào nhân vật, rê chuột hoặc dùng các nút để thử state machine.</p>
+  ${isNew ? `<p class="lead">${after.nodes.length} bộ phận · ${after.anims.length} hoạt ảnh${inputs.length ? ` · ${e(inputs.join(' · '))}` : ''}</p><p class="small" data-unsaved>Hoạt ảnh đang ở bản xem trước.</p>`
+    : `<p class="lead">${e(review[0]?.summary ?? r.changes[0] ?? 'So sánh bản hiện tại và bản sửa.')}</p>${review.length > 1 ? `<ul class="review-summary">${review.slice(1).map(a => `<li>${e(a.summary)}</li>`).join('')}</ul>` : ''}`}
   ${issuesHtml(r, fixedUrl)}
   ${stages}
   ${commit}
   ${ok && isNew ? '<p role="status" data-save-status></p>' : ''}
-  ${changesHtml(r.changes)}
+  ${!isNew ? editRequest({ base, project, preview: canonical, sample, doc: after }) : ''}
+  ${changesHtml(r.steps.map(step => step.text))}
   <script type="application/json" id="page-data">${json({ docs: { before, after } })}</script>
 </main>${foot}<script type="module" src="/js/page.js"></script>`;
   return layout({ title: `${title} · ${BRAND}`, body, noindex: true });
@@ -147,10 +201,9 @@ function machinesHtml(doc) {
     <ul class="gos">${m.gos.map((g) => `<li>${e(g.from === 'any' ? 'bất kỳ' : g.from)} → ${e(g.to)} ${g.when.length ? `khi <code>${e(g.when.map(conditionText).join(' và '))}</code>` : 'khi chạy xong'}</li>`).join('')}</ul></div>`).join('');
 }
 
-export function projectPage({ p, base, sample, grantKey, grants, flash }) {
+export function projectPage({ p, base, sample, grantKey, grants, flash, saved }) {
   const doc = p.doc;
   const url = `${base}/p/${p.id}`;
-  const ask = `Đây là dự án hoạt ảnh LAP Motion của mình: ${url} . Đọc ${url}/file.txt và hướng dẫn ${base}/llms.txt rồi giúp mình: `;
   const history = [...p.history].reverse().slice(0, 12).map((h) => {
     const r = p.receipts[h.rid];
     const canUndo = !sample && r && r.kind !== 'create' && r.status === 'committed' && p.version === r.version && p.snapshots[r.prev_version];
@@ -164,15 +217,19 @@ export function projectPage({ p, base, sample, grantKey, grants, flash }) {
   </section>`;
   const body = `${top}<main class="wrap project">
   ${flash ? `<p class="flash">${e(flash)}</p>` : ''}
+  ${saved ? `<div class="flash saved"><strong>${saved.kind === 'create' ? 'Đã lưu bản sao' : 'Đã áp dụng bản sửa'}</strong>
+    <a href="/p/${e(p.id)}/r/${e(saved.id)}">Biên nhận</a>
+    ${!sample && saved.kind !== 'create' && saved.status === 'committed' && p.snapshots[saved.prev_version]
+    ? `<form method="post" action="/p/${e(p.id)}/r/${e(saved.id)}/undo"><button class="btn small" type="submit">Hoàn tác</button></form>` : ''}</div>` : ''}
   <div class="project-head"><div><p class="eyebrow">${sample ? 'Dự án mẫu (chỉ xem; sửa sẽ tạo bản sao)' : `Dự án ${e(p.id)}`} · phiên bản ${p.version}</p><h1>${e(doc.board.name)}</h1><p class="small">${doc.nodes.length} phần · ${doc.anims.length} hoạt ảnh · ${doc.machines.length} state machine · cập nhật ${e(time(p.updated))}</p></div></div>
   <div class="project-grid">
     <div>${stage('doc', { label: doc.board.name, big: true })}
+      ${editRequest({ base, project: p, sample, doc })}
       <section class="card"><h2>Hoạt ảnh</h2>${doc.anims.length ? `<ul class="anims">${doc.anims.map((a) => `<li><button type="button" class="chip" data-anim="${e(a.name)}">${e(a.name)}</button> <span class="small">${fmt(a.dur)} giây · ${e(a.loop)}</span> <a class="small" href="/p/${e(p.id)}/anim/${encodeURIComponent(a.name)}.png">khung hình</a></li>`).join('')}</ul><p class="small">Bấm tên để xem riêng hoạt ảnh đó; bấm lại để quay về state machine.</p>` : '<p class="small">Chưa có hoạt ảnh.</p>'}</section>
       <section class="card"><h2>State machine</h2>${machinesHtml(doc)}</section>
     </div>
     <aside>
-      <section class="card ai"><h2>Nhờ AI sửa</h2><p class="small">Chép lời nhắn này, dán vào AI rồi nói thêm bạn muốn gì.</p><pre id="ask-text">${e(ask)}</pre><button class="btn small" type="button" data-copy="ask-text">Chép lời nhắn</button>
-        <p class="small links"><a href="/p/${e(p.id)}/file.txt">file.txt</a> · <a href="/p/${e(p.id)}/board.png">board.png</a> · <a href="/p/${e(p.id)}/project.json">project.json</a></p></section>
+      <section class="card"><h2>Tệp dự án</h2><p class="small links"><a href="/p/${e(p.id)}/file.txt">file.txt</a> · <a href="/p/${e(p.id)}/board.png">board.png</a> · <a href="/p/${e(p.id)}/project.json">project.json</a></p></section>
       <section class="card"><h2>Dùng ở nơi khác</h2>
         <p class="small">Dán đoạn này vào trang web bất kỳ. Nhân vật chạy luôn state machine; trang gọi <code>set</code>, <code>fire</code> và nghe sự kiện <code>lapmotion</code>.</p>
         <pre id="embed-code">${e(`<script type="module" src="${base}/js/lap-motion.js"></script>\n<lap-motion src="${url}/project.json"></lap-motion>`)}</pre>

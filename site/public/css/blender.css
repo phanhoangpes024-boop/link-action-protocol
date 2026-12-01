@@ -8,6 +8,9 @@
 .bl-install { counter-reset: n; list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
 .bl-install li { counter-increment: n; position: relative; padding: 12px 16px 12px 52px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .bl-install li::before { content: counter(n); position: absolute; left: 14px; top: 11px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--cobalt); color: #fff; font: 700 13px/1 var(--sans); }
+.bl-install li { min-width: 0; overflow-wrap: anywhere; }
+.bl-install code { white-space: normal; }
+.bl-install button { font: inherit; margin: 6px 0; cursor: pointer; }
 .bl-vocab { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; margin: 8px 0 0; }
 .bl-vocab dt { font-weight: 650; color: #1e2b36; margin: 0; }
 .bl-vocab dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }

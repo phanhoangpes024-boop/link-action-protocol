@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.1.1';
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const HOME = process.env.LAP_MCP_HOME || join(homedir(), '.lap-mcp');
 const KEYS = join(HOME, 'keys.json');
@@ -213,7 +213,10 @@ const handlers = {
     const options = new URLSearchParams({ duration: String(duration) });
     if (script !== undefined) options.set('do', script);
     if (machine !== undefined) options.set('machine', machine);
-    const original = u.search.slice(1).split('&').filter(s => new URLSearchParams(s).has('ops'));
+    const original = u.search.slice(1).split('&').filter(s => {
+      const param = new URLSearchParams(s);
+      return ['ops', 'steps', 'ops_length', 'version'].some(name => param.has(name));
+    });
     u.search = [...original, options.toString()].join('&');
     const r = await http(u.href, { headers: { Accept: 'application/json' } });
     if (!r.ok || !r.json) return fail(fromSite(u.origin, r.json?.error ? jsonText(r.json) : `Motion preview unavailable (HTTP ${r.status}).`));

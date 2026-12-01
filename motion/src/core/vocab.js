@@ -117,6 +117,12 @@ export const EASES = {
 export const DEFAULT_EASE = 'inout';
 export const LOOPS = { loop: 'repeat', once: 'play once and hold the last frame', pingpong: 'forwards then backwards' };
 export const INPUT_TYPES = { bool: 'true/false', number: 'a number', trigger: 'fires once', text: 'a line of text (bind it to a text part)' };
+const INPUT_LABELS = new Map(Object.entries({
+  fast: 'Bay nhanh', fire: 'Phun lửa', spout: 'Phun nước', eclipse: 'Tạo nhật thực',
+  twilight: 'Đổi ngày đêm', talk: 'Nói', wave: 'Vẫy tay', happy: 'Nhảy vui', walk: 'Đi bộ',
+  lookX: 'Nhìn ngang', lookY: 'Nhìn dọc', caption: 'Lời thoại', grab: 'Kẹp',
+}));
+export const inputLabel = (input) => input.label || INPUT_LABELS.get(input.name) || input.name;
 export const CONSTRAINTS = {
   ik: 'two-bone IK on a bone and its parent: the bone tip reaches the target (bend=1 or -1 picks the elbow side)',
   aim: 'turns the part so its +x axis points at the target (angle=DEGREES adds a turn)',
@@ -163,7 +169,7 @@ export const OPS = {
   gait: { vi: 'Dáng đi', target: 'anim', params: { type: 'walk|run|fly|slither', skeleton: 'found from the bones', prefix: 'skeleton prefix', dur: 's per cycle', stride: 'px', lift: 'px', bob: 'px' }, example: 'gait:Walk,type=walk,dur=0.8' },
   spring: { vi: 'Lắc theo quán tính', target: 'anim', params: { node: 'first bone of a chain', stiff: '0..1', damp: '0..1', amount: '0..3' }, example: 'spring:Walk,node=Tail1,stiff=0.4' },
   machine: { vi: 'State machine', target: 'name', params: {}, example: 'machine:Main' },
-  input: { vi: 'Đầu vào', target: 'machine', params: { type: 'bool | number | trigger', value: 'start value' }, example: 'input:Main,talk,type=bool' },
+  input: { vi: 'Đầu vào', target: 'machine', params: { type: 'bool | number | trigger | text', value: 'start value', label: 'optional display label, up to 80 characters' }, example: 'input:Main,talk,type=bool,label=Nói' },
   state: { vi: 'Trạng thái', target: 'machine', params: { anim: 'animation', layer: 'layer name (default base)', speed: 'play speed', blend: 'input:Anim@value|Anim@value', entry: '1 = start here', enter: 'event fired when the state starts' }, example: 'state:Main,Talk,anim=Talk,layer=mouth' },
   go: { vi: 'Chuyển trạng thái', target: 'machine', params: { when: 'condition, repeat for AND', fade: 'blend seconds', exit: '0..1 of the animation before it may leave' }, example: 'go:Main,Idle>Talk,when=talk,fade=0.15' },
   on: { vi: 'Bắt chuột', target: 'node or board', params: { machine: 'machine', fire: 'trigger', set: 'input:value', follow: 'inX/inY (move)', emit: 'event name' }, example: 'on:Body,click,fire=wave' },

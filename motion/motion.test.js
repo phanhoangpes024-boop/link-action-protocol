@@ -12,6 +12,7 @@ import { poseSvg } from './src/core/svg.js';
 import { fileText } from './src/core/text.js';
 import { OPS, PRESETS, PROPS, TYPE_PROPS } from './src/core/vocab.js';
 import { SAMPLES } from './src/samples.js';
+import { opsUrl } from './src/discovery.js';
 
 const origin = 'http://motion.test';
 const ajv = new Ajv2020({ allErrors: true, strict: false });
@@ -224,12 +225,45 @@ test('C-04 resolution JSON is valid, has corrected links, and carries pictures w
   const good = await (await req('/new?lap=json&ops=' + encodeURIComponent(SAMPLES[0].ops))).json();
   assert.ok(resolutionValid(good), JSON.stringify(resolutionValid.errors));
   assert.equal(good.status, 'ready');
-  assert.ok(good.next.some((n) => /\/new\/anim\/Talk\.png\?ops=/.test(n.url)));
+  assert.ok(good.next.some((n) => new URL(n.url).pathname === '/new/anim/Talk.png' && new URL(n.url).searchParams.has('ops')));
   const png = await req(good.next[0].url.replace(origin, ''));
   assert.equal(png.headers.get('content-type'), 'image/png');
   const empty = await (await req('/new?lap=json')).json();
   assert.ok(resolutionValid(empty));
   assert.equal(empty.status, 'needs_input');
+});
+
+test('checked links report missing steps and truncated values without offering to save', async () => {
+  const { req } = makeApp();
+  const intact = opsUrl('/new', 'add:ellipse,name=Ball;set:Ball,fill=orange');
+  const full = await (await req(intact + '&lap=json')).json();
+  assert.equal(full.status, 'ready');
+  for (const [path, message] of [[intact.split(';')[0], /1\/2 bước/], [intact.slice(0, -2), /độ dài dự kiến/]]) {
+    const html = await (await req(path)).text();
+    assert.match(html, message);
+    assert.doesNotMatch(html, /class="commit"/);
+    const result = await (await req(path + '&lap=json')).json();
+    assert.equal(result.status, 'invalid');
+    assert.ok(resolutionValid(result), JSON.stringify(resolutionValid.errors));
+    assert.match(result.issues[0].message, message);
+    assert.equal(result.next, undefined);
+  }
+  assert.equal((await (await req('/new?ops=add:ellipse,name=Ball&lap=json')).json()).status, 'ready');
+});
+
+test('blink preview reports the real shortened cycle and input labels survive editing and export', async () => {
+  const { req } = makeApp();
+  const fixture = S.ti;
+  const edit = opsUrl(`/p/${fixture.pid}/edit`, 'preset:blink,node=Eyes,anim=Blink,every=2', { version: 1 });
+  const html = await (await req(edit)).text();
+  assert.match(html, /chu kỳ từ 3\.6 xuống 2 giây/);
+  assert.match(html, /Nhờ AI chỉnh tiếp/);
+  const review = await (await req(edit.replace('version=1', 'version=2') + '&lap=json')).json();
+  assert.equal(review.status, 'invalid');
+  assert.equal(review.issues[0].code, 'changed');
+  const doc = build('machine:Main;input:Main,fast,type=bool,label=Bay vút;input:Main,fast,type=bool,value=1');
+  assert.equal(doc.machines[0].inputs[0].label, 'Bay vút');
+  assert.deepEqual(build(docToOps(doc).join(';')), doc);
 });
 
 test('create, edit, C-07 idempotency, C-08 stale preview, C-09 receipts, undo', async () => {

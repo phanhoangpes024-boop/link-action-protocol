@@ -124,6 +124,8 @@ test('lap_preview returns a playable clip and the transitions from the scripted 
   const newLink = motionBase + '/new?ops=add:ellipse,name=Ball;preset:jump,node=Ball,anim=Jump';
   const animation = await call('lap_preview', { url: newLink, duration: 3 });
   assert.equal(animation.structuredContent?.animation, 'Jump', textOf(animation));
+  const truncated = await call('lap_preview', { url: motionBase + '/new?steps=2&ops=add:ellipse,name=Ball' });
+  assert.equal(truncated.isError, true);
 });
 
 test('MCP handshake: protocol version, instructions and the advertised tools', async () => {

@@ -59,6 +59,11 @@ svg.board.hot { cursor: pointer; }
 .controls .num { display: inline-flex; align-items: center; gap: 6px; font-size: .86rem; font-weight: 600; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; }
 .controls .num input { width: 110px; accent-color: var(--teal); }
 .controls .status, .controls .solo { margin: 0; font-size: .8rem; color: var(--muted); font-family: var(--mono); }
+.controls button, .review-tools button { min-height: 44px; }
+.controls .toggle[aria-pressed]::before { content: ''; width: 24px; height: 14px; border-radius: 99px; background: radial-gradient(circle at 7px 50%, white 4px, transparent 5px), #68737e; }
+.controls .toggle[aria-pressed="true"]::before { background: radial-gradient(circle at 17px 50%, white 4px, transparent 5px), var(--teal-d); }
+.controls .trig { color: var(--teal-d); border-color: var(--teal); }
+.control-details, .touch-hint { margin: 0; color: var(--muted); font-size: .85rem; }
 
 /* Home */
 .hero { padding: 48px 0 26px; }
@@ -80,7 +85,7 @@ svg.board.hot { cursor: pointer; }
 .sample h3 a { color: var(--ink); text-decoration: none; }
 .sample p { margin: 0 0 6px; }
 .prompts { list-style: none; padding: 0; display: grid; gap: 10px; }
-.prompts code { display: block; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: .86rem; white-space: normal; }
+.prompts code { display: block; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: .86rem; white-space: normal; overflow-wrap: anywhere; }
 .why { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 26px; }
 .why h3 { margin: 0 0 6px; font-size: 1.02rem; }
 .why p { margin: 0; color: #3b4150; }
@@ -88,8 +93,21 @@ svg.board.hot { cursor: pointer; }
 /* Preview, project, receipt */
 .preview, .project, .receipt, .message { padding-top: 34px; }
 .preview h1, .project h1, .receipt h1, .message h1 { font-size: clamp(28px, 3.6vw, 40px); margin: 0 0 10px; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
 .preview .stage.big { max-width: 640px; }
+.review { max-width: 760px; }
+.review .stage.big { max-width: none; }
+.review-tools, .review-switch, .saved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.review-tools { margin-bottom: 12px; }
+.review-tools [aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.review .transport > button { display: none; }
+.review .transport:not(:has(select)) { display: none; }
+.review-summary { margin-top: 0; }
+.edit-request { max-width: 760px; }
+.edit-request summary, .changes summary { cursor: pointer; font-weight: 650; padding: 8px 0; }
+.edit-request label { display: grid; gap: 4px; margin: 10px 0; }
+.edit-request :is(select, textarea) { max-width: 100%; width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.edit-request textarea { resize: vertical; }
+.saved strong { margin-right: 8px; }
 .issues { border: 1px solid var(--line); border-radius: 14px; padding: 6px 18px 12px; margin: 16px 0 22px; background: #fff; }
 .issues.bad { border-color: var(--coral); background: #fff6f2; }
 .issues h2 { font-size: 1.05rem; }
@@ -97,7 +115,7 @@ svg.board.hot { cursor: pointer; }
 .commit { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 22px 0; padding: 16px 18px; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
 .changes h2 { font-size: 1.1rem; }
 .changes ol { columns: 2; column-gap: 32px; padding-left: 22px; }
-.changes li { break-inside: avoid; margin: 2px 0; }
+.changes li { break-inside: avoid; margin: 2px 0; overflow-wrap: anywhere; }
 .project-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 26px; margin-top: 18px; align-items: start; }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px; margin-top: 18px; }
 aside .card:first-child { margin-top: 0; }
@@ -189,7 +207,7 @@ form.inline { display: inline; }
   .drawn-in, .draw-grid, .import-grid, .skeleton-first { grid-template-columns: 1fr; }
   .styles { grid-template-columns: 1fr 1fr; }
   .drawn-fig img + img { position: static; width: 60%; margin: 12px auto 0; display: block; }
-  .hero-in, .pair, .project-grid { grid-template-columns: 1fr; }
+  .hero-in, .project-grid { grid-template-columns: minmax(0, 1fr); }
   .steps, .samples, .why { grid-template-columns: 1fr; }
   .changes ol { columns: 1; }
   .top nav { gap: 12px; }

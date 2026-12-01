@@ -4,11 +4,89 @@ import { Player } from './player.js';
 const dataEl = document.getElementById('page-data');
 const data = dataEl ? JSON.parse(dataEl.textContent) : { docs: {} };
 const players = [];
+const review = document.querySelector('[data-review]');
 for (const fig of document.querySelectorAll('[data-stage]')) {
   const doc = data.docs?.[fig.dataset.stage];
   const host = fig.querySelector('.canvas');
   if (!doc) { host.textContent = 'Trống'; continue; }
-  players.push(new Player(host, doc, { controls: fig.dataset.controls ? fig.querySelector('.controls') : null, transparent: Boolean(data.transparent) }));
+  players.push(new Player(host, doc, { controls: fig.dataset.controls ? fig.querySelector('.controls') : null, transparent: Boolean(data.transparent), sharedClock: Boolean(review) }));
+}
+
+if (review && players.length === 2) {
+  const tools = review.querySelector('.review-tools');
+  const sides = [...tools.querySelectorAll('[data-side]')];
+  const motions = [...tools.querySelectorAll('[data-review-anim]')];
+  const pause = tools.querySelector('[data-review-pause]');
+  players.forEach((player, i) => {
+    player.onInput = (name, value) => {
+      const other = players[1 - i];
+      if (other.machine?.input(name)?.type === player.machine.input(name)?.type) {
+        other.machine.set(name, value);
+        other.syncControls();
+      }
+    };
+  });
+  let selected = motions[0]?.dataset.reviewAnim ?? null;
+  let paused = false;
+  function show(side) {
+    for (const fig of review.querySelectorAll('[data-stage]')) fig.hidden = fig.dataset.stage !== side;
+    for (const b of sides) b.setAttribute('aria-pressed', String(b.dataset.side === side));
+  }
+  function run(animation) {
+    selected = animation;
+    paused = false;
+    pause.textContent = 'Tạm dừng';
+    for (const player of players) {
+      player.restart(animation ?? (player.machine ? null : player.doc.anims[0]?.name ?? null));
+      player.controls.hidden = Boolean(animation);
+    }
+    for (const b of motions) b.setAttribute('aria-pressed', String(b.dataset.reviewAnim === animation));
+  }
+  for (const b of sides) b.addEventListener('click', () => show(b.dataset.side));
+  for (const b of motions) b.addEventListener('click', () => run(b.dataset.reviewAnim));
+  tools.querySelector('[data-review-live]').addEventListener('click', () => run(null));
+  pause.addEventListener('click', () => {
+    paused = !paused;
+    pause.textContent = paused ? 'Tiếp tục' : 'Tạm dừng';
+  });
+  tools.querySelector('[data-review-replay]').addEventListener('click', () => run(selected));
+  tools.hidden = false;
+  show('after');
+  run(selected);
+  let last = performance.now();
+  const tick = (now) => {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (!paused) for (const player of players) if (player.playing) player.step(dt);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+for (const panel of document.querySelectorAll('[data-edit-request]')) {
+  const message = panel.querySelector('[data-edit-message]');
+  const output = panel.querySelector('[data-edit-output]');
+  const status = panel.querySelector('[data-edit-status]');
+  panel.querySelector('[data-edit-copy]').addEventListener('click', async () => {
+    const request = message.value.trim();
+    if (!request) {
+      status.textContent = 'Nhập điều bạn muốn sửa.';
+      message.focus();
+      return;
+    }
+    const target = panel.querySelector('[data-edit-target]').value;
+    output.value = [panel.querySelector('[data-edit-context]').textContent, target, request].filter(Boolean).join('\n\n');
+    try {
+      await navigator.clipboard.writeText(output.value);
+      output.hidden = true;
+      status.textContent = 'Đã chép. Dán yêu cầu vào trợ lý AI bạn đang dùng.';
+    } catch {
+      output.hidden = false;
+      output.focus();
+      output.select();
+      status.textContent = 'Yêu cầu đã được chọn. Hãy chép rồi dán vào trợ lý AI.';
+    }
+  });
 }
 
 for (const b of document.querySelectorAll('[data-anim]')) {

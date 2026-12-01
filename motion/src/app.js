@@ -98,10 +98,10 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   // Resolution JSON for agents (PROTOCOL 5.6): problems with corrected links, and pictures of the result.
   function resolution(c, { action, r, canonical, fixedUrl, imgBase, project: p }) {
     const empty = !r.steps.length;
-    const issues = r.issues.map((i) => ({ code: i.code, param: 'ops', ...(i.value !== undefined ? { value: i.value } : {}), message: i.message, ...(fixedUrl && i.fixable ? { suggestions: [{ label: 'Corrected link', url: fixedUrl }] } : {}) }));
+    const issues = r.issues.map((i) => ({ code: i.code, param: i.param ?? 'ops', ...(i.value !== undefined ? { value: i.value } : {}), message: i.message, ...(fixedUrl && i.fixable ? { suggestions: [{ label: 'Corrected link', url: fixedUrl }] } : {}) }));
     if (empty) issues.push({ code: 'missing_param', param: 'ops', message: `No steps. Write ops=STEP;STEP, see ${base(c)}/llms.txt` });
     const doc = r.doc;
-    const q = `?ops=${encodeURIComponent(r.steps.map(serializeStep).join(';'))}`;
+    const q = opsUrl('', r.steps.map(serializeStep).join(';'), { version: p?.version });
     const next = issues.length ? [] : [
       { label: 'Picture of the result (start pose)', url: `${imgBase}/board.png${q}` },
       { label: 'Animated preview with transition times', url: `${imgBase}/preview.json${q}` },
@@ -214,21 +214,40 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
       return pngOut(c, machinePng(d, m[1], run));
     });
   }
-  const previewDoc = (c, from) => {
-    const r = apply(from, c.req.query('ops') ?? '');
+  // INV-5: keep a readable partial preview, but never offer to save truncated ops.
+  function resolveOps(c, doc, version) {
+    const ops = c.req.query('ops') ?? '';
+    const r = apply(doc, ops);
+    const expected = c.req.query('steps');
+    const length = c.req.query('ops_length');
+    const seen = c.req.query('version');
+    const matches = (raw, n) => raw === undefined || (/^[1-9]\d*$/.test(raw) && Number(raw) === n);
+    if (!matches(expected, r.steps.length) || !matches(length, ops.length)) {
+      const count = expected && /^[1-9]\d*$/.test(expected) && Number(expected) !== r.steps.length
+        ? `Chỉ nhận được ${r.steps.length}/${expected} bước.` : 'Nội dung link không khớp với độ dài dự kiến.';
+      r.issues.unshift({ code: 'invalid_param', param: 'ops', message: `${count} Hãy xin lại link đầy đủ trước khi lưu.` });
+      r.fixed = null;
+    } else if (version !== undefined && !matches(seen, version)) {
+      r.issues.unshift({ code: 'changed', param: 'version', message: `Bản sửa dành cho phiên bản ${/^[1-9]\d*$/.test(seen) ? seen : 'khác'}, dự án đang ở phiên bản ${version}. Nhờ AI đọc lại dự án và gửi link mới.` });
+      r.fixed = null;
+    }
+    return r;
+  }
+  const previewDoc = (c, from, version) => {
+    const r = resolveOps(c, from, version);
     return r.issues.length ? null : r.doc;
   };
   pictures('/p/:id', (c) => project(c.req.param('id'))?.doc ?? null);
-  pictures('/p/:id/edit', (c) => { const p = project(c.req.param('id')); return p ? previewDoc(c, p.doc) : null; });
+  pictures('/p/:id/edit', (c) => { const p = project(c.req.param('id')); return p ? previewDoc(c, p.doc, p.version) : null; });
   pictures('/new', (c) => previewDoc(c, emptyDoc()));
 
   // project.create ------------------------------------------------------------------------------------------------
   app.get('/new', (c) => {
     const ops = c.req.query('ops') ?? '';
-    const r = apply(emptyDoc(), ops);
+    const r = resolveOps(c, emptyDoc());
     const fixedUrl = r.fixed ? base(c) + opsUrl('/new', r.fixed) : null;
-    if (wantsJson(c)) return c.json(resolution(c, { action: ACTIONS.create, r, canonical: base(c) + opsUrl('/new', ops), fixedUrl, imgBase: base(c) + '/new' }));
-    if (!ops.trim()) return page(c, messagePage({ title: 'Link chưa có bước nào', text: 'Link tạo dự án cần ops=... Nhờ AI đọc /llms.txt rồi viết lại link.', status: 200 }));
+    if (wantsJson(c)) return c.json(resolution(c, { action: ACTIONS.create, r, canonical: base(c) + opsUrl('/new', ops, { steps: c.req.query('steps'), ops_length: c.req.query('ops_length') }), fixedUrl, imgBase: base(c) + '/new' }));
+    if (!ops.trim() && !r.issues.length) return page(c, messagePage({ title: 'Link chưa có bước nào', text: 'Link tạo dự án cần ops=... Nhờ AI đọc /llms.txt rồi viết lại link.', status: 200 }));
     return c.html(previewPage({
       mode: 'new', r, before: null, after: r.doc, opsText: ops, fixedUrl,
       form: { action: '/new', token: store.token('new', 0, ops), idem: newId(), label: 'Tạo dự án', hint: 'Bạn sẽ nhận một link riêng cho dự án này.' },
@@ -275,11 +294,16 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   });
 
   // Projects ------------------------------------------------------------------------------------------------------
+  // INV-7: the project view links to the same receipt as the default POST redirect.
+  const afterReview = (c, f, receiptPath) => f.return_to === 'project'
+    ? c.redirect(receiptPath.replace(/\/r\//, '?receipt='), 303) : c.redirect(receiptPath, 303);
   app.get('/p/:id', (c) => {
     const p = project(c.req.param('id'));
     if (!p) return notFound(c);
     const flash = { revoked: 'Đã thu hồi mọi khóa của agent.', undone: 'Đã hoàn tác.' }[c.req.query('m')] ?? '';
-    return c.html(projectPage({ p, base: base(c), sample: Boolean(p.sample), grants: p.sample ? [] : store.activeGrants(p), flash }));
+    const saved = p.receipts[c.req.query('receipt')];
+    return c.html(projectPage({ p, base: base(c), sample: Boolean(p.sample), grants: p.sample ? [] : store.activeGrants(p), flash,
+      saved: saved?.version === p.version ? saved : null }));
   });
   app.get('/p/:id/file.txt', (c) => {
     const p = project(c.req.param('id'));
@@ -313,15 +337,16 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
     const p = project(c.req.param('id'));
     if (!p) return notFound(c);
     const ops = c.req.query('ops') ?? '';
-    const r = apply(p.doc, ops);
+    const r = resolveOps(c, p.doc, p.version);
     const path = `/p/${p.id}/edit`;
-    const fixedUrl = r.fixed ? base(c) + opsUrl(path, r.fixed) : null;
-    if (wantsJson(c)) return c.json(resolution(c, { action: ACTIONS.edit, r, canonical: base(c) + opsUrl(path, ops), fixedUrl, imgBase: base(c) + path, project: p }));
-    if (!ops.trim()) return c.redirect(`/p/${p.id}`, 302);
+    const fixedUrl = r.fixed ? base(c) + opsUrl(path, r.fixed, { version: p.version }) : null;
+    const canonical = base(c) + opsUrl(path, ops, { steps: c.req.query('steps'), ops_length: c.req.query('ops_length'), version: c.req.query('version') ?? p.version });
+    if (wantsJson(c)) return c.json(resolution(c, { action: ACTIONS.edit, r, canonical, fixedUrl, imgBase: base(c) + path, project: p }));
+    if (!ops.trim() && !r.issues.length) return c.redirect(`/p/${p.id}`, 302);
     const form = p.sample
-      ? { action: `/p/${p.id}/fork`, token: store.token(`fork:${p.id}`, p.version, ops), idem: newId(), label: 'Tạo bản sao có thay đổi này', hint: 'Dự án mẫu không sửa được; bạn sẽ nhận một dự án riêng.' }
+      ? { action: `/p/${p.id}/fork`, token: store.token(`fork:${p.id}`, p.version, ops), idem: newId(), label: 'Lưu thành bản sao', hint: 'Bản sao có link dự án riêng.' }
       : { action: `/p/${p.id}/apply`, token: store.token(p.id, p.version, ops), idem: newId(), version: p.version, label: 'Áp dụng', hint: 'Tạo phiên bản mới; hoàn tác được ở biên nhận.' };
-    return c.html(previewPage({ mode: 'edit', project: p, r, before: p.doc, after: r.doc, opsText: ops, form, fixedUrl, sample: Boolean(p.sample) }));
+    return c.html(previewPage({ mode: 'edit', project: p, r, before: p.doc, after: r.doc, opsText: ops, form, fixedUrl, sample: Boolean(p.sample), base: base(c), canonical }));
   });
 
   const receiptJson = (c, p, r) => ({
@@ -358,6 +383,10 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
     if (!key) return c.json({ error: 'no_grant', message: 'POST on an edit link needs Authorization: Bearer KEY. People use the Apply button on the page.' }, 401);
     if (p.sample) return c.json({ error: 'sample_read_only', message: 'Samples cannot change; the person can make a copy from the edit page.' }, 403);
     const f = (await body(c)) ?? {};
+    if (!f.ops && (c.req.query('steps') !== undefined || c.req.query('ops_length') !== undefined)) {
+      const review = resolveOps(c, p.doc, p.version);
+      if (review.issues.length) return c.json({ error: 'invalid', issues: review.issues.map(i => ({ code: i.code, message: i.message })) }, 422);
+    }
     const ops = typeof f.ops === 'string' && f.ops ? f.ops : c.req.query('ops') ?? '';
     return agentApply(c, p, key, { ...f, ops, version: f.version ?? c.req.query('version') });
   });
@@ -371,7 +400,7 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
     if (!f || typeof f.ops !== 'string') return key ? c.json({ error: 'bad_request', message: 'Send {"ops": "STEP;STEP", "version": N} as JSON.' }, 400) : page(c, messagePage({ title: 'Thiếu nội dung', text: 'Mở lại link của AI rồi bấm Áp dụng.', status: 400 }));
     if (key) return agentApply(c, p, key, f);
     if (!sameOrigin(c)) return page(c, messagePage({ title: 'Không áp dụng được', text: 'Chỉ áp dụng từ trang xem trước của LAP Motion, hoặc với khóa bạn cấp cho agent.', status: 403 }));
-    if (f.idem && p.idem[f.idem]) return c.redirect(`/p/${p.id}/r/${p.idem[f.idem]}`, 303);
+    if (f.idem && p.idem[f.idem]) return afterReview(c, f, `/p/${p.id}/r/${p.idem[f.idem]}`);
     const seen = Number(f.version);
     if (seen !== p.version) {
       // INV-3: the project changed since the preview; show the same link against the new version.
@@ -381,7 +410,7 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
     const r = apply(p.doc, f.ops);
     if (r.issues.length || !r.steps.length) return page(c, messagePage({ title: 'Link còn lỗi', text: 'Mở lại link để xem các chỗ cần sửa.', status: 422 }));
     const rec = store.commit(p, r.doc, { by: 'page', ops: f.ops, changes: r.changes, idem: f.idem });
-    return c.redirect(`/p/${p.id}/r/${rec.id}`, 303);
+    return afterReview(c, f, `/p/${p.id}/r/${rec.id}`);
   });
 
   app.post('/p/:id/fork', async (c) => {
@@ -390,14 +419,14 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
     if (!sameOrigin(c)) return page(c, messagePage({ title: 'Không tạo được', text: 'Chỉ tạo bản sao từ trang xem trước.', status: 403 }));
     const f = await body(c);
     if (!f || !store.checkToken(f.token, `fork:${p.id}`, p.version, f.ops ?? '')) return page(c, messagePage({ title: 'Trang xem trước đã cũ', text: 'Mở lại link của AI.', status: 403 }));
-    if (f.idem && createdByKey.has(f.idem)) return c.redirect(createdByKey.get(f.idem), 303);
+    if (f.idem && createdByKey.has(f.idem)) return afterReview(c, f, createdByKey.get(f.idem));
     if (!allow(`create|${ip(c)}`, 30, 3_600_000)) return page(c, messagePage({ title: 'Tạo quá nhiều dự án', text: 'Đợi một lát rồi thử lại.', status: 429 }));
     const r = apply(p.doc, f.ops);
     if (r.issues.length || !r.steps.length) return page(c, messagePage({ title: 'Link còn lỗi', text: 'Mở lại link để xem các chỗ cần sửa.', status: 422 }));
     const { project: np, receipt } = store.create(r.doc, { ops: f.ops, changes: [`Bản sao của mẫu ${p.doc.board.name}`, ...r.changes], idem: f.idem });
     const to = `/p/${np.id}/r/${receipt.id}`;
     if (f.idem) createdByKey.set(f.idem, to);
-    return c.redirect(to, 303);
+    return afterReview(c, f, to);
   });
 
   // Receipts and undo ---------------------------------------------------------------------------------------------

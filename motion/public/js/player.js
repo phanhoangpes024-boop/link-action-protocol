@@ -3,6 +3,7 @@
 import { Machine, animFrame, frame } from './core/runtime.js';
 import { itemsMarkup } from './core/svg.js';
 import { outfitsOf, wornOutfit } from './core/doc.js';
+import { inputLabel } from './core/vocab.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 let uid = 0;
@@ -25,7 +26,7 @@ function inputRange(def, name) {
 }
 
 export class Player {
-  constructor(host, doc, { controls = null, transparent = false, machine = null } = {}) {
+  constructor(host, doc, { controls = null, transparent = false, machine = null, sharedClock = false } = {}) {
     this.doc = doc;
     this.host = host;
     this.events = [];
@@ -50,6 +51,7 @@ export class Player {
     this.bindPointer();
     if (controls) this.buildControls();
     this.draw();
+    if (sharedClock) return;
     this.last = performance.now();
     const tick = (now) => {
       const dt = Math.min(0.1, (now - this.last) / 1000);
@@ -146,6 +148,16 @@ export class Player {
     return this.solo;
   }
 
+  restart(solo = this.solo) {
+    this.t = 0;
+    this.solo = solo;
+    this.playing = true;
+    this.events = [];
+    if (this.machineName) this.machine = new Machine(this.doc, this.machineName);
+    this.buildControls();
+    this.draw();
+  }
+
   /** Put an outfit on ('' takes every outfit off). Returns the outfit worn. */
   wear(name) {
     this.wearing = name === '' || outfitsOf(this.doc).includes(name) ? name : undefined;
@@ -168,8 +180,8 @@ export class Player {
     const play = el('button', { type: 'button', class: 'btn small', 'aria-pressed': String(!this.playing) }, this.playing ? 'Tạm dừng' : 'Chạy');
     play.addEventListener('click', () => { this.playing = !this.playing; play.textContent = this.playing ? 'Tạm dừng' : 'Chạy'; play.setAttribute('aria-pressed', String(!this.playing)); });
     const again = el('button', { type: 'button', class: 'btn small' }, 'Chạy lại');
-    again.addEventListener('click', () => { this.t = 0; if (this.machineName) this.machine = new Machine(this.doc, this.machineName); this.buildControls(); });
-    const row = el('div', { class: 'row' });
+    again.addEventListener('click', () => this.restart());
+    const row = el('div', { class: 'row transport' });
     row.append(play, again);
     if (this.doc.machines.length > 1 && !this.solo) {
       const sel = el('select', { 'aria-label': 'State machine' });
@@ -215,36 +227,49 @@ export class Player {
     const inputs = el('div', { class: 'inputs' });
     this.inputEls = new Map();
     for (const inp of this.machine.def.inputs) {
+      const labelText = inputLabel(inp);
       if (inp.type === 'trigger') {
-        const b = el('button', { type: 'button', class: 'btn small trig' }, inp.name);
-        b.addEventListener('click', () => this.machine.fire(inp.name));
+        const b = el('button', { type: 'button', class: 'btn small trig' }, labelText);
+        b.addEventListener('click', () => this.setInput(inp.name, true));
         inputs.append(b);
       } else if (inp.type === 'bool') {
-        const b = el('button', { type: 'button', class: 'btn small toggle', 'aria-pressed': String(Boolean(this.machine.inputs[inp.name])) }, inp.name);
-        b.addEventListener('click', () => { this.machine.set(inp.name, !this.machine.inputs[inp.name]); this.syncControls(); });
+        const b = el('button', { type: 'button', class: 'btn small toggle', 'aria-pressed': String(Boolean(this.machine.inputs[inp.name])) }, labelText);
+        b.addEventListener('click', () => this.setInput(inp.name, !this.machine.inputs[inp.name]));
         inputs.append(b);
         this.inputEls.set(inp.name, b);
       } else if (inp.type === 'text') {
-        const label = el('label', { class: 'num txt' }, `${inp.name} `);
+        const label = el('label', { class: 'num txt' }, `${labelText} `);
         const t = el('input', { type: 'text', maxlength: 400, value: this.machine.inputs[inp.name] ?? '' });
-        t.addEventListener('input', () => this.machine.set(inp.name, t.value));
+        t.addEventListener('input', () => this.setInput(inp.name, t.value));
         label.append(t);
         inputs.append(label);
         this.inputEls.set(inp.name, t);
       } else {
         const [min, max] = inputRange(this.machine.def, inp.name);
-        const label = el('label', { class: 'num' }, `${inp.name} `);
+        const label = el('label', { class: 'num' }, `${labelText} `);
         const r = el('input', { type: 'range', min, max, step: (max - min) / 100, value: this.machine.inputs[inp.name] });
-        r.addEventListener('input', () => this.machine.set(inp.name, Number(r.value)));
+        r.addEventListener('input', () => this.setInput(inp.name, Number(r.value)));
         label.append(r);
         inputs.append(label);
         this.inputEls.set(inp.name, r);
       }
     }
     if (inputs.childElementCount) box.append(inputs);
+    const boardClick = this.machine.def.ons.find(on => on.node === 'board' && on.event === 'click' && on.fire);
+    const clickInput = this.machine.def.inputs.find(input => input.name === boardClick?.fire);
+    if (clickInput) box.append(el('p', { class: 'small touch-hint' }, `Chạm vào hình để ${inputLabel(clickInput).toLowerCase()}.`));
+    const details = el('details', { class: 'control-details' });
+    details.append(el('summary', {}, 'Trạng thái'));
     this.statusEl = el('p', { class: 'status' });
-    box.append(this.statusEl);
+    details.append(this.statusEl);
+    box.append(details);
     this.syncControls();
+  }
+
+  setInput(name, value) {
+    this.machine.set(name, value);
+    this.syncControls();
+    this.onInput?.(name, value);
   }
 
   syncControls() {
