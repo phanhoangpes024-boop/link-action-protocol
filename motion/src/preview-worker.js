@@ -5,6 +5,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { Resvg } from '@resvg/resvg-js';
 import { animFrame, simulate } from './core/runtime.js';
 import { poseSvg } from './core/svg.js';
+import { measure } from './measure.js';
 
 function chunk(type, data) {
   const bytes = Buffer.alloc(12 + data.length);
@@ -79,16 +80,18 @@ function animatedPng(doc, poses, fps) {
   return Buffer.concat(parts).toString('base64');
 }
 
-const { doc, machine, animation, duration, events } = workerData;
+const { doc, machine, animation, duration, events, checks, metricsOnly } = workerData;
 const fps = 10;
-const times = Array.from({ length: duration * fps }, (_, i) => i / fps);
+const hz = checks.length ? 60 : fps;
+const times = Array.from({ length: duration * hz + 1 }, (_, i) => i / hz);
 try {
-  // Include the end in the trace, without holding an extra frame at the loop seam.
-  const run = machine && simulate(doc, machine, events, [...times, duration]);
-  const poses = run ? run.frames.slice(0, times.length).map(f => f.pose) : times.map(t => animFrame(doc, animation, t));
-  parentPort.postMessage({ duration, fps, frames: times.length, machine, animation,
+  const run = machine && simulate(doc, machine, events, times);
+  const samples = run ? run.frames : times.map(t => ({ t, pose: animFrame(doc, animation, t) }));
+  const poses = samples.slice(0, -1).filter((_, i) => i % (hz / fps) === 0).map(f => f.pose);
+  parentPort.postMessage({ duration, fps, frames: poses.length, machine, animation,
     transitions: run?.trace ?? [], events: run?.events ?? [], inputs: run?.log ?? [],
-    mime_type: 'image/png', image: animatedPng(doc, poses, fps) });
+    ...(checks.length ? { measurement_hz: hz, checks: measure(doc, checks, samples) } : {}),
+    ...(metricsOnly ? {} : { mime_type: 'image/png', image: animatedPng(doc, poses, fps) }) });
 } catch (err) {
   parentPort.postMessage({ error: err.message });
 }

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { BRAND, LIMITS } from './core/vocab.js';
 import { apply, emptyDoc, serializeStep } from './core/ops.js';
 import { fileText } from './core/text.js';
@@ -15,6 +16,8 @@ import { drawPage, e, embedPage, homePage, importPage, messagePage, previewPage,
 import { DRAWN, SAMPLES, SAMPLE_BY_PID } from './samples.js';
 import { LOOK_MAX, bodyPrompt, clothesPrompt, sheetPrompt, styleOf } from './core/rig.js';
 import { createStore, isId, newId } from './store.js';
+import { createDrafts, DRAFT_PATH } from './drafts.js';
+import { parseChecks } from './measure.js';
 
 const wantsJson = (c) => c.req.query('lap') === 'json' || /application\/vnd\.lap\+json/.test(c.req.header('accept') ?? '');
 const JS = 'text/javascript; charset=utf-8';
@@ -58,6 +61,7 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   const startedAt = new Date(now()).toISOString();
   const samples = Object.fromEntries([...SAMPLES, ...DRAWN].map((s) => [s.pid, { id: s.pid, created: startedAt, updated: startedAt, version: 1, doc: s.doc, snapshots: { 1: s.doc }, history: [], receipts: {}, grants: [], sample: true }]));
   const project = (id) => samples[id] ?? (isId(id) ? store.get(id) : null);
+  const drafts = createDrafts({ dir: dataDir, now, projectExists: project });
 
   app.use('*', async (c, next) => {
     await next();
@@ -69,7 +73,7 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
     const framable = /^\/p\/[^/]+\/embed$/.test(c.req.path);
     c.header('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors ${framable ? '*' : "'none'"}`);
     if (!c.res.headers.get('Cache-Control')) c.header('Cache-Control', 'no-cache'); // SEC-10
-    if (c.req.path.startsWith('/p/') || c.req.path.startsWith('/new')) c.header('X-Robots-Tag', 'noindex');
+    if (c.req.path.startsWith('/p/') || c.req.path.startsWith('/new') || c.req.path.startsWith(DRAFT_PATH)) c.header('X-Robots-Tag', 'noindex');
   });
 
   const page = (c, { html, status }) => c.html(html, status);
@@ -85,9 +89,9 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
     return Boolean(o) && o === base(c);
   };
   const bearer = (c) => /^Bearer\s+(\S+)$/i.exec(c.req.header('authorization') ?? '')?.[1] ?? null;
-  async function body(c) {
+  async function body(c, maxBytes = 256_000) {
     const len = Number(c.req.header('content-length') ?? 0);
-    if (len > 256_000) return null; // agents may post up to LIMITS.post.chars of ops
+    if (len > maxBytes) return null; // agents may post up to LIMITS.post.chars of ops
     const type = c.req.header('content-type') ?? '';
     try {
       if (type.includes('application/json')) return await c.req.json();
@@ -96,12 +100,12 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   }
 
   // Resolution JSON for agents (PROTOCOL 5.6): problems with corrected links, and pictures of the result.
-  function resolution(c, { action, r, canonical, fixedUrl, imgBase, project: p }) {
+  function resolution(c, { action, r, canonical, fixedUrl, imgBase, project: p, draft = false }) {
     const empty = !r.steps.length;
     const issues = r.issues.map((i) => ({ code: i.code, param: i.param ?? 'ops', ...(i.value !== undefined ? { value: i.value } : {}), message: i.message, ...(fixedUrl && i.fixable ? { suggestions: [{ label: 'Corrected link', url: fixedUrl }] } : {}) }));
     if (empty) issues.push({ code: 'missing_param', param: 'ops', message: `No steps. Write ops=STEP;STEP, see ${base(c)}/llms.txt` });
     const doc = r.doc;
-    const q = opsUrl('', r.steps.map(serializeStep).join(';'), { version: p?.version });
+    const q = draft ? '' : opsUrl('', r.steps.map(serializeStep).join(';'), { version: p?.version });
     const next = issues.length ? [] : [
       { label: 'Picture of the result (start pose)', url: `${imgBase}/board.png${q}` },
       { label: 'Animated preview with transition times', url: `${imgBase}/preview.json${q}` },
@@ -115,7 +119,10 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
       issues, risk: 'R1',
       commit: { via: 'page', consent: 'interactive' },
       canonical_url: canonical,
-      understood: { steps: r.steps.map(serializeStep), changes: r.changes, notes: r.notes, board: doc.board, counts: { parts: doc.nodes.length, animations: doc.anims.length, machines: doc.machines.length } },
+      understood: {
+        ...(draft ? { step_count: r.steps.length } : { steps: r.steps.map(serializeStep), changes: r.changes, notes: r.notes }),
+        board: doc.board, counts: { parts: doc.nodes.length, animations: doc.anims.length, machines: doc.machines.length },
+      },
       ...(next.length ? { next } : {}),
     };
   }
@@ -164,10 +171,14 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
       const { events, issues } = machine ? parseScript(doc, machine, script) : { events: [], issues: [] };
       if (events.some(e => e.t >= duration)) issues.push('Place each input before the clip ends.');
       if (issues.length) return c.json({ error: issues.join('\n') }, 422);
+      const metricsOnly = c.req.query('metrics_only') === '1';
+      let checks;
+      try { checks = parseChecks(doc, c.req.query('checks')); }
+      catch (err) { return c.json({ error: err.message }, 422); }
       renderingClip = true;
       let worker, timeout;
       try {
-        worker = new Worker(new URL('./preview-worker.js', import.meta.url), { workerData: { doc, machine, animation, duration, events }, execArgv: [] });
+        worker = new Worker(new URL('./preview-worker.js', import.meta.url), { workerData: { doc, machine, animation, duration, events, checks, metricsOnly }, execArgv: [] });
         const result = await new Promise((resolve, reject) => {
           timeout = setTimeout(() => reject(new Error('Preview took too long.')), 15000);
           worker.once('message', resolve);
@@ -240,6 +251,62 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   pictures('/p/:id', (c) => project(c.req.param('id'))?.doc ?? null);
   pictures('/p/:id/edit', (c) => { const p = project(c.req.param('id')); return p ? previewDoc(c, p.doc, p.version) : null; });
   pictures('/new', (c) => previewDoc(c, emptyDoc()));
+
+  const draftUrl = (c, id) => base(c) + DRAFT_PATH + '/' + id;
+  const draftDoc = draft => apply(emptyDoc(), draft.ops, { post: true });
+  function missingDraft(c) {
+    const message = 'Bản nháp đã hết hạn hoặc link không đúng. Nhờ AI gửi lại bản nháp.';
+    return wantsJson(c) ? c.json({ lap: '1.0', action: ACTIONS.create, status: 'unavailable', risk: 'R1',
+      summary: message, issues: [{ code: 'unavailable', message }] }, 404)
+      : page(c, messagePage({ title: 'Không tìm thấy bản nháp', text: message, status: 404 }));
+  }
+  const draftBodyLimit = LIMITS.post.chars * 6 + 1024; // JSON can encode a UTF-16 code unit as six ASCII bytes.
+  app.post(DRAFT_PATH, bodyLimit({ maxSize: draftBodyLimit, onError: c => c.json({ error: 'Draft body too large.' }, 413) }), async (c) => {
+    if (!allow(`draft|${ip(c)}`, 15, 3_600_000)) return c.json({ error: 'Too many drafts. Try again later.' }, 429);
+    if (!c.req.header('content-type')?.includes('application/json')) return c.json({ error: 'Send a JSON body with ops.' }, 415);
+    const f = await body(c, draftBodyLimit);
+    if (typeof f?.ops !== 'string' || f.ops.length > LIMITS.post.chars) return c.json({ error: `Provide ops up to ${LIMITS.post.chars} characters.` }, 422);
+    const r = draftDoc(f);
+    if (!r.steps.length || r.issues.length) return c.json({ error: 'Invalid draft steps.', issues: r.issues.slice(0, 20) }, 422);
+    const draft = drafts.add(f.ops);
+    if (!draft) return c.json({ error: 'Draft storage is full. Try again later.' }, 429);
+    return c.json({ url: draftUrl(c, draft.id), expires_at: new Date(draft.until).toISOString(), steps: r.steps.length }, 201,
+      { Location: draftUrl(c, draft.id), 'Cache-Control': 'no-store' });
+  });
+  app.get(DRAFT_PATH + '/:id', c => {
+    const draft = drafts.get(c.req.param('id'));
+    if (!draft) return missingDraft(c);
+    const saved = store.get(draft.id);
+    if (saved?.idem?.[draft.id]) return c.redirect(`/p/${saved.id}`, 302);
+    const url = draftUrl(c, draft.id);
+    const r = draftDoc(draft);
+    if (wantsJson(c)) return c.json(resolution(c, { action: ACTIONS.create, r, canonical: url, imgBase: url, draft: true }));
+    return c.html(previewPage({ mode: 'new', r, before: null, after: r.doc, opsText: '', draft: true,
+      form: { action: DRAFT_PATH + '/' + draft.id, token: store.token('draft:' + draft.id, 0, draft.ops), idem: draft.id,
+        label: 'Tạo dự án', hint: 'Dự án sẽ có link riêng để dùng sau khi bản nháp hết hạn.' } }));
+  });
+  app.post(DRAFT_PATH + '/:id', async c => {
+    const draft = drafts.get(c.req.param('id'));
+    if (!draft) return missingDraft(c);
+    const f = await body(c);
+    // INV-3 / INV-4: recompute from immutable ops after receiving the person’s same-origin POST.
+    if (!sameOrigin(c) || !store.checkToken(f?.token, 'draft:' + draft.id, 0, draft.ops)) {
+      return page(c, messagePage({ title: 'Chưa thể lưu bản nháp', text: 'Mở lại link xem trước rồi bấm Tạo dự án.', status: 403 }));
+    }
+    const saved = store.get(draft.id);
+    if (saved?.idem?.[draft.id]) return c.redirect(`/p/${saved.id}/r/${saved.idem[draft.id]}`, 303);
+    if (!allow(`create|${ip(c)}`, 30, 3_600_000)) return page(c, messagePage({ title: 'Tạo quá nhiều dự án', text: 'Đợi một lát rồi thử lại.', status: 429 }));
+    const r = draftDoc(draft);
+    if (!r.steps.length || r.issues.length) return page(c, messagePage({ title: 'Bản nháp có lỗi', text: 'Nhờ AI kiểm tra và gửi lại bản nháp.', status: 422 }));
+    const { project: p, receipt } = store.create(r.doc, { projectId: draft.id, ops: draft.ops, changes: r.changes, idem: draft.id });
+    return c.redirect(`/p/${p.id}/r/${receipt.id}`, 303);
+  });
+  pictures(DRAFT_PATH + '/:id', c => {
+    const draft = drafts.get(c.req.param('id'));
+    if (!draft) return null;
+    const r = draftDoc(draft);
+    return r.issues.length ? null : r.doc;
+  });
 
   // project.create ------------------------------------------------------------------------------------------------
   app.get('/new', (c) => {

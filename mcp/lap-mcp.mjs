@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-export const VERSION = '1.1.1';
+export const VERSION = '1.2.0';
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const HOME = process.env.LAP_MCP_HOME || join(homedir(), '.lap-mcp');
 const KEYS = join(HOME, 'keys.json');
@@ -98,13 +98,28 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: { url: { type: 'string', description: 'The intent link, e.g. https://motion.linkactionprotocol.com/p/ID/edit?ops=...' } }, required: ['url'], additionalProperties: false },
   },
   {
+    name: 'lap_draft',
+    description: 'Upload LAP Motion ops for a large new project and get a short link for the person to review and create. Uses the draft endpoint declared by the provider. Needs no project key.',
+    inputSchema: { type: 'object', properties: {
+      url: { type: 'string', description: 'The LAP Motion site URL.' },
+      ops: { type: 'string', minLength: 1, maxLength: 120000, description: 'Project steps in LAP Motion ops format.' },
+    }, required: ['url', 'ops'], additionalProperties: false },
+  },
+  {
     name: 'lap_preview',
     description: 'Play a read-only 3 to 5 second LAP Motion preview and return an animated PNG with timed state transitions and events. Accepts a new, edit or saved project link. Defaults to the first machine, or the first animation on boards without machines.',
     inputSchema: { type: 'object', properties: {
-      url: { type: 'string', description: 'LAP Motion /new?ops=..., /p/ID/edit?ops=..., or /p/ID.' },
+      url: { type: 'string', description: 'LAP Motion /drafts/ID, /new?ops=..., /p/ID/edit?ops=..., or /p/ID.' },
       script: { type: 'string', description: 'Timed inputs, e.g. 0.6:fast=1|1.5:fire|3:fast=0. Times are in seconds.' },
       machine: { type: 'string', description: 'Optional machine name.' },
       duration: { type: 'integer', minimum: 3, maximum: 5, description: 'Seconds, default 4.' },
+      checks: { type: 'array', maxItems: 8, description: 'Measure drawn bounds or pivot distance at 60 Hz.', items: {
+        type: 'object', properties: {
+          type: { enum: ['inside', 'distance'] }, part: { type: 'string' },
+          target: { type: 'string', description: 'Target part for distance.' }, max_px: { type: 'number', description: 'Tolerance for distance.' },
+        }, required: ['type', 'part'], additionalProperties: false,
+      } },
+      metrics_only: { type: 'boolean', description: 'Return measurements and transition times without generating the clip.' },
     }, required: ['url'], additionalProperties: false },
   },
   {
@@ -202,10 +217,23 @@ const handlers = {
         next: j.next ?? [] } };
   },
 
-  async lap_preview({ url, script, machine, duration = 4 }) {
+  async lap_draft({ url, ops }) {
+    if (typeof ops !== 'string' || !ops.trim() || ops.length > 120_000) return fail('Send 1 to 120000 characters of ops.');
+    const { origin } = new URL(url);
+    const manifest = await http(origin + '/.well-known/lap.json', { headers: { Accept: 'application/json' } });
+    const endpoint = manifest.json?.['x-motion-drafts']?.url;
+    if (!manifest.ok || typeof endpoint !== 'string' || new URL(endpoint).origin !== origin) return fail('This provider has no same-origin Motion draft endpoint.');
+    const r = await http(endpoint, { method: 'POST', redirect: 'manual',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ ops }) });
+    if (r.status !== 201 || !r.json?.url || new URL(r.json.url).origin !== origin) return fail(fromSite(origin, r.json ? jsonText(r.json) : `Draft rejected (HTTP ${r.status}).`));
+    const { url: draft, expires_at, steps } = r.json;
+    return { ...ok(text(`Review link: ${draft}\nExpires: ${expires_at}\nSteps: ${steps}`)), structuredContent: { url: draft, expires_at, steps } };
+  },
+
+  async lap_preview({ url, script, machine, duration = 4, checks, metrics_only = false }) {
     const u = new URL(url);
     const path = u.pathname.replace(/\/$/, '');
-    if (!/^\/(?:new|p\/[a-z2-7]{12}(?:\/edit)?)$/.test(path)) return fail('Use a LAP Motion new, edit or project link.');
+    if (!/^\/(?:new|drafts\/[a-z2-7]{12}|p\/[a-z2-7]{12}(?:\/edit)?)$/.test(path)) return fail('Use a LAP Motion draft, new, edit or project link.');
     if (!Number.isInteger(duration) || duration < 3 || duration > 5) return fail('duration must be 3, 4 or 5 seconds.');
     u.pathname = path + '/preview.json';
     u.hash = '';
@@ -213,6 +241,8 @@ const handlers = {
     const options = new URLSearchParams({ duration: String(duration) });
     if (script !== undefined) options.set('do', script);
     if (machine !== undefined) options.set('machine', machine);
+    if (checks !== undefined) options.set('checks', JSON.stringify(checks));
+    if (metrics_only) options.set('metrics_only', '1');
     const original = u.search.slice(1).split('&').filter(s => {
       const param = new URLSearchParams(s);
       return ['ops', 'steps', 'ops_length', 'version'].some(name => param.has(name));
@@ -221,6 +251,7 @@ const handlers = {
     const r = await http(u.href, { headers: { Accept: 'application/json' } });
     if (!r.ok || !r.json) return fail(fromSite(u.origin, r.json?.error ? jsonText(r.json) : `Motion preview unavailable (HTTP ${r.status}).`));
     const { image, mime_type, ...timeline } = r.json;
+    if (metrics_only && !image) return { ...ok(text(fromSite(u.origin, jsonText(timeline)))), structuredContent: timeline };
     if (mime_type !== 'image/png' || typeof image !== 'string' || !image.startsWith('iVBORw0KGgo') || image.length > Math.ceil(IMAGE_MAX / 3) * 4) return fail('Provider did not return a supported PNG preview.');
     return { content: [text(fromSite(u.origin, jsonText(timeline))), { type: 'image', mimeType: mime_type, data: image }],
       structuredContent: timeline };

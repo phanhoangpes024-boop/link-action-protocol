@@ -4,6 +4,7 @@ import { DRAWN, SAMPLES } from './samples.js';
 import { BODY_ROWS, CLOTHES_ROWS, STYLES } from './core/rig.js';
 import { GAITS, SKELETONS } from './core/skeleton.js';
 import { parseOps } from './core/ops.js';
+import { DRAFT_DAYS, DRAFT_PATH } from './drafts.js';
 
 export const ACTIONS = { create: 'project.create', edit: 'project.edit', read: 'project.read', run: 'machine.run' };
 
@@ -73,6 +74,7 @@ export function discovery(origin, updated) {
     ],
     data: { examples: { url: origin + '/examples.txt', describes: 'Sample projects with ready links' } },
     profiles: ['render'],
+    'x-motion-drafts': { url: origin + DRAFT_PATH, method: 'POST', body: 'JSON {ops}', resolves: ACTIONS.create, expires_days: DRAFT_DAYS },
     actions,
   };
   return { manifest, guide: guideText(origin, updated), examples: examplesText(origin, updated) };
@@ -96,7 +98,7 @@ function guideText(origin, updated) {
     `Read a project: ${origin}/p/ID/file.txt (parts with positions and boxes, animations, machines, and the ops that rebuild it)`,
     `See it: ${origin}/p/ID/board.png (start pose), ${origin}/p/ID/anim/NAME.png (8 frames), ${origin}/p/ID/machine/NAME.png?do=0.3:talk=1|1.5:wave (frames of a run; .txt for the trace)`,
     `Pictures of a link before it exists: ${origin}/new/board.png?ops=... and ${origin}/new/anim/NAME.png?ops=... (same for /p/ID/edit/...).`,
-    'LAP MCP lap_preview takes the original link and timed inputs. It returns a 3–5 second clip and transition times.',
+    'LAP MCP lap_preview takes a link and timed inputs. It returns a clip, transition times and optional motion checks.',
     `With a key from the project owner, POST the edit link or ${origin}/p/ID/apply (JSON {"ops":"...","version":N}) with Authorization: Bearer KEY for a receipt with undo_url. POST limit: ${LIMITS.post.ops} steps, ${LIMITS.post.chars} characters. Otherwise give the person the link.`,
     '',
     'STEP FORMAT: op:target,key=value,...  Values with , ; or " go in double quotes. Names: letters, digits, _ (start with a letter), unique in the project.',
@@ -143,7 +145,7 @@ function guideText(origin, updated) {
     '1. Characters: skeleton, then a part on each bone, then layer order, then motion. Props and scenes: groups and shapes. A group for the eyes lets one blink move both.',
     '2. copy:EyeL,name=EyeR,mirror=x mirrors a left/right pair with its children and keys.',
     '3. Open the link with &lap=json: read issues and notes (bare bones, parts on no layer), look at the PNG strips, fix, repeat. Then give the person the final link.',
-    `4. Big projects: several links in a row (create, then edits), ${LIMITS.ops} steps and ${LIMITS.link} characters per link; or one post with a key.`,
+    `4. Large new projects: lap_draft or POST JSON {ops} to ${origin}${DRAFT_PATH}. The preview link lasts ${DRAFT_DAYS} days.`,
     '',
     `Example: ${origin}${opsUrl('/new', SAMPLES.find((x) => x.id === 'ball').ops)}`,
     `Full samples with links (a talking character with ${ti.ops.split(';').length} steps, an IK arm, a button): ${origin}/examples.txt; their projects: ${SAMPLES.map((x) => `${origin}/p/${x.pid}/file.txt`).join(' ')}`,

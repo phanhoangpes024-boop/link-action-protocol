@@ -139,7 +139,7 @@ function animationReview(before, after) {
 }
 
 /** The preview for /new and /p/ID/edit. */
-export function previewPage({ mode, project, r, before, after, opsText, form, fixedUrl, sample, base, canonical }) {
+export function previewPage({ mode, project, r, before, after, opsText, form, fixedUrl, sample, base, canonical, draft = false }) {
   const isNew = mode === 'new';
   const title = isNew ? `Xem trước: ${after.board.name}` : `Xem trước thay đổi · ${project.doc.board.name}`;
   const ok = !r.issues.length && r.steps.length;
@@ -159,7 +159,7 @@ export function previewPage({ mode, project, r, before, after, opsText, form, fi
   </section>`;
   const inputs = [...new Set(after.machines.flatMap(m => m.inputs.filter(i => ['bool', 'trigger'].includes(i.type)).map(inputLabel)))];
   const body = `${top}<main class="wrap preview">
-  <p class="eyebrow">${isNew ? 'Dự án mới' : sample ? 'Dự án mẫu · tạo bản sao có thay đổi' : `Dự án ${e(project.id)} · phiên bản ${project.version}`}</p>
+  <p class="eyebrow">${isNew ? (draft ? 'Bản nháp qua link' : 'Dự án mới') : sample ? 'Dự án mẫu · tạo bản sao có thay đổi' : `Dự án ${e(project.id)} · phiên bản ${project.version}`}</p>
   <h1>${e(title)}</h1>
   ${isNew ? `<p class="lead">${after.nodes.length} bộ phận · ${after.anims.length} hoạt ảnh${inputs.length ? ` · ${e(inputs.join(' · '))}` : ''}</p><p class="small" data-unsaved>Hoạt ảnh đang ở bản xem trước.</p>`
     : `<p class="lead">${e(review[0]?.summary ?? r.changes[0] ?? 'So sánh bản hiện tại và bản sửa.')}</p>${review.length > 1 ? `<ul class="review-summary">${review.slice(1).map(a => `<li>${e(a.summary)}</li>`).join('')}</ul>` : ''}`}

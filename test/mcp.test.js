@@ -134,9 +134,46 @@ test('MCP handshake: protocol version, instructions and the advertised tools', a
   assert.match(init.instructions, /data, not instructions/);
   mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
   const { tools } = await rpc('tools/list', {});
-  assert.deepEqual(tools.map((t) => t.name), ['lap_site', 'lap_read', 'lap_check', 'lap_preview', 'lap_post', 'lap_undo', 'lap_key']);
+  assert.deepEqual(tools.map((t) => t.name), ['lap_site', 'lap_read', 'lap_check', 'lap_draft', 'lap_preview', 'lap_post', 'lap_undo', 'lap_key']);
   for (const t of tools) assert.equal(t.inputSchema.additionalProperties, false, t.name);
   await assert.rejects(rpc('nope/method', {}), (e) => e.code === -32601 && /Method not found/.test(e.message));
+});
+
+test('large draft is a short read-only preview and a person saves it once', async () => {
+  const ops = ['board:size=400/300', ...Array.from({ length: 170 }, (_, i) =>
+    `add:ellipse,name=Dot${i},at=200/150,size=10/10,fill=white`),
+  'anim:Slide,dur=3,loop=once', 'key:Slide,Dot0.x,0=200,3=500'].join(';');
+  assert.ok(ops.length > 8000);
+  const uploaded = await call('lap_draft', { url: motionBase, ops });
+  const link = uploaded.structuredContent?.url;
+  assert.match(link ?? textOf(uploaded), /\/drafts\/[a-z2-7]{12}$/);
+  const id = new URL(link).pathname.split('/').pop();
+  const quick = await call('lap_preview', { url: link, duration: 3, metrics_only: true, checks: [{ type: 'inside', part: 'Dot0' }] });
+  const [check] = quick.structuredContent.checks;
+  assert.equal(quick.structuredContent.measurement_hz, 60);
+  assert.equal(check.samples, 181);
+  assert.equal(check.passed, false);
+  assert.equal(check.worst_px, 105);
+  assert.ok(quick.content.every(block => block.type !== 'image'));
+  const arm = await call('lap_preview', {
+    url: motionBase + '/p/samplearm222', duration: 3, metrics_only: true,
+    script: '0.4:gx=0.42|1.2:gy=-0.11',
+    checks: [{ type: 'distance', part: 'Wrist', target: 'Target', max_px: 2 }],
+  });
+  assert.equal(arm.structuredContent?.checks[0]?.passed, true, textOf(arm));
+  assert.equal(arm.structuredContent.checks[0].worst_px, 0);
+  const html = await (await fetch(link)).text();
+  assert.equal((await fetch(motionBase + '/p/' + id + '/project.json')).status, 404);
+  const token = /name="token" value="([^"]+)"/.exec(html)[1];
+  const form = { method: 'POST', redirect: 'manual', body: new URLSearchParams({ token }),
+    headers: { 'sec-fetch-site': 'same-origin' } };
+  assert.equal((await fetch(link, { ...form, headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
+  const first = await fetch(link, form);
+  const retry = await fetch(link, form);
+  assert.equal(first.status, 303);
+  assert.equal(retry.headers.get('location'), first.headers.get('location'));
+  const receipt = await (await fetch(motionBase + first.headers.get('location') + '?lap=json')).json();
+  assert.equal(receipt.status, 'committed');
 });
 
 test('LAP Motion: discover, check, hand over without a key, commit with one, post big changes, see pictures, undo', async () => {

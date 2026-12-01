@@ -26,7 +26,7 @@ test('hosted MCP: initialize, tools without a key store, notifications and error
   assert.match(init.json.result.instructions, /keeps no keys/);
   assert.equal((await rpc(app, { jsonrpc: '2.0', method: 'notifications/initialized' })).res.status, 202);
   const tools = (await rpc(app, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json.result.tools.map((t) => t.name);
-  assert.deepEqual(tools, ['lap_site', 'lap_read', 'lap_check', 'lap_preview', 'lap_post', 'lap_undo']);
+  assert.deepEqual(tools, ['lap_site', 'lap_read', 'lap_check', 'lap_draft', 'lap_preview', 'lap_post', 'lap_undo']);
   assert.match((await call(app, 'lap_key', { action: 'list' })).json.result.content[0].text, /Unknown tool/);
   assert.equal((await rpc(app, { jsonrpc: '2.0', id: 3, method: 'nope' })).json.error.code, -32601);
   const batch = await rpc(app, [{ jsonrpc: '2.0', id: 4, method: 'ping' }, { jsonrpc: '2.0', method: 'notifications/initialized' }]);

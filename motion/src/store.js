@@ -64,9 +64,10 @@ export function createStore({ dir = null, now = () => Date.now() } = {}) {
     now: iso,
     get: load,
     /** A new project from a document. */
-    create(doc, { ops, changes, idem }) {
-      let id;
-      do id = newId(); while (load(id));
+    create(doc, { ops, changes, idem, projectId }) {
+      let id = projectId;
+      if (id && load(id)) throw new Error('Project id already exists');
+      if (!id) do id = newId(); while (load(id));
       const p = { id, created: iso(), updated: iso(), version: 1, doc, snapshots: { 1: doc }, history: [], receipts: {}, idem: {}, grants: [] };
       const r = record(p, { by: 'page', ops, changes, prevVersion: 0, kind: 'create' });
       if (idem) p.idem[idem] = r.id;

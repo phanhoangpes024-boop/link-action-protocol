@@ -7,7 +7,8 @@ One MCP server for every LAP website, app plugin and device. An agent in Claude 
 | `lap_site` | The site's manifest: actions, risk, example links, where the guide is |
 | `lap_read` | GET any URL: `llms.txt`, read pages, JSON; PNG, JPEG, WebP and GIF come back as images the model can see |
 | `lap_check` | Resolves a link (`lap=json`): ready, invalid or needs_input, with corrected links and picture links |
-| `lap_preview` | Plays 3 to 5 seconds of a Motion new, edit or saved project link and returns an animated PNG plus timed transitions. Example arguments: `{"url":"https://motion.linkactionprotocol.com/p/samplewhale2","script":"0.6:spout","duration":3}` |
+| `lap_draft` | Uploads ops for a new Motion project and returns a seven-day review link. The person saves from the review page. |
+| `lap_preview` | Returns a 3–5 second Motion clip and transition times. Accepts a draft, create, edit or project link. Optional `checks` let you measure drawing bounds and pivot distance at 60 Hz. Set `metrics_only` to skip the clip. |
 | `lap_post` | Commits a link with the key for its site; big changes go in `ops` instead of the link |
 | `lap_undo` | Undoes a committed change from its receipt |
 | `lap_key` | Remembers, lists (masked) and forgets keys, per URL prefix |
