@@ -53,6 +53,11 @@
 .post-body img { display: block; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
 .post-body figcaption { margin-top: 8px; font-size: 13px; color: var(--muted); }
 .post-back { margin-top: 18px; font-size: 14px; }
+.contact-card { border: 1px solid var(--line, #e3e0d8); border-radius: 14px; padding: 14px 16px; margin: 12px 0 18px; }
+.contact-card p { margin: 0 0 10px; }
+.contact-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 !important; }
+.contact-btn { display: inline-block; padding: 8px 14px; border-radius: 999px; border: 1px solid currentColor; font-size: 14px; text-decoration: none; overflow-wrap: anywhere; }
+.contact-btn:hover { text-decoration: underline; }
 
 /* Tables in posts and the About facts */
 .table-wrap { overflow-x: auto; margin: 16px 0 20px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }

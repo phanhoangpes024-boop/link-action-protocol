@@ -6,6 +6,8 @@ export const PROJECT = {
   name: 'Link Action Protocol (LAP)',
   short: 'LAP',
   author: { name: 'Hoang Phan', url: 'https://github.com/phanhoangpes024-boop' },
+  // Published on purpose by the author, to be reached by people who want to build with LAP.
+  contact: { email: 'phanhoangpes024@gmail.com', phone: '+84977644018', phoneLocal: '0977 644 018' },
   repo: 'https://github.com/phanhoangpes024-boop/link-action-protocol',
   issues: 'https://github.com/phanhoangpes024-boop/link-action-protocol/issues',
   published: '2026-11-28',

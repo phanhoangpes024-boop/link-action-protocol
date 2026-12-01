@@ -66,9 +66,29 @@ Without the guide, every model invented URLs. With one page of plain text, they 
 
 ## From a trick to a protocol
 
-The idea turned into the **Link Action Protocol (LAP)**: an open spec (CC BY 4.0), a reference implementation, and a [directory](/directory) with an automatic conformance checker. There are working examples you can try with any assistant: a [clothing shop](/showcase/shop), a [clinic](/showcase/clinic), and [LAP Motion](https://motion.linkactionprotocol.com), an animation tool where an AI builds characters bone by bone and checks its own work from PNG strips.
+The idea turned into the **Link Action Protocol (LAP)**: an open spec (CC BY 4.0), a reference implementation, and a [directory](/directory) with an automatic conformance checker. There are working examples you can try with any assistant: a [clothing shop](/showcase/shop), a [clinic](/showcase/clinic), and [LAP Motion](https://motion.linkactionprotocol.com), an animation tool where an AI builds characters bone by bone and checks its own work from pictures.
 
-LAP does not replace MCP; they fit together. MCP is great for private data and rich tools inside an AI app. LAP keeps public actions and their consent on the website, so it also works for assistants with no tools at all. For agents that do have tools, there is [one MCP server](/mcp) for every LAP site, which Claude on the web can add by URL.
+## Does LAP replace MCP?
+
+No, and I do not think it should. MCP is a good answer to a different question: how an AI app talks to tools, often private ones (your files, your database, your company's systems). LAP is about public actions on websites, and about keeping the person's consent on the website itself.
+
+What surprised me is how well they fit together. Today, if a service wants AI to use it, it writes its own MCP server or plugin, for each platform. With N services and M AI apps, the world needs close to N × M connectors, and each person installs a stack of servers. Small sites stay out, because they cannot keep up.
+
+With LAP, a site only publishes its actions as links and one page of text. On the AI side, one MCP server that understands LAP can work with every LAP site, the way one browser opens every website. That is N + M instead of N × M. I built that server, [LAP MCP](/mcp), and Claude on the web can add it by URL.
+
+Put together, the architecture shifts in a few ways. I hold these loosely; they are what I see from building it, and I would like to hear from people who know this space better:
+
+| | Today | MCP + LAP |
+|---|---|---|
+| Who builds the integration | Each service, once per AI platform | Each site, once: links and a guide |
+| What a person installs | One server or plugin per service | One LAP MCP, or nothing for plain chat |
+| Where consent lives | Inside each AI app | On the website: a preview, then a receipt |
+| What the agent holds | API keys, often broad | A key the person made on that site: time-boxed, counted, revocable |
+| Who can take part | Services with integration teams | Any site that can serve a page of text |
+
+The same link works at both ends. A free chat with no tools writes it and the person clicks. An agent with LAP MCP reads the site, checks the link, looks at pictures of the result, and, only where the person gave it a key, commits it and gets a receipt with undo. The site builds one thing.
+
+I may be wrong about how far this goes. It is early, the spec is a draft, and I am one person. But it already runs on real pages, and I think the direction is worth testing in public.
 
 ## Try it
 
@@ -81,4 +101,6 @@ wedding under 900,000 VND, size M, at District 3
 
 If you run a website, you can add LAP with your AI coding assistant: give it [AGENTS.md](/AGENTS.md), then [submit your site](/submit) to have it checked. The [specification](/protocol) and the code are on [GitHub](https://github.com/phanhoangpes024-boop/link-action-protocol).
 
-I would love to hear where this breaks, especially around security and the "read fixed, write built" rule.
+## Looking for friends
+
+I am Hoang, and I build LAP from Vietnam. I am not trying to sell anything. I would be grateful to anyone who tries it, tells me where it breaks (especially security and the "read fixed, write built" rule), builds a LAP site, or wants to work on it together. My contacts are just below; email, WhatsApp or Telegram, whichever you like.

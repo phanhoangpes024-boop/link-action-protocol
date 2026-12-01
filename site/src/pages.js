@@ -14,6 +14,20 @@ export const SPEC_VERSION = spec.match(/^version: (.+)$/m)?.[1].trim() ?? '';
 const fmtDate = (lang, d) => new Date(d + 'T00:00:00Z').toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const ext = (href, label) => `<a href="${e(href)}" rel="noopener">${label} ↗</a>`;
 
+/** Email, WhatsApp and Telegram, from PROJECT.contact: the home page and every blog post show the same block. */
+export function contactBlock(lang) {
+  const c = PROJECT.contact, digits = c.phone.replace(/\D/g, '');
+  const vi = lang === 'vi';
+  return `<div class="contact-card">
+    <p>${vi ? 'Mình đang tìm người cùng thử, góp ý hoặc cùng làm LAP. Cứ nhắn, mình rất vui được làm quen.' : 'I am looking for people to try LAP, tell me where it breaks, or build it with me. Say hello, I would be glad to hear from you.'}</p>
+    <p class="contact-buttons">
+      <a class="contact-btn" href="mailto:${e(c.email)}">Email: ${e(c.email)}</a>
+      <a class="contact-btn" href="https://wa.me/${digits}" rel="noopener">WhatsApp: ${e(c.phoneLocal)}</a>
+      <a class="contact-btn" href="https://t.me/+${digits}" rel="noopener">Telegram: ${e(c.phoneLocal)}</a>
+    </p>
+  </div>`;
+}
+
 const UI = {
   vi: { about: 'Giới thiệu', blog: 'Blog', site: 'Trang này', onPage: 'Trong trang này', protocol: 'Giao thức', showcase: 'Ứng dụng mẫu', spec: 'Bản đặc tả', github: 'Mã nguồn trên GitHub', rss: 'Theo dõi qua RSS', read: 'phút đọc', updated: 'Cập nhật', by: 'Viết bởi', back: '← Tất cả bài viết', recent: 'Bài mới', empty: 'Bài viết đầu tiên đang được viết. Trong lúc chờ, hãy xem các ứng dụng mẫu hoặc tài liệu giao thức.', onlyIn: 'Bài này hiện chỉ có bằng tiếng Anh.', blogLead: 'Ghi chép về việc cho AI làm việc trên web bằng một đường link: cách làm, số liệu thử nghiệm và những gì học được từ các ứng dụng mẫu.', blogTitle: 'Blog Link Action Protocol', next: 'Đọc tiếp' },
   en: { about: 'About', blog: 'Blog', site: 'This site', onPage: 'On this page', protocol: 'Protocol', showcase: 'Showcase', spec: 'Specification', github: 'Source on GitHub', rss: 'Follow via RSS', read: 'min read', updated: 'Updated', by: 'By', back: '← All posts', recent: 'Recent posts', empty: 'The first post is being written. Meanwhile, try the demo apps or read the protocol docs.', onlyIn: 'This post is only available in Vietnamese for now.', blogLead: 'Notes on letting AI act on the web with a single link: how to do it, test results and what the demo apps taught us.', blogTitle: 'Link Action Protocol blog', next: 'Read' },
@@ -52,14 +66,14 @@ function aboutSections(lang) {
     { id: 'tac-gia', title: 'Ai làm LAP', html: `<p>LAP do ${author} viết và công bố lần đầu vào tháng 11 năm 2026, là một dự án độc lập, mã nguồn mở. Phần lớn ý tưởng không mới: LAP ghép lại những thứ đã được chứng minh, như GET an toàn của HTTP, REST, Web Intents và nguyên tắc quyền tối thiểu. Câu chuyện có nguồn dẫn nằm ở chương <a href="/protocol/origins">Nguồn gốc ý tưởng</a>.</p>${factTable}` },
     { id: 'trang-nay', title: 'Trên trang này có gì', html: `<ul><li><a href="/">Danh bạ</a>: các website hỗ trợ LAP, được kiểm tra tự động.</li><li><a href="/protocol">Tài liệu giao thức</a> và <a href="/spec/PROTOCOL.md">bản đặc tả đầy đủ</a>.</li><li><a href="/blog">Blog</a>: hướng dẫn, số liệu thử nghiệm, ghi chép.</li><li><a href="/llms.txt">llms.txt</a>: hướng dẫn ngắn cho trợ lý AI.</li></ul><p>Các ứng dụng mẫu, mỗi cái chạy bằng một đường link:</p><ul>${demoList}</ul>` },
     { id: 'hoi-dap', title: 'Câu hỏi thường gặp', html: `<dl>${faq.map(([q, a]) => `<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl>` },
-    { id: 'lien-he', title: 'Liên hệ và đóng góp', html: `<p>Góp ý, báo lỗi và đề xuất xin gửi qua ${ext(PROJECT.issues, 'GitHub Issues')}. Muốn thêm LAP vào website của bạn, hãy đưa <a href="/AGENTS.md">AGENTS.md</a> cho trợ lý lập trình AI rồi <a href="/submit">nộp website</a> để được kiểm tra. Nếu dùng hoặc trích dẫn LAP, vui lòng ghi nguồn theo tệp ${ext(PROJECT.repo + '/blob/main/CITATION.cff', 'CITATION.cff')}.</p>` },
+    { id: 'lien-he', title: 'Liên hệ và đóng góp', html: `${contactBlock('vi')}<p>Góp ý, báo lỗi và đề xuất cũng có thể gửi qua ${ext(PROJECT.issues, 'GitHub Issues')}. Muốn thêm LAP vào website của bạn, hãy đưa <a href="/AGENTS.md">AGENTS.md</a> cho trợ lý lập trình AI rồi <a href="/submit">nộp website</a> để được kiểm tra. Nếu dùng hoặc trích dẫn LAP, vui lòng ghi nguồn theo tệp ${ext(PROJECT.repo + '/blob/main/CITATION.cff', 'CITATION.cff')}.</p>` },
   ] : [
     { id: 'what-is-lap', title: 'What is LAP?', html: `<p><strong>The Link Action Protocol (LAP) is an open protocol that lets any AI assistant act on a website by writing a link.</strong> The AI needs no API keys, plugins or tool servers. The website opens the link, shows the person exactly what will happen, and the person decides.</p>${factTable}` },
     { id: 'why', title: 'Why LAP exists', html: `<p>AI now understands what people ask for, yet it still cannot safely do most things on the web. The usual answers are API keys, tool servers, or letting the AI click around a browser. Each one asks people to trust the AI a great deal.</p><p>LAP takes a different route: the AI does the one thing every model can do, which is write a URL. Opening a link never does anything by itself. Every real change is confirmed by the person on the website itself, or signed by a device they registered, within limits they set.</p>` },
     { id: 'author', title: 'Who makes LAP', html: `<p>LAP was written by ${author} and first published in November 2026 as an independent open-source project. It invents very little: it assembles ideas that proved right, such as safe GET in HTTP, REST, Web Intents and least privilege. The story, with sources, is in the <a href="/protocol/origins">origins chapter</a>.</p>${factTable}` },
     { id: 'this-site', title: 'What is on this site', html: `<ul><li><a href="/">Directory</a>: websites that support LAP, checked automatically.</li><li><a href="/protocol">Protocol docs</a> and the <a href="/spec/PROTOCOL.md">full specification</a>.</li><li><a href="/blog">Blog</a>: guides, test results, notes.</li><li><a href="/llms.txt">llms.txt</a>: a short guide for AI assistants.</li></ul><p>Demo apps, each driven by a single link:</p><ul>${demoList}</ul>` },
     { id: 'faq', title: 'Frequently asked questions', html: `<dl>${faq.map(([q, a]) => `<dt>${q}</dt><dd>${a}</dd>`).join('')}</dl>` },
-    { id: 'contact', title: 'Contact and contributing', html: `<p>Feedback, bug reports and proposals are welcome on ${ext(PROJECT.issues, 'GitHub Issues')}. To add LAP to your website, give <a href="/AGENTS.md">AGENTS.md</a> to your AI coding assistant, then <a href="/submit">submit your site</a> to be checked. If you use or cite LAP, please credit it as described in ${ext(PROJECT.repo + '/blob/main/CITATION.cff', 'CITATION.cff')}.</p>` },
+    { id: 'contact', title: 'Contact and contributing', html: `${contactBlock('en')}<p>Feedback, bug reports and proposals are also welcome on ${ext(PROJECT.issues, 'GitHub Issues')}. To add LAP to your website, give <a href="/AGENTS.md">AGENTS.md</a> to your AI coding assistant, then <a href="/submit">submit your site</a> to be checked. If you use or cite LAP, please credit it as described in ${ext(PROJECT.repo + '/blob/main/CITATION.cff', 'CITATION.cff')}.</p>` },
   ];
 }
 
@@ -201,6 +215,7 @@ export function blogPostPage(ctx, { post, posts }) {
       <div class="post-byline">${ui.by} <a href="/#${lang === 'vi' ? 'tac-gia' : 'author'}">${e(PROJECT.author.name)}</a>${postMeta(lang, ui, v)}</div></header>
     ${v.lang !== lang ? `<p class="post-note">${ui.onlyIn}</p>` : ''}
     <div class="post-body"${v.lang !== lang ? ` lang="${v.lang}"` : ''}>${v.html}</div>
+    <section class="post-contact"><h2 id="${lang === 'vi' ? 'lien-he' : 'contact'}">${lang === 'vi' ? 'Làm quen' : 'Say hello'}</h2>${contactBlock(lang)}</section>
     <nav class="docs-pager" aria-label="${ui.blog}">${adjacent(newer, lang === 'vi' ? '← Bài mới hơn' : '← Newer')}${adjacent(older, lang === 'vi' ? 'Bài cũ hơn →' : 'Older →')}</nav>
     <p class="post-back"><a href="/blog">${ui.back}</a></p>`;
   const url = pageUrl(base, `/blog/${post.slug}`, lang);

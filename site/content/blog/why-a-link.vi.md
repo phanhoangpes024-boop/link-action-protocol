@@ -66,9 +66,29 @@ Không có hướng dẫn, model nào cũng tự bịa URL. Có một trang ch�
 
 ## Từ một mẹo thành một giao thức
 
-Ý tưởng đó thành **Link Action Protocol (LAP)**: một đặc tả mở (CC BY 4.0), một bản cài đặt mẫu, và một [danh bạ](/directory) có bộ kiểm tra tự động. Có các ứng dụng mẫu thử được với bất kỳ AI nào: [shop quần áo](/showcase/shop), [phòng khám](/showcase/clinic), và [LAP Motion](https://motion.linkactionprotocol.com), công cụ hoạt hình nơi AI dựng nhân vật từng chiếc xương và tự soát lại bằng ảnh.
+Ý tưởng đó thành **Link Action Protocol (LAP)**: một đặc tả mở (CC BY 4.0), một bản cài đặt mẫu, và một [danh bạ](/directory) có bộ kiểm tra tự động. Có các ứng dụng mẫu thử được với bất kỳ AI nào: [shop quần áo](/showcase/shop), [phòng khám](/showcase/clinic), và [LAP Motion](https://motion.linkactionprotocol.com), công cụ hoạt hình nơi AI dựng nhân vật từng chiếc xương và tự soát lại bằng hình ảnh.
 
-LAP không thay MCP; hai thứ bổ sung cho nhau. MCP rất tốt cho dữ liệu riêng và công cụ phức tạp bên trong ứng dụng AI. LAP giữ hành động công khai và sự đồng ý của người dùng ngay trên website, nên chạy được cả với AI không có công cụ nào. Còn với agent có công cụ, có [một máy chủ MCP](/mcp) dùng cho mọi site LAP, Claude trên web thêm được chỉ bằng một đường link.
+## LAP có thay MCP không?
+
+Không, và tôi nghĩ cũng không nên. MCP là câu trả lời tốt cho một câu hỏi khác: ứng dụng AI nói chuyện với công cụ thế nào, thường là công cụ riêng tư (file của bạn, cơ sở dữ liệu, hệ thống của công ty). LAP lo chuyện hành động công khai trên website, và giữ sự đồng ý của người dùng ngay trên chính website đó.
+
+Điều làm tôi bất ngờ là hai thứ khớp với nhau rất tự nhiên. Hôm nay, dịch vụ nào muốn AI dùng được thì phải tự viết một máy chủ MCP hay plugin, cho từng nền tảng. N dịch vụ, M ứng dụng AI, thế giới cần gần N × M mối nối, và mỗi người dùng phải cài cả một chồng máy chủ. Website nhỏ đứng ngoài, vì không theo kịp.
+
+Với LAP, website chỉ cần công bố hành động dưới dạng link và một trang chữ. Phía AI chỉ cần một máy chủ MCP hiểu LAP là dùng được với mọi site LAP, giống một trình duyệt mở được mọi website. Thành N + M thay vì N × M. Tôi đã làm máy chủ đó, [LAP MCP](/mcp), Claude trên web thêm được chỉ bằng một đường link.
+
+Đặt cạnh nhau, kiến trúc thay đổi ở vài chỗ. Tôi nói với tâm thế còn học hỏi: đây là những gì tôi thấy khi tự làm, và rất mong nghe thêm từ những người hiểu lĩnh vực này hơn:
+
+| | Hiện nay | MCP + LAP |
+|---|---|---|
+| Ai làm phần kết nối | Từng dịch vụ, mỗi nền tảng AI một lần | Mỗi website một lần: link và một trang hướng dẫn |
+| Người dùng phải cài gì | Mỗi dịch vụ một máy chủ hay plugin | Một LAP MCP, hoặc không cần gì nếu chỉ chat |
+| Sự đồng ý nằm ở đâu | Trong từng ứng dụng AI | Trên website: xem trước, rồi biên nhận |
+| Agent cầm gì trong tay | Khóa API, thường rất rộng | Khóa người dùng tạo trên chính site đó: có hạn giờ, đếm lượt, thu hồi được |
+| Ai tham gia được | Dịch vụ có đội tích hợp | Bất kỳ website nào phục vụ được một trang chữ |
+
+Cùng một đường link dùng được ở cả hai đầu. AI chat miễn phí không có công cụ viết link, người dùng bấm. Agent có LAP MCP đọc site, kiểm tra link, xem ảnh kết quả, và chỉ khi người dùng đã cấp khóa thì mới tự thực hiện, kèm biên nhận có nút hoàn tác. Website chỉ làm một lần.
+
+Có thể tôi đánh giá sai tầm của chuyện này. Mọi thứ còn sớm, đặc tả vẫn là bản nháp, và tôi chỉ là một người. Nhưng nó đã chạy trên những trang thật, và tôi nghĩ hướng đi này đáng được thử công khai.
 
 ## Thử ngay
 
@@ -81,4 +101,6 @@ dưới 900 nghìn, size M, ở chi nhánh Quận 3
 
 Nếu bạn có website, hãy thêm LAP cùng trợ lý lập trình AI của bạn: đưa nó [AGENTS.md](/AGENTS.md), rồi [nộp website](/submit) để được kiểm tra. [Đặc tả](/protocol) và mã nguồn ở trên [GitHub](https://github.com/phanhoangpes024-boop/link-action-protocol).
 
-Tôi rất muốn nghe chỗ nào ý tưởng này gãy, nhất là về an toàn và quy tắc "đọc trang cố định, viết link cho người".
+## Tìm bạn
+
+Tôi là Hoàng, làm LAP từ Việt Nam. Tôi không bán gì cả. Tôi rất biết ơn nếu bạn thử, chỉ cho tôi chỗ nó gãy (nhất là phần an toàn và quy tắc "đọc trang cố định, viết link cho người"), làm một site có LAP, hoặc muốn cùng làm. Thông tin liên hệ ở ngay dưới: email, WhatsApp hay Telegram, bạn tiện kênh nào cũng được.
