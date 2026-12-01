@@ -37,6 +37,7 @@
     "krita:build": "node krita/build.mjs",
     "test:krita": "node --test test/krita.test.js",
     "test:krita:browser": "node krita/tests/browser.mjs",
+    "mcp": "node mcp/lap-mcp.mjs",
     "motion": "node motion/src/index.js",
     "motion:dev": "node --watch-path=motion/src --watch-path=motion/public motion/src/index.js"
   },
