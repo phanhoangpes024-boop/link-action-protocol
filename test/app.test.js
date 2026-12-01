@@ -275,3 +275,22 @@ test('Stylesheets and scripts always revalidate, so a release never mixes new pa
   assert.match(page, /<ol class="doc-lineage">/);
   assert.match(page, /src="\/js\/origins\.js"/);
 });
+
+test('A rejected site goes back to review from the public recheck at most once a day', async () => {
+  const web = await fixtureServer(siteHandler((o) => goodManifest(o)));
+  try {
+    const { app, db, submit, login, adm } = makeHub();
+    const { slug } = await (await submit({ url: web.origin })).json();
+    await app.idle();
+    const id = db.prepare('SELECT id FROM sites WHERE slug = ?').get(slug).id;
+    const cookie = await login();
+    const status = () => db.prepare('SELECT status FROM sites WHERE id = ?').get(id).status;
+    await adm(cookie, `/api/admin/sites/${id}/reject`, { reason: 'spam' });
+    assert.equal((await app.request(`/api/recheck/${slug}`, { method: 'POST' })).status, 200);
+    await app.idle();
+    assert.equal(status(), 'pending');
+    await adm(cookie, `/api/admin/sites/${id}/reject`, { reason: 'spam' });
+    assert.equal((await app.request(`/api/recheck/${slug}`, { method: 'POST' })).status, 429);
+    assert.equal(status(), 'rejected');
+  } finally { web.close(); }
+});

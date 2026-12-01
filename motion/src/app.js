@@ -40,14 +40,17 @@ function limiter() {
   };
 }
 
-export function createMotionApp({ origin, dataDir = null, now = () => Date.now() } = {}) {
+export function createMotionApp({ origin, dataDir = null, now = () => Date.now(), ipHeader = 'x-forwarded-for' } = {}) {
   const app = new Hono();
   const store = createStore({ dir: dataDir, now });
   const allow = limiter();
   const createdByKey = new Map(); // idempotency for project.create: key -> receipt url
   const base = (c) => origin || new URL(c.req.url).origin;
   const surfaces = (c) => discovery(base(c), new Date(now()).toISOString());
-  const ip = (c) => c.req.header('x-real-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0].trim() ?? c.env?.incoming?.socket?.remoteAddress ?? 'local';
+  // SEC-7: rate limits key on the address the reverse proxy saw. Only the header the proxy overwrites can be trusted
+  // (Caddy replaces X-Forwarded-For from untrusted clients; X-Real-IP passes through unless the proxy sets it), and
+  // the entry the nearest proxy wrote is the last one, so a client cannot pick its own key.
+  const ip = (c) => (ipHeader && c.req.header(ipHeader)?.split(',').pop().trim()) || c.env?.incoming?.socket?.remoteAddress || 'local';
 
   // Samples are read-only projects with fixed ids.
   const startedAt = new Date(now()).toISOString();
@@ -59,7 +62,10 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
     // same-origin, not no-referrer: with no-referrer Chrome sends Origin: null on our own form posts.
     c.header('Referrer-Policy', 'same-origin');
     c.header('X-Content-Type-Options', 'nosniff');
-    c.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors *");
+    // Only the player may be framed by other sites (<iframe src=/p/ID/embed>). Preview, Apply and grant pages may not,
+    // so no other site can overlay them and steal the person's click (clickjacking).
+    const framable = /^\/p\/[^/]+\/embed$/.test(c.req.path);
+    c.header('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors ${framable ? '*' : "'none'"}`);
     if (!c.res.headers.get('Cache-Control')) c.header('Cache-Control', 'no-cache'); // SEC-10
     if (c.req.path.startsWith('/p/') || c.req.path.startsWith('/new')) c.header('X-Robots-Tag', 'noindex');
   });

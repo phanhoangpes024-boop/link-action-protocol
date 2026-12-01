@@ -14,7 +14,8 @@ for (const [ip, bits] of [
   ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4],
 ]) BLOCK.addSubnet(ip, bits, 'ipv4');
 for (const [ip, bits] of [
-  ['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['2001:db8::', 32], ['64:ff9b::', 96], ['100::', 64], ['2002::', 16],
+  // ::/96 (IPv4-compatible), ::ffff:0:0:0/96 (SIIT) and 64:ff9b:1::/48 (local NAT64) can all carry an IPv4 address.
+  ['::', 96], ['::1', 128], ['::ffff:0:0:0', 96], ['64:ff9b:1::', 48], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['2001:db8::', 32], ['64:ff9b::', 96], ['100::', 64], ['2002::', 16],
 ]) BLOCK.addSubnet(ip, bits, 'ipv6');
 
 export class FetchError extends Error {

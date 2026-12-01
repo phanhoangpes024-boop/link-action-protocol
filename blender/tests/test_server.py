@@ -97,6 +97,10 @@ def client():
         st, _, png2 = req(f'/preview/{key}/before.png')
         check('before image', st == 200 and png2[:4] == b'\x89PNG' and png2 != png, st)
         print(f'     preview took {time.time() - t:.1f}s', flush=True)
+        st, _, _ = req(f'/preview/{key}/after.png', headers={'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'no-cors'})
+        check('another site cannot load renders (<img>)', st == 403, st)
+        st, _, _ = req('/view.png?res=1920x1920&samples=512', headers={'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'no-cors'})
+        check('another site cannot start a heavy render', st == 403, st)
         check('GET and previews changed nothing (INV-1)', main_hash() == h0, f'{main_hash()} != {h0}')
 
         st, _, _ = req('/apply', 'POST', {'key': key, 'token': token})

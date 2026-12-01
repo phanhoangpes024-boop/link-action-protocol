@@ -5,7 +5,7 @@ import test from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { serve } from '@hono/node-server';
-import { createClinic } from './app.js';
+import { createClinic, BOOKINGS_PER_HOUR, HOLD_MINUTES } from './app.js';
 import { services } from './catalog.js';
 
 const origin = 'http://clinic.test';
@@ -273,4 +273,38 @@ test('Chrome: fragment prefill, confirmation and receipt survive a reload', { sk
   assert.equal(count(clinic.db), 1);
   receipt.searchParams.set('lap', 'json');
   assert.equal((await (await fetch(receipt)).json()).state, 'committed');
+});
+
+test('SEC-7: one address cannot take every demo slot', async t => {
+  const { app, db } = fixture(t);
+  const m = await manifest(app);
+  const open = (await (await request(app, '/slots?' + new URLSearchParams({ date: m.actions[0].examples[0].url.match(/date=([\d-]+)/)?.[1] ?? '' }), { headers: { accept: 'application/vnd.lap+json' } })).json());
+  const links = open.understood.slots.map(s => new URL(s.url, origin)).slice(0, BOOKINGS_PER_HOUR + 1);
+  assert.equal(links.length, BOOKINGS_PER_HOUR + 1, 'the fixture day needs enough open slots');
+  const statuses = [];
+  for (const url of links) {
+    const r = await resolution(app, url);
+    statuses.push((await commit(app, { ...Object.fromEntries(url.searchParams), seen_version: r.understood.seen_version })).status);
+  }
+  assert.deepEqual(statuses, [...Array(BOOKINGS_PER_HOUR).fill(201), 429]);
+  assert.equal(count(db), BOOKINGS_PER_HOUR);
+});
+
+test('Demo bookings give their slot back after HOLD_MINUTES; the receipt says so', async t => {
+  let clock = Date.parse('2026-12-01T03:00:00Z');
+  const { app } = fixture(t, { now: () => new Date(clock) });
+  const body = await reviewed(app);
+  const first = await (await commit(app, body)).json();
+  const slot = new URL(body.date ? `/slots?date=${body.date}&service=${body.service}` : '/', origin);
+  const open = async () => (await resolution(app, slot)).understood.slots.map(s => s.time);
+  assert.ok(!(await open()).includes(body.time));
+  const state = async id => (await (await request(app, `/r/${id}?lap=json`)).json()).state;
+  assert.equal(await state(first.id), 'committed');
+
+  clock += HOLD_MINUTES * 60000;
+  assert.ok((await open()).includes(body.time), 'the slot is open again');
+  assert.equal(await state(first.id), 'expired');
+  const again = await reviewed(app);
+  assert.equal(again.time, body.time);
+  assert.equal((await commit(app, again)).status, 201, 'someone else can book the released slot');
 });

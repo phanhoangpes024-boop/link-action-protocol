@@ -1,6 +1,7 @@
 // Demo applications shown on /showcase, one source for the cards, the app pages and the ready-made prompts (INV-9).
 // Every text has a Vietnamese and an English version; the page shows the visitor's language.
 
+import { nextWeekday } from './dates.js';
 const SHOP = 'https://shop.linkactionprotocol.com';
 const CLINIC = 'https://clinic.linkactionprotocol.com';
 const MAZE = 'https://maze.linkactionprotocol.com';
@@ -296,13 +297,14 @@ export const DEMOS = [
     phone: {
       brand: 'Lịch Mộc',
       ask: { vi: 'Đặt giúp mình lịch khám răng sáng thứ Ba, giờ sớm nhất còn trống. Tên mình là Lan', en: 'Book me a dental check-up on Tuesday morning, the earliest open time. My name is Lan' },
-      reply: { vi: 'Nha khoa Vườn Sáng còn trống 09:00 thứ Ba 01/12. Mở link để kiểm tra và xác nhận:', en: 'Vườn Sáng Dental has 09:00 open on Tuesday 1 Dec. Open the link to check and confirm:' },
-      link: 'clinic.linkactionprotocol.com/book?service=dental&date=2026-12-01&time=09:00#name=Lan',
+      // The sample Tuesday is the next one after today, worked out on every page view, so the link never expires.
+      get reply() { const d = nextWeekday(2); return { vi: `Nha khoa Vườn Sáng còn trống 09:00 ${d.vi}. Mở link để kiểm tra và xác nhận:`, en: `Vườn Sáng Dental has 09:00 open on ${d.en}. Open the link to check and confirm:` }; },
+      get link() { return `clinic.linkactionprotocol.com/book?service=dental&date=${nextWeekday(2).iso}&time=09:00#name=Lan`; },
       title: { vi: 'Răng hàm mặt · Nha khoa Vườn Sáng', en: 'Dental · Vườn Sáng Dental' },
-      total: { vi: '09:00 · thứ Ba 01/12 · Quận 7', en: '09:00 · Tuesday 1 Dec · District 7' },
+      get total() { const d = nextWeekday(2); return { vi: `09:00 · ${d.vi} · Quận 7`, en: `09:00 · ${d.en} · District 7` }; },
       button: { vi: 'Xác nhận đặt lịch', en: 'Confirm booking' },
       done: { vi: 'Đã giữ lịch', en: 'Booked' },
-      receipt: { vi: 'Phiếu hẹn mẫu · 09:00 thứ Ba 01/12', en: 'Sample slip · 09:00 Tuesday 1 Dec' },
+      get receipt() { const d = nextWeekday(2); return { vi: `Phiếu hẹn mẫu · 09:00 ${d.vi}`, en: `Sample slip · 09:00 ${d.en}` }; },
       images: ['/images/demo/clinic-photo.webp'],
     },
     prompts: [

@@ -412,6 +412,13 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get('Host') or '').lower()
         return host in (f'127.0.0.1:{STATE.port}', f'localhost:{STATE.port}')
 
+    def _foreign_subresource(self):
+        """Another website's <img>, fetch or iframe (not a person following a link). Such requests may not start
+        renders or library searches: a page could otherwise keep Blender busy. Agents send no Sec-Fetch-* headers."""
+        site = (self.headers.get('Sec-Fetch-Site') or '').lower()
+        mode = (self.headers.get('Sec-Fetch-Mode') or '').lower()
+        return site in ('cross-site', 'same-site') and mode != 'navigate'
+
     def _same_origin(self):
         """The request comes from this server's own page. Browsers set Origin and Sec-Fetch-Site themselves;
         pages cannot change them, so another website cannot apply anything."""
@@ -447,6 +454,9 @@ class Handler(BaseHTTPRequestHandler):
         lang = self._lang(qs)
         path = url.path
         q1 = lambda k, d='': (qs.get(k) or [d])[0]
+        if path in ('/view.png', '/assets.txt', '/edit') or path.startswith('/preview/'):
+            if self._foreign_subresource():
+                return self._send(403, 'Open this link directly; other websites may not load it.', TEXT)
         try:
             if path == '/':
                 info = call_main(_snapshot)

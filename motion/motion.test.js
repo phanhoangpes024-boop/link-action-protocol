@@ -543,3 +543,23 @@ test('draw and import: prompt pages read only; POST /import needs the page and c
   const guide = await (await t.req('/llms.txt')).text();
   assert.ok(guide.includes(`${origin}/draw?style=`) && guide.includes(`${origin}/import`) && guide.includes(RIG_PARTS.join(' ')) && guide.includes('Reference'));
 });
+
+test('SEC: only the player may be framed; rate limits ignore an address the client picks', async () => {
+  const t = makeApp();
+  const csp = async (path) => (await t.req(path)).headers.get('content-security-policy');
+  const { id } = await createProject(t, 'add:rect,name=Box');
+  assert.match(await csp(`/p/${id}/embed`), /frame-ancestors \*/);
+  for (const path of ['/', `/p/${id}`, `/p/${id}/edit?ops=` + encodeURIComponent('set:Box,fill=red'), '/new?ops=add:rect']) assert.match(await csp(path), /frame-ancestors 'none'/, path);
+
+  // Behind the proxy the client's own X-Real-IP or first X-Forwarded-For entry must not change the key.
+  const app = createMotionApp({ origin });
+  const statuses = [];
+  for (let i = 0; i < 31; i++) {
+    const html = await (await app.request(origin + '/new?ops=add:rect')).text();
+    const token = /name="token" value="([^"]*)"/.exec(html)[1].replaceAll('&amp;', '&');
+    const res = await app.request(origin + '/new', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin', 'x-real-ip': `9.9.9.${i}`, 'x-forwarded-for': `8.8.8.${i}, 203.0.113.7` }, body: new URLSearchParams({ ops: 'add:rect', token }).toString() });
+    statuses.push(res.status);
+  }
+  assert.equal(statuses.filter((s) => s === 303).length, 30);
+  assert.equal(statuses.at(-1), 429);
+});

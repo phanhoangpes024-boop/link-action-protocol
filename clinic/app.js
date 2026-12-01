@@ -87,14 +87,20 @@ function bookingForm(slot) {
     '<script>if(location.hash){const alias=new URLSearchParams(location.hash.slice(1)).get("name");if(alias){document.querySelector("#name").value=alias.slice(0,80);document.querySelector("#prefill").hidden=false}history.replaceState(null,"",location.pathname+location.search)}</script>';
 }
 
+// Demo bookings give their slot back after this many minutes, so visitors always find open times to try.
+export const HOLD_MINUTES = 15;
+
+// New bookings one address may make per hour (the demo has only a few dozen slots).
+export const BOOKINGS_PER_HOUR = 6;
+
 // SEC-6/7: counters expire; no addresses or aliases appear in storage, receipts or logs.
-function makeLimiter() {
+function makeLimiter(windowMs = 60000) {
   const windows = new Map();
   return (key, limit) => {
     const now = Date.now();
     if (windows.size > 1000) for (const [k, v] of windows) if (v.until <= now) windows.delete(k);
     let window = windows.get(key);
-    if (!window || window.until <= now) { window = { until: now + 60000, count: 0 }; windows.set(key,window); }
+    if (!window || window.until <= now) { window = { until: now + windowMs, count: 0 }; windows.set(key,window); }
     return ++window.count <= limit;
   };
 }
@@ -102,13 +108,17 @@ function makeLimiter() {
 // SEC-7: the Worker sits behind Cloudflare; the node server passes its own reader (proxy header or socket).
 const workerAddress = c => c.req.header('cf-connecting-ip') || 'local';
 
-export function createClinicApp({store, origin, services = defaultServices, now = () => new Date(), clientAddress = workerAddress}) {
+export function createClinicApp({store, origin, services = defaultServices, now = () => new Date(), clientAddress = workerAddress, holdMinutes = HOLD_MINUTES}) {
   const app = new Hono();
   const allowed = makeLimiter();
+  // SEC-7: a per-minute limit alone lets one script take every demo slot in two minutes; cap new bookings per hour too.
+  const allowedHourly = makeLimiter(3600000);
+  // Bookings made before this instant no longer hold their slot.
+  const releasedBefore = () => new Date(new Date(now()).getTime() - holdMinutes * 60000).toISOString();
   const view = async () => {
     const stamp = new Date(now());
     const dates = bookingDates(stamp);
-    const rows = (await Promise.all(dates.map(async d => openSlots(services,d,await store.list(d))))).flat();
+    const rows = (await Promise.all(dates.map(async d => openSlots(services,d,await store.list(d,releasedBefore()))))).flat();
     return { dates, rows, updated: stamp.toISOString() };
   };
   const base = c => origin || new URL(c.req.url).origin;
@@ -134,7 +144,7 @@ export function createClinicApp({store, origin, services = defaultServices, now 
   app.get('/slots/:file',async c => {
     const stamp = new Date(now()), date = c.req.param('file').replace(/\.txt$/,'');
     if (!bookingDates(stamp).includes(date) || c.req.param('file') !== date + '.txt') return c.notFound();
-    const rows = openSlots(services,date,await store.list(date));
+    const rows = openSlots(services,date,await store.list(date,releasedBefore()));
     return c.text([stamp.toISOString() + ' | ' + date + ' | Asia/Ho_Chi_Minh', ...rows.map(r => [r.service,r.clinic,r.time,base(c) + r.url].join(' | '))].join('\n'));
   });
   for (const [route,action] of [['/slots',readId],['/book',bookId]]) app.get(route, async c => {
@@ -185,19 +195,24 @@ export function createClinicApp({store, origin, services = defaultServices, now 
     };
     const r = await current();
     if (r.status !== 'ready' || r.understood.seen_version !== b.seen_version) return conflict(r);
+    if (!allowedHourly('book/' + address,BOOKINGS_PER_HOUR)) return c.text('Bạn đã đặt nhiều lịch mẫu trong giờ này, hãy thử lại sau.',429);
     const row = { id:crypto.randomUUID(), key, service:b.service, date:b.date, time:b.time, created_at:new Date(now()).toISOString() };
-    if (await store.reserve(row)) return done(row,201);
+    if (await store.reserve(row,releasedBefore())) return done(row,201);
     const raced = await store.getKey(key);
     return raced ? done(raced,200) : conflict(await current());
   });
   app.get('/r/:id',async c => {
     if (!allowed('receipt/' + clientAddress(c),120)) return c.text('Bạn hãy thử lại sau một phút.',429);
     const row = await store.getId(c.req.param('id'));
-    if (!row) return c.html(article('Không tìm thấy phiếu',anchor('/','Về danh mục')),404);
+    if (!row) return c.html(article('Không tìm thấy phiếu','<p>Phiếu mẫu tự nhả sau ' + holdMinutes + ' phút; khi có người khác đặt lại giờ đó, phiếu cũ không còn.</p>' + anchor('/','Về danh mục')),404);
     const svc = services.find(s => s.code === row.service);
-    const receipt = { lap:'1.0', id:row.id, action:bookId, state:'committed', history:[{state:'committed',at:row.created_at}], result:{ service:row.service, date:row.date, time:row.time }, links:{self:base(c) + '/r/' + row.id} };
+    const releasedAt = new Date(new Date(row.created_at).getTime() + holdMinutes * 60000).toISOString();
+    const released = releasedAt <= new Date(now()).toISOString();
+    const history = [{state:'committed',at:row.created_at}, ...(released ? [{state:'expired',at:releasedAt}] : [])];
+    const receipt = { lap:'1.0', id:row.id, action:bookId, state:released ? 'expired' : 'committed', detail:released ? 'Demo booking released after ' + holdMinutes + ' minutes.' : 'Demo booking, released at ' + releasedAt + '.', history, result:{ service:row.service, date:row.date, time:row.time }, links:{self:base(c) + '/r/' + row.id} };
     if (wantsJson(c)) return c.json(receipt);
-    return c.html(article('Đã giữ lịch mẫu','<p>' + esc(svc?.clinic ?? brand) + ' · ' + esc(svc?.name ?? row.service) + '</p><h2>' + esc(row.time) + ' · ' + esc(row.date) + '</h2><p>Mã phiếu: <code>' + esc(row.id) + '</code></p><p>Phiếu minh họa chỉ có hiệu lực trong bản demo.</p>'));
+    const note = released ? 'Lịch mẫu này đã tự nhả sau ' + holdMinutes + ' phút để người khác thử demo.' : 'Phiếu minh họa chỉ có hiệu lực trong bản demo. Giờ này tự nhả sau ' + holdMinutes + ' phút để người khác thử.';
+    return c.html(article(released ? 'Lịch mẫu đã nhả' : 'Đã giữ lịch mẫu','<p>' + esc(svc?.clinic ?? brand) + ' · ' + esc(svc?.name ?? row.service) + '</p><h2>' + esc(row.time) + ' · ' + esc(row.date) + '</h2><p>Mã phiếu: <code>' + esc(row.id) + '</code></p><p>' + note + '</p>'));
   });
   return app;
 }

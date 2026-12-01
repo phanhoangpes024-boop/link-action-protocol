@@ -1,5 +1,6 @@
 // About page and blog pages. They share the docs layout of /protocol (protocol.css): a side navigation,
 // the article and an "on this page" list, so the whole site reads as one product.
+import { nextWeekday } from './dates.js';
 import { readFileSync } from 'node:fs';
 import { e, layout, demoCards } from './render.js';
 import { DEMOS } from './demos.js';
@@ -92,7 +93,7 @@ const HOME = {
     flowLabel: 'LAP hoạt động thế nào',
     flow: [
       ['Bạn nhắn cho AI', '<q>Đặt giúp tôi lịch khám tổng quát sáng thứ Bảy.</q>'],
-      ['AI viết một đường link', '<code>clinic.example/book?service=checkup&amp;date=2026-12-05&amp;time=09:00</code>'],
+      ['AI viết một đường link', '<code>clinic.example/book?service=checkup&amp;date={SAT}&amp;time=09:00</code>'],
       ['Website cho xem trước, bạn xác nhận', 'Trang mở ra đã điền sẵn, kiểm tra lịch trống rồi chờ bạn bấm. AI không tự làm gì.'],
     ],
     demos: 'Thử ngay: các ứng dụng chạy bằng link', demosAll: 'Xem tất cả',
@@ -107,7 +108,7 @@ const HOME = {
     flowLabel: 'How LAP works',
     flow: [
       ['You ask your AI', '<q>Book me a general checkup on Saturday morning.</q>'],
-      ['The AI writes a link', '<code>clinic.example/book?service=checkup&amp;date=2026-12-05&amp;time=09:00</code>'],
+      ['The AI writes a link', '<code>clinic.example/book?service=checkup&amp;date={SAT}&amp;time=09:00</code>'],
       ['The website shows a preview, you confirm', 'The page opens filled in, checks the slot is free and waits for your click. The AI did nothing by itself.'],
     ],
     demos: 'Try it: apps driven by links', demosAll: 'See all',
@@ -131,7 +132,7 @@ export function homePage(ctx) {
     <p class="hero-actions"><a class="btn-submit" href="/showcase">${h.primary}<svg class="ui-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-5-5 5 5-5 5"/></svg></a><a class="hero-more" href="/protocol">${h.secondary}</a></p>
   </section>
   <section class="wrap landing-flow" aria-label="${h.flowLabel}">
-    <ol>${h.flow.map(([title, text], i) => `<li><span class="step" aria-hidden="true">${i + 1}</span><strong>${title}</strong><p>${text}</p></li>`).join('')}</ol>
+    <ol>${h.flow.map(([title, text], i) => `<li><span class="step" aria-hidden="true">${i + 1}</span><strong>${title}</strong><p>${text.replace('{SAT}', nextWeekday(6).iso)}</p></li>`).join('')}</ol>
   </section>
   <section class="wrap landing-demos" aria-labelledby="demos-heading">
     <div class="directory-caption"><h2 id="demos-heading">${h.demos}</h2><a href="/showcase">${h.demosAll}</a></div>

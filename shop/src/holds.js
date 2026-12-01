@@ -98,7 +98,7 @@ export function evaluateHold({ mon, cn, gio }, avail, link, nowMs) {
   let fitting = null;
   if (gio) {
     const t = Date.parse(gio.length === 16 ? `${gio}:00+07:00` : gio);
-    if (!Number.isFinite(t)) issues.push({ code: 'invalid_param', param: 'gio', value: gio, message: 'Giờ thử viết dạng 2026-11-28T15:00.' });
+    if (!Number.isFinite(t)) issues.push({ code: 'invalid_param', param: 'gio', value: gio, message: `Giờ thử viết dạng ${new Date(nowMs + 2 * 3600000).toLocaleString('sv-SE', { timeZone: SHOP.timezone }).slice(0, 13).replace(' ', 'T')}:00.` });
     else if (t < nowMs) issues.push({ code: 'past_date', param: 'gio', value: gio, message: 'Giờ thử đã qua.' });
     else if (t > nowMs + SHOP.holdHours * 3600000) issues.push({ code: 'out_of_range', param: 'gio', value: gio, message: `Giờ thử phải trong ${SHOP.holdHours} giờ giữ đồ.` });
     else fitting = t;

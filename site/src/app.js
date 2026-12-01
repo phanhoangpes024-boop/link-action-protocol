@@ -35,6 +35,8 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
   const admin = createAdminAuth(config);
   const submitLimiter = new RateLimiter(5, 60 * 60 * 1000);
   const recheckLimiter = new RateLimiter(1, 10 * 60 * 1000);
+  // A rejected website goes back to the review queue at most once a day, so nobody can keep a rejected site in front of the reviewer.
+  const reopenLimiter = new RateLimiter(1, 24 * 3600 * 1000);
   const reportLimiter = new RateLimiter(5, 60 * 60 * 1000);
   const relPublic = path.relative(process.cwd(), PUBLIC_DIR) || '.';
   const baseOf = (c) => config.publicBaseUrl || new URL(c.req.url).origin;
@@ -129,6 +131,7 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
     c.header('Content-Security-Policy', policy);
     c.header('Referrer-Policy', 'no-referrer');
     c.header('X-Content-Type-Options', 'nosniff');
+    if (config.publicBaseUrl?.startsWith('https://')) c.header('Strict-Transport-Security', 'max-age=31536000');
     c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     if (p.startsWith('/api/') || p.startsWith('/admin')) c.header('X-Robots-Tag', 'noindex, nofollow');
     if (p === '/llms.txt' || p.startsWith('/.well-known/') || p.startsWith('/spec/') || p === '/AGENTS.md') c.header('Cache-Control', 'no-cache');
@@ -349,7 +352,10 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
     const s = db.prepare('SELECT id, status FROM sites WHERE slug = ?').get(c.req.param('slug'));
     if (!s) return fail(c, 'not_found', null, 404);
     if (!recheckLimiter.take('slug:' + c.req.param('slug'))) return fail(c, 'rate_limited', 'api.rate_limited_recheck', 429);
-    if (s.status === 'rejected') db.prepare("UPDATE sites SET status = 'checking', reject_reason = NULL WHERE id = ?").run(s.id);
+    if (s.status === 'rejected') {
+      if (!reopenLimiter.take('slug:' + c.req.param('slug'))) return fail(c, 'rate_limited', 'api.rate_limited_recheck', 429);
+      db.prepare("UPDATE sites SET status = 'checking', reject_reason = NULL WHERE id = ?").run(s.id);
+    }
     enqueue(s.id);
     return c.json({ ok: true, message: t(c.get('lang'), 'api.rechecking') });
   });

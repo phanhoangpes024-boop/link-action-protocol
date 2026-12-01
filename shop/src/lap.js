@@ -130,7 +130,7 @@ export function shopActions(link) {
       params: {
         items: { ...itemsParam, required: true },
         branch: { ...branchParam, required: true },
-        time: { type: 'string', format: 'date-time', description: `Optional fitting time within the ${holdHours} hours, local time, for example 2026-11-28T15:00.` },
+        time: { type: 'string', format: 'date-time', description: `Optional fitting time within the ${holdHours} hours, local time, written YYYY-MM-DDTHH:MM (for example a time later today).` },
         expected_total: { type: 'integer', trusted: false, description: 'Total the agent expects, compare only. The shop always recomputes.' },
       },
       fragment: { prefill: { name: 'name', phone: 'phone' }, consent_required: true, max_length: 200 },
