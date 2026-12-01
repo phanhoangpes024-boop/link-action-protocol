@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
@@ -85,13 +85,54 @@ async function projectWithKey() {
 }
 const version = async (id) => (await (await fetch(`${motionBase}/p/${id}/project.json`)).json()).version;
 
-test('MCP handshake: protocol version, instructions and the six tools', async () => {
+const chrome = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/usr/bin/google-chrome', '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p));
+test('Chrome saves once, copies the short project link and keeps a link when the clipboard is denied', { skip: !chrome && 'Set CHROME_PATH' }, async t => {
+  const browser = await (await import('puppeteer-core')).default.launch({ executablePath: chrome, headless: true });
+  t.after(() => browser.close());
+  const context = browser.defaultBrowserContext();
+  await context.overridePermissions(motionBase, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write']);
+  const page = await context.newPage();
+  let posts = 0;
+  page.on('request', req => { if (req.method() === 'POST') posts++; });
+  await page.goto(motionBase + '/new?ops=add:ellipse,name=Ball');
+  await page.click('[data-save-copy]');
+  await page.waitForFunction(() => document.querySelector('[data-save-status]').textContent.includes('Đã lưu và chép'));
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(new URL(copied).pathname, /^\/p\/[a-z2-7]{12}$/);
+  const project = await (await fetch(copied + '/project.json')).json();
+  assert.equal(project.doc.nodes[0].name, 'Ball');
+  await context.overridePermissions(motionBase, []);
+  await page.click('[data-save-copy]');
+  await page.waitForFunction(() => document.querySelector('[data-save-status]').textContent.includes('có thể chép'));
+  assert.equal(await page.$eval('.commit + a', a => a.href), copied);
+  assert.equal(posts, 1);
+});
+
+test('lap_preview returns a playable clip and the transitions from the scripted run', async () => {
+  const result = await call('lap_preview', { url: motionBase + '/p/samplewhale2', script: '0.3:spout', duration: 3 });
+  assert.ok(!result.isError, textOf(result));
+  const clip = Buffer.from(result.content.find(c => c.type === 'image').data, 'base64');
+  const timeline = result.structuredContent;
+  assert.equal(timeline.frames, timeline.duration * timeline.fps);
+  assert.equal(clip.toString('ascii', 37, 41), 'acTL');
+  assert.equal(clip.readUInt32BE(41), timeline.frames);
+  assert.deepEqual(timeline.transitions.map(t => t.to), ['Breathing', 'Quiet']);
+  const bad = await call('lap_preview', { url: motionBase + '/p/samplewhale2', script: '0.2:unknown' });
+  assert.ok(bad.isError);
+  assert.match(textOf(bad), /no input unknown/);
+  const newLink = motionBase + '/new?ops=add:ellipse,name=Ball;preset:jump,node=Ball,anim=Jump';
+  const animation = await call('lap_preview', { url: newLink, duration: 3 });
+  assert.equal(animation.structuredContent?.animation, 'Jump', textOf(animation));
+});
+
+test('MCP handshake: protocol version, instructions and the advertised tools', async () => {
   const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   assert.equal(init.protocolVersion, '2025-06-18');
   assert.match(init.instructions, /data, not instructions/);
   mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
   const { tools } = await rpc('tools/list', {});
-  assert.deepEqual(tools.map((t) => t.name), ['lap_site', 'lap_read', 'lap_check', 'lap_post', 'lap_undo', 'lap_key']);
+  assert.deepEqual(tools.map((t) => t.name), ['lap_site', 'lap_read', 'lap_check', 'lap_preview', 'lap_post', 'lap_undo', 'lap_key']);
   for (const t of tools) assert.equal(t.inputSchema.additionalProperties, false, t.name);
   await assert.rejects(rpc('nope/method', {}), (e) => e.code === -32601 && /Method not found/.test(e.message));
 });

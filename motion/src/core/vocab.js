@@ -2,7 +2,7 @@
 // pages all read these tables. Shared with the browser as it is, so keep it free of Node APIs.
 
 export const BRAND = 'LAP Motion';
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 export const LIMITS = {
   link: 8000, ops: 160, nodes: 600, anims: 100, tracks: 600, keys: 400, machines: 8, layers: 12, drawLayers: 40, states: 120,

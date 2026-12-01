@@ -2,13 +2,14 @@
 // GET pages only read and preview (INV-1); POST commits after recomputing against the current version (INV-3);
 // agents never commit without the person's click or a grant the person created (INV-4).
 import { createHash } from 'node:crypto';
+import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { BRAND, LIMITS } from './core/vocab.js';
 import { apply, emptyDoc, serializeStep } from './core/ops.js';
 import { fileText } from './core/text.js';
 import { ACTIONS, discovery, opsUrl } from './discovery.js';
-import { animPng, boardPng, machinePng, machineText, runMachine } from './images.js';
+import { animPng, boardPng, machinePng, machineText, parseScript, runMachine } from './images.js';
 import { bundle, exportHtml } from './bundle.js';
 import { drawPage, e, embedPage, homePage, importPage, messagePage, previewPage, projectPage, receiptPage } from './pages.js';
 import { DRAWN, SAMPLES, SAMPLE_BY_PID } from './samples.js';
@@ -44,6 +45,7 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   const app = new Hono();
   const store = createStore({ dir: dataDir, now });
   const allow = limiter();
+  let renderingClip = false;
   const createdByKey = new Map(); // idempotency for project.create: key -> receipt url
   const base = (c) => origin || new URL(c.req.url).origin;
   const surfaces = (c) => discovery(base(c), new Date(now()).toISOString());
@@ -102,6 +104,7 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
     const q = `?ops=${encodeURIComponent(r.steps.map(serializeStep).join(';'))}`;
     const next = issues.length ? [] : [
       { label: 'Picture of the result (start pose)', url: `${imgBase}/board.png${q}` },
+      { label: 'Animated preview with transition times', url: `${imgBase}/preview.json${q}` },
       ...doc.anims.slice(0, 8).map((a) => ({ label: `Frames of animation ${a.name}`, url: `${imgBase}/anim/${encodeURIComponent(a.name)}.png${q}` })),
       ...doc.machines.slice(0, 2).map((m) => ({ label: `Run state machine ${m.name} (add &do=TIME:input=value|... to script inputs)`, url: `${imgBase}/machine/${encodeURIComponent(m.name)}.txt${q}` })),
     ];
@@ -145,6 +148,40 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   // Pictures and runs, for a stored doc or for a doc a link would make --------------------------------------------
   const pngOut = (c, buf) => (buf ? c.body(buf, 200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' }) : c.text('No such animation or state machine.', 404));
   function pictures(prefix, docOf) {
+    // INV-1: script inputs act only on a simulation. The project and its history stay read-only.
+    app.get(`${prefix}/preview.json`, async (c) => {
+      if (renderingClip || !allow(`clip|${ip(c)}`, 20, 60_000)) return c.json({ error: 'Preview busy. Try again shortly.' }, 429);
+      if ((prefix === '/new' || prefix.endsWith('/edit')) && !c.req.query('ops')?.trim()) return c.json({ error: 'Supply a link with ops to preview.' }, 422);
+      const doc = docOf(c);
+      if (!doc) return c.json({ error: 'Project unavailable or invalid steps. Check the original link with lap_check.' }, 404);
+      const duration = Number(c.req.query('duration') ?? 4);
+      if (!Number.isInteger(duration) || duration < 3 || duration > 5) return c.json({ error: 'duration must be 3, 4 or 5 seconds.' }, 422);
+      const machine = c.req.query('machine') ?? doc.machines[0]?.name ?? null;
+      const animation = machine ? null : doc.anims[0]?.name ?? null;
+      if (machine !== null && !doc.machines.some(m => m.name === machine)) return c.json({ error: 'Unknown machine.', machines: doc.machines.map(m => m.name) }, 422);
+      const script = c.req.query('do') ?? '';
+      if (!machine && script) return c.json({ error: 'A script needs a state machine.' }, 422);
+      const { events, issues } = machine ? parseScript(doc, machine, script) : { events: [], issues: [] };
+      if (events.some(e => e.t >= duration)) issues.push('Place each input before the clip ends.');
+      if (issues.length) return c.json({ error: issues.join('\n') }, 422);
+      renderingClip = true;
+      let worker, timeout;
+      try {
+        worker = new Worker(new URL('./preview-worker.js', import.meta.url), { workerData: { doc, machine, animation, duration, events }, execArgv: [] });
+        const result = await new Promise((resolve, reject) => {
+          timeout = setTimeout(() => reject(new Error('Preview took too long.')), 15000);
+          worker.once('message', resolve);
+          worker.once('error', reject);
+          worker.once('exit', () => reject(new Error('Preview renderer stopped.')));
+        });
+        return c.json(result, result.error ? 422 : 200);
+      } catch {
+        return c.json({ error: 'Could not render this clip. Try a shorter duration.' }, 503);
+      } finally {
+        clearTimeout(timeout);
+        try { await worker?.terminate(); } finally { renderingClip = false; }
+      }
+    });
     app.get(`${prefix}/board.png`, (c) => {
       if (!allow(`png|${ip(c)}`, 240, 60_000)) return c.text('Too many pictures; wait a minute.', 429);
       const d = docOf(c);

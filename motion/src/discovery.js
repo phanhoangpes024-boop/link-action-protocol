@@ -84,6 +84,7 @@ function guideText(origin, updated) {
     `Read a project: ${origin}/p/ID/file.txt (parts with positions and boxes, animations, machines, and the ops that rebuild it)`,
     `See it: ${origin}/p/ID/board.png (start pose), ${origin}/p/ID/anim/NAME.png (8 frames), ${origin}/p/ID/machine/NAME.png?do=0.3:talk=1|1.5:wave (frames of a run; .txt for the trace)`,
     `Pictures of a link before it exists: ${origin}/new/board.png?ops=... and ${origin}/new/anim/NAME.png?ops=... (same for /p/ID/edit/...).`,
+    `Animated preview: add /preview.json to the new, edit or project path; preserve ops. Optional machine, do (timed inputs) and duration (3, 4 or 5 seconds). Returns an animated PNG in image (base64) and timed transitions/events. In LAP MCP call lap_preview with the original link and script.`,
     `Agents with a key: the owner clicks "Tạo khóa cho agent" on the project page and gives you a key. POST the edit link itself (${origin}/p/ID/edit?ops=...) or ${origin}/p/ID/apply with Authorization: Bearer KEY (JSON {"ops": "...", "version": N} in the body works too) -> 201 receipt JSON with undo_url. A post may carry ${LIMITS.post.ops} steps and ${LIMITS.post.chars} characters. Without a key, hand the person the link.`,
     '',
     'STEP FORMAT: op:target,key=value,...  Values with , ; or " go in double quotes. Names: letters, digits, _ (start with a letter), unique in the project.',

@@ -2,7 +2,7 @@
 // and phone clients (claude.ai custom connectors) can add it by URL. Two differences from the local server:
 // every request goes through safeFetch (public https addresses only: SSRF rules of the directory checker), and no
 // key is stored: lap_post and lap_undo take the person's key on each call and send it only to the URL it is for.
-import { createLap } from '../../mcp/lap-mcp.mjs';
+import { createLap, VERSION } from '../../mcp/lap-mcp.mjs';
 import { safeFetch } from './safefetch.js';
 import { RateLimiter, log } from './util.js';
 
@@ -17,7 +17,7 @@ function guardedHttp(allowPrivate) {
     delete headers.accept;
     const r = await safeFetch(url, {
       method: init.method ?? 'GET', headers, body: init.body ?? null, accept, allowPrivate,
-      timeoutMs: 20000, maxBytes: 5_000_000, maxRedirects: 3, userAgent: 'lap-mcp-hosted/1.0 (+https://linkactionprotocol.com/mcp)',
+      timeoutMs: 20000, maxBytes: 5_000_000, maxRedirects: 3, userAgent: `lap-mcp-hosted/${VERSION} (+https://linkactionprotocol.com/mcp)`,
     });
     const type = String(r.headers['content-type'] ?? '').toLowerCase();
     let json = null;

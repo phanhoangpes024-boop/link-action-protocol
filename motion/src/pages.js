@@ -104,15 +104,16 @@ export function previewPage({ mode, project, r, before, after, opsText, form, fi
   const ok = !r.issues.length && r.steps.length;
   const commit = !ok ? '' : `<form class="commit" method="post" action="${e(form.action)}">
     <input type="hidden" name="ops" value="${e(opsText)}"><input type="hidden" name="token" value="${e(form.token)}"><input type="hidden" name="idem" value="${e(form.idem)}">${form.version !== undefined ? `<input type="hidden" name="version" value="${e(form.version)}">` : ''}
-    <button class="btn primary" type="submit">${e(form.label)}</button><span class="small">${e(form.hint)}</span></form>`;
+    <button class="btn primary" type="submit">${e(form.label)}</button>${isNew ? ' <button class="btn ghost" type="button" hidden data-save-copy>Lưu và chép link</button>' : ''}<span class="small">${e(form.hint)}</span></form>`;
   const stages = isNew ? stage('after', { label: 'Kết quả', big: true }) : `<div class="pair">${stage('before', { label: `Bây giờ (phiên bản ${project.version})`, controls: false })}${stage('after', { label: 'Sau khi áp dụng' })}</div>`;
   const body = `${top}<main class="wrap preview">
   <p class="eyebrow">${isNew ? 'Dự án mới' : sample ? 'Dự án mẫu · tạo bản sao có thay đổi' : `Dự án ${e(project.id)} · phiên bản ${project.version}`}</p>
   <h1>${e(title)}</h1>
-  <p class="lead">${isNew ? 'Đây là hoạt ảnh AI vừa dựng. Chưa có gì được lưu.' : 'Bên trái là dự án bây giờ, bên phải là sau khi áp dụng. Chưa có gì thay đổi.'} Bấm vào nhân vật, rê chuột hoặc dùng các nút để thử state machine.</p>
+  <p class="lead">${isNew ? 'Đây là hoạt ảnh AI vừa dựng. <span data-unsaved>Chưa có gì được lưu.</span>' : 'Bên trái là dự án bây giờ, bên phải là sau khi áp dụng. Chưa có gì thay đổi.'} Bấm vào nhân vật, rê chuột hoặc dùng các nút để thử state machine.</p>
   ${issuesHtml(r, fixedUrl)}
   ${stages}
   ${commit}
+  ${ok && isNew ? '<p role="status" data-save-status></p>' : ''}
   ${changesHtml(r.changes)}
   <script type="application/json" id="page-data">${json({ docs: { before, after } })}</script>
 </main>${foot}<script type="module" src="/js/page.js"></script>`;
