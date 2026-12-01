@@ -1,4 +1,18 @@
-# Show HN post
+# Hacker News
+
+## Plan: the story post first
+
+Submit the blog post as a regular link (not Show HN: Hacker News keeps Show HN for things people can try, not
+posts about them). It tells the problem and the idea, and every section links to something to try.
+
+- **Title:** I wanted free ChatGPT to use my website. The answer was a link
+- **URL:** https://linkactionprotocol.com/blog/why-a-link?lang=en
+- No text box (a link submission has none). Right after submitting, add one short comment: who you are, that the
+  spec and code are open, and what feedback you want (security model, "read fixed, write built").
+
+A few weeks later, if the story post did well or not, the Show HN below can follow as its own thing.
+
+# Show HN post (later)
 
 **Title** (80 characters max, 73 here):
 
