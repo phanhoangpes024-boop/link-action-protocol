@@ -383,8 +383,12 @@ test('IK puts the bone tip on a reachable target; aim, follow and limit work', (
 });
 
 test('skin bends an outline with its bones and leaves it alone at rest', () => {
-  const doc = SAMPLES.find((s) => s.id === 'arm').doc;
-  const restDoc = { ...doc, constraints: [] };
+  const restDoc = build([
+    'add:group,name=Rig,at=120/300',
+    'add:bone,name=Upper,parent=Rig,rot=-70,length=120',
+    'add:bone,name=Lower,parent=Upper,at=120/0,rot=60,length=110',
+    'add:path,name=Limb,parent=Rig,pts=15/5.5|34.6/-51.3|50/-102|97.3/-110.5|151.5/-120.1|163.2/-134.3|147.3/-143.7|93.1/-134.2|32/-123.5|6.4/-61.5|-15/-5.5|-5.5/15,smooth=1,skin=Upper/Lower',
+  ].join(';'));
   const restItem = frame(restDoc).find((i) => i.name === 'Limb');
   // At rest the skinned outline sits exactly where it was drawn (Rig at 120/300).
   assert.ok(Math.abs(restItem.segs[0][1] - (120 + 15)) < 0.01 && Math.abs(restItem.segs[0][2] - (300 + 5.5)) < 0.01, JSON.stringify(restItem.segs[0]));
@@ -393,6 +397,32 @@ test('skin bends an outline with its bones and leaves it alone at rest', () => {
   const tipRest = restItem.segs[6].slice(-2), tipBent = bent.segs[6].slice(-2);
   assert.ok(Math.hypot(tipRest[0] - tipBent[0], tipRest[1] - tipBent[1]) > 50, 'points near the hand follow the lower bone');
   assert.match(apply(build('add:bone,name=B;add:path,name=P,parent=B,pts=0/0|1/1'), 'set:P,skin=B').issues[0].message, /is inside B/);
+});
+
+test('the published AX-02 arm reaches the work-area corners with a level wrist and holds its grip', async () => {
+  const { req } = makeApp();
+  const { doc, id } = await (await req('/p/samplearm222/project.json')).json();
+  assert.equal(id, S.arm.pid);
+  assert.equal(doc.board.name, S.arm.title);
+  const m = new Machine(doc, 'Main');
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    m.set('gx', x);
+    m.set('gy', y);
+    const { W } = solve(doc, m.pose());
+    const wrist = W.get('Wrist');
+    const target = W.get('Target');
+    assert.ok(Math.hypot(wrist[4] - target[4], wrist[5] - target[5]) < 0.001);
+    assert.ok(Math.abs(wrist[1]) < 0.001 && wrist[0] > 0);
+  }
+  const jawY = () => solve(doc, m.pose()).value(doc.nodes.find(n => n.name === 'JawA'), 'y');
+  m.fire('grip');
+  m.advance(0.5);
+  m.advance(0.5);
+  assert.equal(jawY(), -8);
+  m.fire('grip');
+  m.advance(0.5);
+  m.advance(0.5);
+  assert.equal(jawY(), -16);
 });
 
 test('clip, shadow, blur, dash and multi-line text reach the SVG', () => {

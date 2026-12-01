@@ -3,6 +3,7 @@
 import { whale } from './scenes/whale.js';
 import { orrery } from './scenes/orrery.js';
 import { bridge } from './scenes/bridge.js';
+import { arm } from './scenes/arm.js';
 
 const ti = [
   'board:name=Ti,size=480/480,bg=linear:fdf6e3/f1e3c4@180',
@@ -72,48 +73,6 @@ const ti = [
   'bind:EyeL_Pupil.y,input=lookY,from=-1/1,to=-6/6,mode=add',
   'bind:EyeR_Pupil.y,input=lookY,from=-1/1,to=-6/6,mode=add',
   'bind:Caption.text,input=caption',
-].join(';');
-
-// A two-bone arm: the outline is skinned to the bones and IK makes the hand reach the goal, which follows the pointer.
-const arm = [
-  'board:name=Robot arm,size=480/360,bg=linear:243042/171c28@180',
-  'add:ellipse,name=Glow,at=300/170,size=130/130,fill=radial:2bb3a366/2bb3a300',
-  'add:group,name=Goal,at=300/170',
-  'add:star,name=GoalMark,parent=Goal,sides=4,size=30/30,inner=0.3,fill=none,stroke=f7c948,stroke_width=3',
-  'add:group,name=Rig,at=120/300',
-  'add:bone,name=Upper,parent=Rig,rot=-70,length=120',
-  'add:bone,name=Lower,parent=Upper,at=120/0,rot=60,length=110',
-  'add:ellipse,name=Elbow,parent=Lower,size=26/26,fill=f7c948',
-  'add:group,name=Hand,parent=Lower,at=110/0',
-  'add:rect,name=ClawA,parent=Hand,at=12/-9,size=28/9,radius=4,rot=-25,fill=ff7a59',
-  'copy:ClawA,name=ClawB,mirror=y',
-  'add:ellipse,name=Palm,parent=Hand,size=28/28,fill=ff7a59',
-  'add:path,name=Limb,parent=Rig,pts=15/5.5|34.6/-51.3|50/-102|97.3/-110.5|151.5/-120.1|163.2/-134.3|147.3/-143.7|93.1/-134.2|32/-123.5|6.4/-61.5|-15/-5.5|-5.5/15,smooth=1,fill=linear:3fcfbd/1f8f83@90,shadow=0/8/14/00000055,skin=Upper/Lower',
-  'order:Limb,to=back',
-  'add:rect,name=Base,parent=Rig,at=0/16,size=110/30,radius=10,fill=9aa5b1,shadow=0/6/12/00000066',
-  'add:ellipse,name=Shoulder,parent=Rig,size=32/32,fill=f7c948',
-  'constrain:Lower,type=ik,target=Goal',
-  'anim:Spin,dur=4,loop=loop',
-  'key:Spin,GoalMark.rotation,0=0~linear,4=360',
-  'anim:Grab,dur=0.5,loop=once',
-  'key:Grab,ClawA.rotation,0=-25,0.2=8,0.5=-25',
-  'key:Grab,ClawB.rotation,0=25,0.2=-8,0.5=25',
-  'event:Grab,at=0.2,name=grabbed',
-  'machine:Main',
-  'input:Main,gx,type=number,value=0.25',
-  'input:Main,gy,type=number,value=-0.0556',
-  'input:Main,grab,type=trigger',
-  'state:Main,Turning,anim=Spin,layer=goal',
-  'state:Main,Open,layer=claw',
-  'state:Main,Grabbing,anim=Grab,layer=claw',
-  'go:Main,Open>Grabbing,when=grab',
-  'go:Main,Grabbing>Open',
-  'on:board,move,follow=gx/gy',
-  'on:board,click,fire=grab',
-  'bind:Goal.x,input=gx,from=-1/1,to=0/480',
-  'bind:Goal.y,input=gy,from=-1/1,to=0/360',
-  'bind:Glow.x,input=gx,from=-1/1,to=0/480',
-  'bind:Glow.y,input=gy,from=-1/1,to=0/360',
 ].join(';');
 
 const ball = [
@@ -201,7 +160,7 @@ const cat = [
 export const SAMPLES = [
   { id: 'ti', title: 'Tí, nhân vật biết nói', note: 'Thở, chớp mắt, nhìn theo chuột, nói kèm bong bóng thoại, vẫy tay, nhảy. State machine 5 lớp, sự kiện, đổ bóng, mặt nạ.', ops: ti },
   whale, orrery, bridge,
-  { id: 'arm', title: 'Tay máy theo chuột', note: 'Hai xương với IK: bàn tay với tới chỗ con trỏ, thân tay uốn theo xương (skin). Bấm để kẹp.', ops: arm },
+  arm,
   { id: 'ball', title: 'Quả bóng nảy', note: 'Một chuyển động có sẵn: nén, bật, rơi.', ops: ball },
   { id: 'button', title: 'Nút bấm có trạng thái', note: 'Rê chuột thì phồng lên, bấm thì lún xuống.', ops: button },
   { id: 'cat', title: 'Mèo Mun, dựng xương trước', note: 'Bộ xương thú 4 chân, vẽ từng phần lên xương, chia lớp cho chân xa và tai, dáng đi chân bám đất, đuôi lắc theo quán tính. Rê chuột vào để mèo đi.', ops: cat },
