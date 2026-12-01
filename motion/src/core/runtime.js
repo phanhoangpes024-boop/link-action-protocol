@@ -345,7 +345,7 @@ export function solve(doc, pose = null, { constraints = true } = {}) {
 
 // Geometry --------------------------------------------------------------------------------------------------------
 const K = 0.5522847498;
-function shapeSegs(type, v) {
+function shapeSegs(type, v, weightedPoints = null) {
   const ox = v('offset_x'), oy = v('offset_y');
   if (type === 'rect') {
     const w = Math.max(0, v('width')), h = Math.max(0, v('height'));
@@ -373,7 +373,7 @@ function shapeSegs(type, v) {
     return [['M', ...pts[0]], ...pts.slice(1).map((p) => ['L', ...p]), ['Z']];
   }
   if (type === 'path') {
-    const pts = (v('pts') ?? []).map(([x, y]) => [x + ox, y + oy]);
+    const pts = weightedPoints ?? (v('pts') ?? []).map(([x, y]) => [x + ox, y + oy]);
     if (pts.length < 2) return [];
     const closed = v('closed'), s = clamp(v('smooth'), 0, 1);
     const segs = [['M', ...pts[0]]];
@@ -434,26 +434,36 @@ function rest(doc) {
   return r;
 }
 
-/** Outline points in world space, bent by bones: each point follows the bones near it in the rest pose. */
-function skinSegs(doc, n, segs, solved) {
+function skinTransform(doc, n, solved) {
   const R = rest(doc);
-  const bones = (n.props.skin ?? []).filter((b) => R.W.has(b) && solved.W.has(b));
   const Rp = R.W.get(n.name);
-  if (!bones.length || !Rp) return null;
-  const rests = bones.map((b) => {
+  const bones = (n.props.skin ?? []).flatMap((b, index) => {
+    if (!R.W.has(b) || !solved.W.has(b)) return [];
     const m = R.W.get(b);
-    return { seg: [[m[4], m[5]], applyM(m, R.value(R.byName.get(b), 'length'), 0)], M: mul(solved.W.get(b), invert(m)) };
+    return [{ index, seg: [[m[4], m[5]], applyM(m, R.value(R.byName.get(b), 'length'), 0)], M: mul(solved.W.get(b), invert(m)) }];
   });
-  return mapSegs(segs, (x, y) => {
+  if (!bones.length || !Rp) return null;
+  return (x, y, weights) => {
     const q = applyM(Rp, x, y);
     let sum = 0, ox = 0, oy = 0;
-    for (const b of rests) {
-      const w = 1 / (distToSegment(q, b.seg[0], b.seg[1]) + 5) ** 4; // steep: a point follows the nearest bone, blends at joints
+    for (const b of bones) {
+      const w = weights ? weights[b.index] : 1 / (distToSegment(q, b.seg[0], b.seg[1]) + 5) ** 4;
+      if (!w) continue;
       const [px, py] = applyM(b.M, q[0], q[1]);
       ox += px * w; oy += py * w; sum += w;
     }
-    return [ox / sum, oy / sum];
-  });
+    return sum ? [ox / sum, oy / sum] : q;
+  };
+}
+
+/** Authored path vertices in board coordinates, with morphing, skinning and offsets applied. */
+export function outlinePoints(doc, node, solved) {
+  const bend = node.props.skin?.length && skinTransform(doc, node, solved);
+  const weights = node.props.skin_weights?.length ? new Map(node.props.skin_weights) : null;
+  const ox = solved.value(node, 'offset_x'), oy = solved.value(node, 'offset_y');
+  const matrix = solved.W.get(node.name);
+  return solved.value(node, 'pts').map(([x, y], i) =>
+    bend ? bend(x + ox, y + oy, weights?.get(i)) : applyM(matrix, x + ox, y + oy));
 }
 
 /** Lines of a text part: \n breaks, and wrap breaks long lines at spaces (width estimated from the font size). */
@@ -506,11 +516,20 @@ export function frame(doc, pose = null, { bones = false, origins = null, coats =
   const order = orderOf(doc);
   const items = [];
   const behind = (n) => Boolean(solved.value(n, 'behind'));
+  const geometry = (node, value) => {
+    const weighted = node.props.skin_weights?.length ? outlinePoints(doc, node, solved) : null;
+    const segs = shapeSegs(node.type, value, weighted);
+    if (weighted) return { segs, m: IDENT };
+    const bend = segs.length && node.props.skin?.length && skinTransform(doc, node, solved);
+    return bend ? { segs: mapSegs(segs, bend), m: IDENT } : { segs, m: W.get(node.name) };
+  };
   const clipOf = (name) => {
     const c = byName.get(name);
     if (!c) return null;
-    const segs = shapeSegs(c.type, (p) => solved.value(c, p));
-    return segs.length ? { id: name, d: segsToD(segs), m: W.get(name) } : null;
+    const value = p => solved.value(c, p);
+    const { segs, m } = c.props.skin_weights?.length ? geometry(c, value)
+      : { segs: shapeSegs(c.type, value), m: W.get(name) };
+    return segs.length ? { id: name, d: segsToD(segs), m } : null;
   };
   const walk = (key, alpha, clip, depth, only) => {
     for (const n of kids.get(key) ?? []) {
@@ -528,12 +547,7 @@ export function frame(doc, pose = null, { bones = false, origins = null, coats =
       } else if (n.type === 'bone') {
         if (bones === true || (bones === 'bare' && order.bare.has(n.name))) items.push({ name: n.name, kind: 'bone', m: M, len: v('length'), op: 1 });
       } else if (n.type !== 'group') {
-        let segs = shapeSegs(n.type, v);
-        let m = M;
-        if (segs.length && n.props.skin?.length) {
-          const bent = skinSegs(doc, n, segs, solved);
-          if (bent) { segs = bent; m = IDENT; }
-        }
+        const { segs, m } = geometry(n, v);
         if (segs.length) {
           const ts = clamp(v('trim_start'), 0, 1), te = clamp(v('trim_end'), 0, 1);
           const trimmed = ts > 0 || te < 1;

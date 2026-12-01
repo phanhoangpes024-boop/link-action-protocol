@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.2.1';
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const HOME = process.env.LAP_MCP_HOME || join(homedir(), '.lap-mcp');
 const KEYS = join(HOME, 'keys.json');
@@ -116,7 +116,8 @@ export const TOOLS = [
       checks: { type: 'array', maxItems: 8, description: 'Measure drawn bounds or pivot distance at 60 Hz.', items: {
         type: 'object', properties: {
           type: { enum: ['inside', 'distance'] }, part: { type: 'string' },
-          target: { type: 'string', description: 'Target part for distance.' }, max_px: { type: 'number', description: 'Tolerance for distance.' },
+          target: { type: 'string', description: 'Target pivot for distance.' }, max_px: { type: 'number', description: 'Tolerance for distance.' },
+          point: { type: 'integer', minimum: 0, description: 'Optional zero-based path vertex instead of the source pivot.' },
         }, required: ['type', 'part'], additionalProperties: false,
       } },
       metrics_only: { type: 'boolean', description: 'Return measurements and transition times without generating the clip.' },

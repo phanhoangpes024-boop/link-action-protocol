@@ -187,6 +187,23 @@ function writeProps(ctx, node, params, skip = []) {
     }
     if (staged.skin.length > 8) { ctx.issue('out_of_range', 'at most 8 bones per shape'); return null; }
   }
+  const weights = staged.skin_weights ?? node.props.skin_weights ?? [];
+  if (weights.length) {
+    const skin = staged.skin ?? node.props.skin ?? [];
+    const points = staged.pts ?? node.props.pts ?? [];
+    if (staged.skin && !staged.skin_weights && staged.skin.join('/') !== node.props.skin?.join('/')) {
+      return ctx.issue('invalid_param', 'when changing skin bones, send new skin_weights or skin_weights=none in the same step');
+    }
+    if (staged.pts && !staged.skin_weights && node.props.pts?.length !== points.length) {
+      return ctx.issue('invalid_param', 'when changing point count, send new skin_weights or skin_weights=none in the same step');
+    }
+    if (!skin.length || new Set(skin).size !== skin.length || weights.some(([i, row]) => i >= points.length || row.length !== skin.length)) {
+      return ctx.issue('invalid_param', 'skin_weights needs a valid point index and one entry per bone in skin order');
+    }
+    if (ctx.doc.anims.some(a => a.tracks.some(t => t.node === node.name && t.prop === 'pts' && t.keys.some(k => k.v.length !== points.length)))) {
+      return ctx.issue('invalid_param', 'every pts key of a weighted path must have the same point count as the rest path');
+    }
+  }
   if (staged.layer) {
     // A draw layer must exist; a new name is added on top, a near miss is a typo.
     const names = ctx.doc.layers.map((l) => l.name);
@@ -210,7 +227,7 @@ function writeProps(ctx, node, params, skip = []) {
     else if (!all.includes(staged.outfit)) ctx.change(`Bộ đồ mới ${staged.outfit}${ctx.doc.wearing === undefined && !all.length ? ' (đang mặc)' : ''}`);
   }
   for (const [k, v] of Object.entries(staged)) {
-    if (((k === 'clip' || k === 'layer' || k === 'outfit') && !v) || (k === 'skin' && !v.length) || (k === 'coat' && v === 'none')) { delete node.props[k]; delete staged[k]; }
+    if (((k === 'clip' || k === 'layer' || k === 'outfit') && !v) || (['skin', 'skin_weights'].includes(k) && !v.length) || (k === 'coat' && v === 'none')) { delete node.props[k]; delete staged[k]; }
   }
   Object.assign(node.props, staged);
   return written;
@@ -449,7 +466,14 @@ const HANDLERS = {
       doc.constraints = doc.constraints.filter((c) => !gone.has(c.node) && !gone.has(c.target));
       for (const n of doc.nodes) {
         if (gone.has(n.props.clip)) delete n.props.clip;
-        if (n.props.skin) { n.props.skin = n.props.skin.filter((b) => !gone.has(b)); if (!n.props.skin.length) delete n.props.skin; }
+        if (n.props.skin?.some(b => gone.has(b))) {
+          const kept = n.props.skin.flatMap((b, i) => gone.has(b) ? [] : [i]);
+          const weights = n.props.skin_weights?.map(([i, row]) => [i, kept.map(j => row[j])]).filter(([, row]) => row.some(w => w > 0));
+          if (weights?.length) n.props.skin_weights = weights;
+          else delete n.props.skin_weights;
+          if (kept.length) n.props.skin = kept.map(i => n.props.skin[i]);
+          else delete n.props.skin;
+        }
       }
       return ctx.change(`Xóa ${name}${gone.size > 1 ? ` và ${gone.size - 1} phần bên trong` : ''}`);
     }
@@ -639,6 +663,19 @@ const HANDLERS = {
       if (parent === name || descendants(ctx.doc, name).includes(parent)) return ctx.issue('invalid_param', `${parent} is inside ${name}`);
     }
     nodeOf(ctx.doc, name).parent = parent;
+    const weighted = ctx.doc.nodes.filter(n => n.props.skin_weights?.length);
+    if (weighted.length) {
+      const nodes = new Map(ctx.doc.nodes.map(n => [n.name, n]));
+      const inside = (part, root) => {
+        for (let p = nodes.get(part)?.parent; p; p = nodes.get(p)?.parent) if (p === root) return true;
+        return false;
+      };
+      for (const shape of weighted) {
+        if (shape.props.skin.some(b => inside(shape.name, b) || inside(b, shape.name))) {
+          return ctx.issue('invalid_param', `weighted shape ${shape.name} must sit beside its bones, outside their hierarchy`);
+        }
+      }
+    }
     ctx.change(`Đưa ${name} vào ${parent ?? 'khung hình'}`);
   },
 
@@ -689,6 +726,7 @@ const HANDLERS = {
       const near = nearest(prop, [...allowed, ...Object.keys(SHORT)]);
       return ctx.issue('invalid_param', `${node.type} ${nodeName} has no property "${prop}"${near ? `; did you mean ${near}?` : ''}`, { value: prop, fix: near ? (f) => { f.args[0] = `${nodeName}.${near}`; } : undefined });
     }
+    if (prop === 'skin_weights') return ctx.issue('invalid_param', 'skin_weights is rig data; change it with set');
     let ease = DEFAULT_EASE;
     const keys = [];
     for (const [k, raw] of st.params) {
@@ -704,6 +742,9 @@ const HANDLERS = {
         if (prop === 'scale' && parts.length === 1) parts = [vRaw, vRaw];
         if (parts.length !== props.length) throw new Error(`${prop} takes ${props.length} values joined by /`);
         vals = props.map((pp, i) => parseValue(pp, parts[i]));
+        if (prop === 'pts' && node.props.skin_weights?.length && vals[0].length !== node.props.pts.length) {
+          throw new Error('a weighted path must keep the same point count in every pts key');
+        }
       } catch (err) { return ctx.issue(err instanceof RangeError ? 'out_of_range' : 'invalid_param', `${prop} at ${k}s: ${err.message}`, { value: raw }); }
       keys.push({ t, vals, e });
     }
@@ -1255,8 +1296,8 @@ function propParams(node) {
       pair.forEach((k) => done.add(k));
     }
   }
-  // clip and skin name other parts, which may come later; docToOps sets them after every part exists.
-  for (const k of order) if (has(k) && !done.has(k) && k !== 'clip' && k !== 'skin') out.push([k, formatValue(k, node.props[k])]);
+  // Resolve references and their point weights after all parts exist.
+  for (const k of order) if (has(k) && !done.has(k) && !['clip', 'skin', 'skin_weights'].includes(k)) out.push([k, formatValue(k, node.props[k])]);
   return out;
 }
 
@@ -1275,7 +1316,7 @@ export function docToOps(doc) {
   };
   walk(null);
   for (const n of doc.nodes) {
-    const refs = ['clip', 'skin'].filter((k) => n.props[k] !== undefined).map((k) => `${k}=${formatValue(k, n.props[k])}`);
+    const refs = ['clip', 'skin', 'skin_weights'].filter((k) => n.props[k] !== undefined).map((k) => `${k}=${formatValue(k, n.props[k])}`);
     if (refs.length) lines.push(`set:${n.name},${refs.join(',')}`);
   }
   if (doc.wearing !== undefined && outfitsOf(doc).length) lines.push(`wear:${doc.wearing || 'none'}`);

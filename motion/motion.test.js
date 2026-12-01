@@ -6,7 +6,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { createMotionApp } from './src/app.js';
 import { apply, docToOps, emptyDoc, parseOps } from './src/core/ops.js';
-import { Machine, animFrame, boxes, frame, simulate, solve, textLines } from './src/core/runtime.js';
+import { Machine, animFrame, boxes, frame, outlinePoints, simulate, solve, textLines } from './src/core/runtime.js';
 import { bundle } from './src/bundle.js';
 import { poseSvg } from './src/core/svg.js';
 import { fileText } from './src/core/text.js';
@@ -423,6 +423,34 @@ test('the published AX-02 arm reaches the work-area corners with a level wrist a
   m.advance(0.5);
   m.advance(0.5);
   assert.equal(jawY(), -16);
+});
+
+test('weighted path pins exact vertices, blends the middle and round-trips through ops', () => {
+  const doc = build([
+    'add:group,name=Rig,at=100/100',
+    'add:bone,name=Root,parent=Rig,length=40',
+    'add:bone,name=Tip,parent=Root,at=40/0,length=20',
+    'add:path,name=Wing,parent=Rig,pts=0/0|20/0|60/0,closed=0,smooth=1,skin=Root/Tip,skin_weights=0:1/0|1:1/1|2:0/1',
+  ].join(';'));
+  const pose = new Map([['Tip', { rotation: 90 }]]);
+  const wing = doc.nodes.find(n => n.name === 'Wing');
+  const points = outlinePoints(doc, wing, solve(doc, pose));
+  assert.deepEqual(points, [[100, 100], [130, 90], [140, 120]]);
+  assert.deepEqual(frame(doc, pose).find(n => n.name === 'Wing').segs.map(s => s.slice(-2)), points);
+  assert.deepEqual(build(docToOps(doc).join(';')), doc);
+  const mirror = build('copy:Rig,name=Mirror,mirror=x;rename:Tip,to=Outer', doc);
+  const mirrored = mirror.nodes.find(n => n.name === 'Wing_Mirror');
+  assert.deepEqual(mirrored.props.skin_weights, wing.props.skin_weights);
+  assert.deepEqual(mirrored.props.skin, ['Root_Mirror', 'Tip_Mirror']);
+  assert.deepEqual(mirror.nodes.find(n => n.name === 'Wing').props.skin, ['Root', 'Outer']);
+  const reduced = build('delete:Tip', doc).nodes.find(n => n.name === 'Wing');
+  assert.deepEqual(reduced.props.skin_weights, [[0, [1]], [1, [1]]]);
+  for (const op of ['set:Wing,skin_weights=0:0/0', 'set:Wing,skin_weights=0:1|2:1', 'set:Wing,skin_weights=3:1/0',
+    'set:Wing,skin=Tip/Root', 'key:A,Wing.pts,0=0/0|1/1', 'parent:Wing,to=Tip']) {
+    const r = apply(doc, op);
+    assert.ok(r.issues.length, op);
+    assert.deepEqual(r.doc, doc);
+  }
 });
 
 test('clip, shadow, blur, dash and multi-line text reach the SVG', () => {

@@ -72,6 +72,7 @@ export const PROPS = {
   blur: { kind: 'num', def: 0, min: 0, max: 200, about: 'blurs the part, in px' },
   clip: { kind: 'ref', def: '', about: 'NAME of a shape: this part and its children only show inside that shape (give the shape visible=0 if it is only a mask)' },
   skin: { kind: 'refs', def: [], about: 'BONE/BONE: the outline bends with these bones; the shape must not be inside them' },
+  skin_weights: { kind: 'weights', def: [], about: 'Path point weights, zero-based: 0:1/0|1:0.7/0.3 in skin bone order. Positive rows are normalized. Missing points use automatic weights; none clears.' },
   line_height: { kind: 'num', def: 1.25, min: 0.5, max: 4 },
   wrap: { kind: 'num', def: 0, min: 0, max: 20000, about: 'break text into lines no wider than this (px, 0 = never)' },
 };
@@ -86,7 +87,7 @@ export const TYPE_PROPS = {
   ellipse: [...COMMON, ...PAINT, 'width', 'height'],
   polygon: [...COMMON, ...PAINT, 'width', 'height', 'sides'],
   star: [...COMMON, ...PAINT, 'width', 'height', 'sides', 'inner'],
-  path: [...COMMON, ...PAINT, 'pts', 'smooth', 'closed'],
+  path: [...COMMON, ...PAINT, 'pts', 'smooth', 'closed', 'skin_weights'],
   text: [...COMMON, 'fill', 'stroke', 'stroke_width', 'offset_x', 'offset_y', ...FX, 'text', 'font_size', 'font_weight', 'align', 'line_height', 'wrap'],
 };
 

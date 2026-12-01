@@ -97,6 +97,25 @@ export function parsePts(raw) {
   return pts.map(([x, y]) => [round4(x), round4(y)]);
 }
 
+function parseWeights(text) {
+  if (!text || text === 'none') return [];
+  const rows = text.split('|');
+  if (rows.length > LIMITS.pts) throw new RangeError(`at most ${LIMITS.pts} weighted points`);
+  const indices = new Set();
+  return rows.map(row => {
+    const match = /^(\d+):([\d./]+)$/.exec(row.trim());
+    if (!match) throw new Error('write POINT:WEIGHT/WEIGHT, such as 0:1/0|1:0.7/0.3');
+    const index = Number(match[1]);
+    const weights = match[2].split('/').map(value => value ? round4(Number(value)) : NaN);
+    if (!Number.isSafeInteger(index) || index >= LIMITS.pts || indices.has(index)) throw new Error('point indices must be unique and zero-based');
+    if (weights.length > 8 || weights.some(w => !Number.isFinite(w) || w < 0 || w > 1) || !weights.some(w => w > 0)) {
+      throw new Error('use weights between 0 and 1, with at least one positive weight per point');
+    }
+    indices.add(index);
+    return [index, weights];
+  }).sort(([a], [b]) => a - b);
+}
+
 /** Parse one property value from link text, or throw with a helpful message. */
 export function parseValue(prop, raw) {
   const def = PROPS[prop];
@@ -120,6 +139,7 @@ export function parseValue(prop, raw) {
     case 'text': return s.replace(/\\n/g, '\n').slice(0, LIMITS.text);
     case 'paint': return parsePaint(s);
     case 'pts': return parsePts(s);
+    case 'weights': return parseWeights(s);
     case 'ref': return s === 'none' ? '' : s;
     case 'refs': return s === '' || s === 'none' ? [] : s.split('/').map((x) => x.trim()).filter(Boolean);
     default: return s;
@@ -134,6 +154,7 @@ export function formatValue(prop, v) {
     case 'num': case 'int': return fmt(v);
     case 'bool': return v ? '1' : '0';
     case 'pts': return v.map((p) => `${fmt(p[0])}/${fmt(p[1])}`).join('|');
+    case 'weights': return v.length ? v.map(([index, weights]) => `${index}:${weights.map(fmt).join('/')}`).join('|') : 'none';
     case 'text': { const t = String(v).replaceAll('\n', '\\n'); return /[,;"=]/.test(t) ? `"${t.replaceAll('"', "'")}"` : t; }
     case 'ref': return v || 'none';
     case 'refs': return v.length ? v.join('/') : 'none';
