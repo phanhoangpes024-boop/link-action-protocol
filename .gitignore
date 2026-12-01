@@ -9,3 +9,5 @@ bench/results/*.log
 __pycache__/
 *.pyc
 motion/data/
+toyshop/data/
+toyshop/outputs/

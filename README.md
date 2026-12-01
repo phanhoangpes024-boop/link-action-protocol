@@ -83,6 +83,7 @@ Give [`AGENTS.md`](AGENTS.md) to your AI coding assistant (Claude Code, Cursor, 
 | [`spec/examples/`](spec/examples/) | Example manifests: booking, render, publish, device |
 | [`AGENTS.md`](AGENTS.md) | Step-by-step guide for AI coding assistants |
 | [`site/`](site/) | The LAP directory at linkactionprotocol.com: lists LAP-enabled sites, checks them, and is itself a LAP provider. Bilingual (Vietnamese and English) |
+| [`toyshop/`](toyshop/) | Toy store at toyshop.linkactionprotocol.com: AI-prepared checkout, demo COD CAPTCHA, simulated QR, persistent orders and lookup |
 | [`shop/`](shop/) | **nếp.**, a free open-source fashion shop that AI assistants can use: outfits, size comparison, whole-set holds, group tee design and quotes. Download it and make it your own shop |
 | [`blender/`](blender/) | **LAP for Blender**: an add-on that makes Blender a LAP provider on 127.0.0.1. Any AI writes a link; the page shows rendered before and after images; you apply and can undo. No code ever runs in Blender |
 | [`bench/`](bench/) | A benchmark: can assistants write correct links, and what must they read first? Five reading conditions, scored against the shop's own logic |

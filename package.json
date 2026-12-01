@@ -24,7 +24,11 @@
   "scripts": {
     "dev": "node --disable-warning=ExperimentalWarning --watch-path=site/src site/src/index.js",
     "start": "node --disable-warning=ExperimentalWarning site/src/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js clinic/clinic.test.js maze/maze.test.js house/house.test.js motion/motion.test.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js clinic/clinic.test.js maze/maze.test.js house/house.test.js motion/motion.test.js toyshop/tests/*.test.mjs",
+    "toyshop": "node --disable-warning=ExperimentalWarning toyshop/src/index.mjs",
+    "toyshop:dev": "node --watch-path=toyshop/src --watch-path=toyshop/lib --watch-path=toyshop/public toyshop/src/index.mjs",
+    "test:toyshop": "node --disable-warning=ExperimentalWarning --test toyshop/tests/*.test.mjs",
+    "test:toyshop:browser": "node toyshop/tests/browser.mjs",
     "shop": "node --disable-warning=ExperimentalWarning shop/src/index.js",
     "shop:dev": "node --disable-warning=ExperimentalWarning --watch-path=shop/src shop/src/index.js",
     "bench": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning bench/run.mjs",

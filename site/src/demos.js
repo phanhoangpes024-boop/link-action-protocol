@@ -9,6 +9,7 @@ const HOUSE = 'https://house.linkactionprotocol.com';
 const BLENDER = 'https://blender.linkactionprotocol.com';
 const MOTION = 'https://motion.linkactionprotocol.com';
 const KRITA = 'https://krita.linkactionprotocol.com';
+const TOYSHOP = 'https://toyshop.linkactionprotocol.com';
 
 export const DEMOS = [
   {
@@ -469,6 +470,58 @@ export const DEMOS = [
           en: `Read ${HOUSE} and design a one-storey garden house with a tiled roof on a 10x14 lot, two bedrooms and a front yard. Then change it to a hipped roof and add a study.`,
         },
         expect: { vi: 'Hai link: bản đầu và bản đã sửa. Tab Bản thiết kế có nút chép cho AI để sửa tiếp.', en: 'Two links: the first version and the changed one. The plan tab has a button to copy the plan for the AI.' },
+      },
+    ],
+  },
+  {
+    slug: 'toyshop',
+    origin: TOYSHOP,
+    source: 'https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/toyshop',
+    preview: { desktop: '/images/demo/toyshop-desktop.webp', mobile: '/images/demo/toyshop-mobile.webp' },
+    marks: [0.1, 0.3, 0.52, 0.8],
+    name: { vi: 'Toyshop, AI chuẩn bị đơn đồ chơi', en: 'Toyshop: AI prepares a toy order' },
+    tagline: {
+      vi: 'Chọn đồ chơi giáo dục, điều khiển từ xa, STEM và xếp hình. AI điền sẵn đơn qua link LAP; bạn kiểm tra, chọn COD hoặc QR giả lập, xác nhận và nhận mã tra cứu.',
+      en: 'Educational toys, remote-control cars, STEM and building sets. AI prepares an LAP link; you review, choose demo COD or simulated QR, confirm and receive an order code.',
+    },
+    lead: {
+      vi: 'Một cửa hàng đồ chơi có đủ luồng mua sắm và máy chủ lưu đơn. AI đọc danh mục ở URL cố định, tạo link đặt hàng và chỉ đặt tên, số điện thoại, địa chỉ sau dấu #. Khi bạn mở, trang điền sẵn rồi xóa thông tin khỏi thanh địa chỉ. COD có CAPTCHA toán mô phỏng; QR có nút giả lập thanh toán. Chỉ khi bạn xác nhận thì máy chủ mới ghi đơn và cấp mã để tra cứu ngay trên trang chủ. Toàn bộ thanh toán và giao hàng là demo.',
+      en: 'A toy storefront with a complete order journey and persistent server storage. AI reads fixed catalog URLs, prepares a checkout link and places name, phone and address only after #. Opening it prefills the form and removes the fragment. COD has a demo arithmetic CAPTCHA; QR has a simulated-payment button. Only your confirmation records the order and returns a code for the homepage lookup. All payment and shipping are demonstrations.',
+    },
+    steps: [
+      { vi: 'Nói món đồ chơi bạn muốn với AI', en: 'Tell the AI which toy you want' },
+      { vi: 'AI viết link, bạn mở và kiểm tra', en: 'AI writes a link; open and review it' },
+      { vi: 'Chọn COD hoặc QR và xác nhận demo', en: 'Choose COD or QR and confirm the demo' },
+      { vi: 'Nhận mã đơn và tra cứu trên trang chủ', en: 'Receive an order code and look it up' },
+    ],
+    phone: {
+      brand: 'Toyshop Demo',
+      ask: { vi: 'Mua cho bé một robot STEM, chọn COD', en: 'Get a STEM robot for my child, with COD' },
+      reply: { vi: 'Một robot STEM Explorer. Mở link để điền thông tin, kiểm tra và gửi đơn demo:', en: 'One STEM Explorer robot. Open the link to enter your details, review and submit a demo order:' },
+      link: 'toyshop.linkactionprotocol.com/checkout?item=robot&qty=1&payment=cod',
+      title: { vi: 'Robot lắp ráp STEM Explorer', en: 'STEM Explorer robot kit' },
+      total: { vi: '629.000đ · Không thu tiền thật', en: '629,000 VND · No real payment' },
+      button: { vi: 'Gửi đơn hàng demo', en: 'Submit demo order' },
+      done: { vi: 'Đơn hàng đã được ghi nhận', en: 'Your order has been recorded' },
+      receipt: { vi: 'Có mã đơn để kiểm tra trên trang chủ', en: 'An order code for the homepage lookup' },
+      images: ['/images/demo/toyshop-photo.webp'],
+    },
+    prompts: [
+      {
+        title: { vi: 'Chọn đồ chơi theo ngân sách', en: 'Find a toy within budget' },
+        prompt: {
+          vi: `Đọc ${TOYSHOP}/llms.txt rồi chọn giúp mình một món đồ chơi cho bé từ 6 tuổi, tổng tiền gồm phí vận chuyển không quá 700.000đ. Cho mình link đặt hàng COD để tự kiểm tra và xác nhận.`,
+          en: `Read ${TOYSHOP}/llms.txt and choose a toy for a child aged 6+, with a total including shipping no higher than 700,000 VND. Give me a COD checkout link to review and confirm myself.`,
+        },
+        expect: { vi: 'AI đọc giá và mã ở các URL cố định rồi viết link /checkout. Mở link không tạo đơn; bạn kiểm tra và hoàn thành CAPTCHA demo trước khi gửi.', en: 'AI reads codes and prices from fixed URLs and writes a /checkout link. Opening it creates no order; review and complete the demo CAPTCHA before submitting.' },
+      },
+      {
+        title: { vi: 'Thử đơn bằng QR giả lập', en: 'Try simulated QR checkout' },
+        prompt: {
+          vi: `Đọc ${TOYSHOP}/llms.txt rồi chuẩn bị cho mình một bộ xếp hình nam châm, số lượng 2, chọn QR giả lập. Cho mình link để kiểm tra và bấm nút mô phỏng đã thanh toán.`,
+          en: `Read ${TOYSHOP}/llms.txt and prepare two magnetic building sets with simulated QR payment. Give me the link to review and press the simulated-payment confirmation button.`,
+        },
+        expect: { vi: 'Link dùng item=magnet, qty=2, payment=qr. Bấm giả lập mới POST đơn lên máy chủ; trang xác nhận có mã để tra cứu.', en: 'The link uses item=magnet, qty=2, payment=qr. Only the simulation button POSTs the order; the receipt contains a lookup code.' },
       },
     ],
   },
