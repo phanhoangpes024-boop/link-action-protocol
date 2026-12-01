@@ -1,5 +1,8 @@
 // Sample projects, written in the same ops an agent writes. They feed the home page, the manifest examples,
 // /examples.txt and the tests (INV-9).
+import { whale } from './scenes/whale.js';
+import { orrery } from './scenes/orrery.js';
+import { bridge } from './scenes/bridge.js';
 
 const ti = [
   'board:name=Ti,size=480/480,bg=linear:fdf6e3/f1e3c4@180',
@@ -197,6 +200,7 @@ const cat = [
 
 export const SAMPLES = [
   { id: 'ti', title: 'Tí, nhân vật biết nói', note: 'Thở, chớp mắt, nhìn theo chuột, nói kèm bong bóng thoại, vẫy tay, nhảy. State machine 5 lớp, sự kiện, đổ bóng, mặt nạ.', ops: ti },
+  whale, orrery, bridge,
   { id: 'arm', title: 'Tay máy theo chuột', note: 'Hai xương với IK: bàn tay với tới chỗ con trỏ, thân tay uốn theo xương (skin). Bấm để kẹp.', ops: arm },
   { id: 'ball', title: 'Quả bóng nảy', note: 'Một chuyển động có sẵn: nén, bật, rơi.', ops: ball },
   { id: 'button', title: 'Nút bấm có trạng thái', note: 'Rê chuột thì phồng lên, bấm thì lún xuống.', ops: button },
