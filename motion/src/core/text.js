@@ -18,7 +18,8 @@ export function fileText(doc, { title, version, updated, urls }) {
   const bx = boxes(doc);
   const walk = (parent, depth) => {
     for (const n of doc.nodes.filter((x) => x.parent === parent)) {
-      const props = Object.entries(n.props).map(([k, v]) => `${k}=${formatValue(k, v)}`).join(' ');
+      // Long outlines (traced drawings) are summed up here; the rebuild ops at the end keep every point.
+      const props = Object.entries(n.props).map(([k, v]) => (k === 'pts' && v.length > 16 ? `pts=(${v.length} points)` : `${k}=${formatValue(k, v)}`)).join(' ');
       L.push(`${'  '.repeat(depth)}- ${n.name} [${n.type}] ${props}${bx.get(n.name) ? ` | ${box(bx.get(n.name))}` : ''}`);
       walk(n.name, depth + 1);
     }

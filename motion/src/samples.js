@@ -167,4 +167,23 @@ for (const s of SAMPLES) {
   s.w = r.doc.board.w;
   s.h = r.doc.board.h;
 }
-export const SAMPLE_BY_PID = Object.fromEntries(SAMPLES.map((s) => [s.pid, s]));
+// Characters drawn by an image model and rigged by rig.js from the sheet the import page offers. Their ops are far
+// longer than a link, so they are projects only (no create link in the manifest).
+import { readFileSync } from 'node:fs';
+import { traceLineArt } from './core/trace.js';
+import { autoRig } from './core/rig.js';
+import { decodePng } from './images.js';
+export const SHEET_SAMPLE = '/img/sheet-sample.png';
+const sheet = traceLineArt(decodePng(readFileSync(new URL('../public/img/sheet-sample.png', import.meta.url))));
+export const DRAWN = [
+  { id: 'bi', title: 'Bi, vẽ bằng AI', note: 'GPT vẽ bảng 22 bộ phận nét đen; LAP Motion tự tách, gắn xương tay chân, tô màu và làm sẵn 10 hoạt ảnh: nói, đi, nhảy, vẫy tay, suy nghĩ, chỉ tay...', ops: autoRig(sheet, { name: 'Bi' }).ops, sheet: SHEET_SAMPLE },
+];
+for (const s of DRAWN) {
+  const r = apply(emptyDoc(), s.ops, { post: true });
+  if (r.issues.length) throw new Error(`sample ${s.id}: ${r.issues[0].message}`);
+  s.doc = r.doc;
+  s.pid = ('sample' + s.id).padEnd(12, '2').slice(0, 12);
+  s.w = r.doc.board.w;
+  s.h = r.doc.board.h;
+}
+export const SAMPLE_BY_PID = Object.fromEntries([...SAMPLES, ...DRAWN].map((s) => [s.pid, s]));

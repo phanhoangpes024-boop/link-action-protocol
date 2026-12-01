@@ -54,3 +54,28 @@ test('Demo prompts keep personal data out of links: the hold prompt is answered 
   assert.ok(hold, 'a hold prompt with a sample phone exists');
   assert.match(hold.expect.en, /after #/);
 });
+
+test('Blender and Krita have their own subdomains: the page and guide at /, files from this site, the rest on the main site', async () => {
+  for (const [name, port] of [['blender', 8795], ['krita', 8796]]) {
+    const host = `https://${name}.hub.example`;
+    const home = await app.request(`${host}/?lang=en`);
+    assert.equal(home.status, 200, name);
+    const page = await home.text();
+    assert.ok(page.includes(`<link rel="canonical" href="${host}/`), `${name}: canonical on its own host`);
+    assert.ok(page.includes('href="/llms.txt"'), `${name}: guide link stays on the subdomain`);
+    const guide = await (await app.request(`${host}/llms.txt`)).text();
+    assert.ok(guide.includes(`127.0.0.1:${port}`), `${name}: guide`);
+    assert.equal((await app.request(`${host}/css/site.css`)).status, 200);
+    const other = await app.request(`${host}/protocol?lang=en`);
+    assert.equal(other.status, 301);
+    assert.equal(other.headers.get('location'), 'https://hub.example/protocol?lang=en');
+  }
+  // The main site keeps both pages.
+  assert.equal((await app.request('/blender')).status, 200);
+  const krita = await html('/krita?lang=en');
+  assert.ok(krita.includes('/downloads/lap_krita.zip'));
+  const guide = await (await app.request('/krita/llms.txt')).text();
+  for (const id of ['document.inspect', 'document.create', 'document.edit']) assert.ok(guide.includes(id), id);
+  // Other subdomains are not sites of their own.
+  assert.equal((await app.request('https://shop.hub.example/krita')).status, 200);
+});

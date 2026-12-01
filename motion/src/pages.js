@@ -2,7 +2,8 @@
 import { BRAND, TYPES } from './core/vocab.js';
 import { fmt } from './core/values.js';
 import { conditionText, layersOf } from './core/ops.js';
-import { SAMPLES } from './samples.js';
+import { DRAWN, SAMPLES, SHEET_SAMPLE } from './samples.js';
+import { LOOK_MAX, SHEET_ROWS } from './core/rig.js';
 import { opsUrl } from './discovery.js';
 
 export const e = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -19,7 +20,7 @@ export function layout({ title, body, bodyClass = '', noindex = false, descripti
 <body class="${e(bodyClass)}">${body}</body></html>`;
 }
 
-const top = `<header class="top"><div class="wrap top-in"><a class="brand" href="/" aria-label="${BRAND}, trang chủ"><span class="mark" aria-hidden="true"></span>${BRAND}</a><nav aria-label="Điều hướng"><a href="/#samples">Mẫu</a><a href="/#agents">Cho agent</a><a href="/llms.txt">llms.txt</a></nav></div></header>`;
+const top = `<header class="top"><div class="wrap top-in"><a class="brand" href="/" aria-label="${BRAND}, trang chủ"><span class="mark" aria-hidden="true"></span>${BRAND}</a><nav aria-label="Điều hướng"><a href="/draw">Vẽ bằng AI</a><a href="/#samples">Mẫu</a><a href="/#agents">Cho agent</a><a href="/llms.txt">llms.txt</a></nav></div></header>`;
 const foot = `<footer class="foot"><div class="wrap foot-in"><span>Một ứng dụng mẫu của <a href="https://linkactionprotocol.com">Link Action Protocol</a>. Dự án là link riêng: ai có link thì xem và đề xuất sửa được, nên chỉ đưa cho người bạn tin.</span><span><a href="/llms.txt">Hướng dẫn cho AI</a> · <a href="/.well-known/lap.json">Manifest</a> · <a href="${REPO}">Mã nguồn</a></span></div></footer>`;
 
 function guideBlock(guide) {
@@ -34,7 +35,8 @@ function stage(which, { controls = true, label = '', big = false } = {}) {
 
 export function homePage({ guide, base }) {
   const ti = SAMPLES[0];
-  const cards = SAMPLES.map((s) => `<article class="sample"><a class="thumb" href="/p/${e(s.pid)}"><img src="/p/${e(s.pid)}/board.png?width=480" alt="${e(s.title)}" loading="lazy" width="480" height="${Math.round(480 * s.h / s.w)}"></a><div class="sample-body"><h3><a href="/p/${e(s.pid)}">${e(s.title)}</a></h3><p>${e(s.note)}</p><p class="small"><a href="${e(opsUrl('/new', s.ops))}">Link tạo (${s.ops.split(';').length} bước)</a> · <a href="/p/${e(s.pid)}/file.txt">file.txt</a></p></div></article>`).join('');
+  const drawn = DRAWN.map((s) => `<article class="sample"><a class="thumb" href="/p/${e(s.pid)}"><img src="/p/${e(s.pid)}/board.png?width=480" alt="${e(s.title)}" loading="lazy" width="480" height="${Math.round(480 * s.h / s.w)}"></a><div class="sample-body"><h3><a href="/p/${e(s.pid)}">${e(s.title)}</a></h3><p>${e(s.note)}</p><p class="small"><a href="${e(s.sheet)}">Ảnh GPT vẽ</a> · <a href="/import">Thử thả ảnh</a> · <a href="/p/${e(s.pid)}/file.txt">file.txt</a></p></div></article>`).join('');
+  const cards = drawn + SAMPLES.map((s) => `<article class="sample"><a class="thumb" href="/p/${e(s.pid)}"><img src="/p/${e(s.pid)}/board.png?width=480" alt="${e(s.title)}" loading="lazy" width="480" height="${Math.round(480 * s.h / s.w)}"></a><div class="sample-body"><h3><a href="/p/${e(s.pid)}">${e(s.title)}</a></h3><p>${e(s.note)}</p><p class="small"><a href="${e(opsUrl('/new', s.ops))}">Link tạo (${s.ops.split(';').length} bước)</a> · <a href="/p/${e(s.pid)}/file.txt">file.txt</a></p></div></article>`).join('');
   const prompts = [
     `Đọc ${base}/llms.txt rồi làm cho mình một chú mèo hoạt hình: thở, vẫy đuôi, chớp mắt, bấm vào thì kêu meo (miệng mở). Có state machine để mình bật tắt.`,
     `Đọc ${base}/llms.txt. Mở dự án mẫu ${base}/p/${ti.pid} và thêm cho Tí một cái mũ, đội mũ thì nhảy lên khi được bấm.`,
@@ -57,6 +59,13 @@ ${guideBlock(guide)}
   <div><span class="n">2</span><h2>Agent tự kiểm tra</h2><p>Đọc <code>file.txt</code>, xem dải khung hình PNG, chạy thử state machine bằng kịch bản. Không cần trình duyệt.</p></div>
   <div><span class="n">3</span><h2>Bạn xem và bấm</h2><p>Trang chiếu trước và sau. Bấm Tạo hoặc Áp dụng mới đổi; mỗi lần có biên nhận và nút hoàn tác.</p></div>
 </section>
+<section class="wrap drawn" id="draw"><div class="drawn-in">
+  <div><p class="eyebrow">Mới · Vẽ bằng AI</p><h2>Một bức vẽ thành nhân vật cử động được</h2>
+    <p class="lead">AI vẽ ảnh (ChatGPT, Gemini...) vẽ rất đẹp nhưng không biết làm hoạt ảnh. LAP Motion đưa nó một prompt có quy ước cứng: 22 bộ phận nét đen. Bạn thả ảnh vào, phần mềm tách từng mảnh thành hình vector, gắn xương tay chân, tô màu và làm sẵn 10 hoạt ảnh. Sau đó AI của bạn đọc dự án và sửa tiếp bằng link.</p>
+    <ol class="how"><li><a href="/draw">Lấy prompt vẽ</a>, dán vào AI vẽ ảnh.</li><li><a href="/import">Thả ảnh nó vẽ vào đây</a>.</li><li>Bấm Tạo dự án, rồi nhờ AI đổi màu, thêm động tác.</li></ol>
+    <p class="cta"><a class="btn primary" href="/draw">Bắt đầu vẽ</a><a class="btn ghost" href="/import">Thả ảnh có sẵn</a></p></div>
+  <figure class="drawn-fig"><img src="${SHEET_SAMPLE}" alt="Bảng 22 bộ phận nét đen do AI vẽ" width="768" height="512" loading="lazy"><img src="/p/${e(DRAWN[0].pid)}/board.png?width=360" alt="Nhân vật Bi sau khi ráp" width="360" height="${Math.round(360 * DRAWN[0].h / DRAWN[0].w)}" loading="lazy"></figure>
+</div></section>
 <section class="wrap" id="samples"><h2>Mẫu</h2><div class="samples">${cards}</div></section>
 <section class="wrap agents" id="agents"><h2>Dùng với trợ lý AI</h2>
   <p class="lead">Dán một câu dưới đây vào ChatGPT, Claude, Gemini hay Claude Code. AI đưa lại một đường link; mở ra là thấy hoạt ảnh chạy.</p>
@@ -188,4 +197,46 @@ export function embedPage({ doc, transparent }) {
 export function messagePage({ title, text, status = 400 }) {
   const body = `${top}<main class="wrap message"><h1>${e(title)}</h1><p class="lead">${e(text)}</p><p><a class="btn" href="/">Về trang chủ</a></p></main>${foot}`;
   return { html: layout({ title: `${title} · ${BRAND}`, body, noindex: true }), status };
+}
+
+const ROLE_VI = { Head: 'đầu', HairBack: 'tóc sau', Bangs: 'tóc mái', Torso: 'thân', UpperArmL: 'tay trên trái', UpperArmR: 'tay trên phải', ForearmL: 'cẳng tay trái', ForearmR: 'cẳng tay phải', LegL: 'chân trái', LegR: 'chân phải', EyeL: 'mắt mở trái', EyeR: 'mắt mở phải', ShutL: 'mắt nhắm trái', ShutR: 'mắt nhắm phải', BrowL: 'lông mày trái', BrowR: 'lông mày phải', MouthRest: 'miệng ngậm', MouthA: 'miệng A', MouthE: 'miệng E', MouthO: 'miệng O', MouthSmile: 'miệng cười lớn', MouthM: 'miệng M' };
+
+/** Step 1: the prompt for the image model. */
+export function drawPage({ look, prompt }) {
+  const rows = SHEET_ROWS.map((r, i) => `<li><b>Hàng ${i + 1}</b>: ${r.map((x) => ROLE_VI[x]).join(', ')}</li>`).join('');
+  const body = `${top}<main class="wrap draw">
+  <p class="eyebrow">Vẽ bằng AI · bước 1 trong 2</p>
+  <h1>Prompt vẽ bảng bộ phận</h1>
+  <p class="lead">Chép prompt dưới đây, dán vào ChatGPT hoặc AI vẽ ảnh bất kỳ. Nó vẽ một bảng 22 bộ phận nét đen trên nền trắng. Tải ảnh về rồi thả vào <a href="/import">trang thả ảnh</a>.</p>
+  <form method="get" action="/draw" class="look"><label for="look">Nhân vật trông thế nào (tiếng Việt hay tiếng Anh đều được)</label><textarea id="look" name="look" maxlength="${LOOK_MAX}" rows="2" placeholder="ví dụ: cô bé tóc hai bím, áo len đỏ, váy xanh">${e(look)}</textarea><button class="btn small" type="submit">Cập nhật prompt</button></form>
+  <div class="prompt-box"><pre id="prompt" lang="en">${e(prompt)}</pre><button class="btn primary" type="button" data-copy="prompt">Chép prompt</button></div>
+  <div class="draw-grid">
+    <section><h2>Vì sao phải có quy ước</h2><p>Phần mềm biết mảnh nào là gì nhờ vị trí trên bảng, nên AI vẽ phải đặt đúng thứ tự:</p><ol class="rows">${rows}</ol>
+    <p>Mỗi mảnh vẽ trọn, kể cả phần bị che; tay chân vẽ thẳng đứng, đầu khớp ở trên. Nét phải khép kín để tô màu không bị tràn. Vẽ sai một chút vẫn nhập được: phần mềm báo chỗ lệch, AI của bạn ráp lại bằng link.</p></section>
+    <figure><img src="${SHEET_SAMPLE}" alt="Ví dụ một bảng bộ phận đúng quy ước" width="768" height="512" loading="lazy"><figcaption>Ví dụ đúng quy ước (nhân vật Bi).</figcaption></figure>
+  </div>
+  <p class="cta"><a class="btn primary" href="/import">Có ảnh rồi: thả vào đây</a></p>
+</main>${foot}<script type="module" src="/js/page.js"></script>`;
+  return layout({ title: `Prompt vẽ bảng bộ phận · ${BRAND}`, body, description: 'Prompt cho AI vẽ ảnh: một bảng 22 bộ phận nét đen để LAP Motion biến thành nhân vật có xương và hoạt ảnh.' });
+}
+
+/** Step 2: the person drops the picture; tracing and rigging run in the browser (public/js/import.js). */
+export function importPage() {
+  const body = `${top}<main class="wrap import">
+  <p class="eyebrow">Vẽ bằng AI · bước 2 trong 2</p>
+  <h1>Thả bảng bộ phận vào đây</h1>
+  <p class="lead">Ảnh nét đen trên nền trắng, 22 bộ phận theo <a href="/draw">prompt vẽ</a>. Máy của bạn tách từng mảnh thành hình vector, gắn xương, tô màu mặc định và làm sẵn 10 hoạt ảnh. Ảnh không được tải lên; chỉ khi bấm Tạo dự án thì các bước dựng nhân vật mới được lưu.</p>
+  <div class="drop" id="drop" tabindex="0" role="button" aria-label="Chọn hoặc thả ảnh">
+    <p><b>Kéo ảnh vào đây</b>, dán bằng Ctrl+V, hoặc <label class="linkish">chọn file<input type="file" id="file" accept="image/*" hidden></label>.</p>
+    <p class="small">Chưa có ảnh? <button type="button" class="linkish" id="sample" data-src="${SHEET_SAMPLE}">Dùng ảnh mẫu</button></p>
+  </div>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+  <ul class="notes" id="notes"></ul>
+  <div class="import-grid" id="result" hidden>
+    <figure class="card sheet"><figcaption>Các mảnh tìm thấy</figcaption><canvas id="sheet" aria-label="Bảng bộ phận với tên từng mảnh"></canvas></figure>
+    <figure class="stage big"><figcaption>Kết quả: rê chuột, bấm vào nhân vật, thử các nút</figcaption><div class="canvas" id="stage"></div><div class="controls" id="controls"></div></figure>
+  </div>
+  <form class="commit" id="create" hidden><label>Tên <input id="title" maxlength="40" value="Nhân vật" required></label><button class="btn primary" type="submit">Tạo dự án</button><span class="small">Bạn nhận một link riêng; AI đọc file.txt của dự án để sửa màu, thêm động tác.</span></form>
+</main>${foot}<script type="module" src="/js/import.js"></script>`;
+  return layout({ title: `Thả bảng bộ phận · ${BRAND}`, body, description: 'Thả ảnh bảng bộ phận nét đen: LAP Motion tách mảnh, gắn xương và làm hoạt ảnh ngay trên máy bạn.' });
 }

@@ -425,3 +425,101 @@ test('agents post the edit link itself, with far more steps than a link holds', 
   const p = await (await t.req(`/p/${id}/project.json`)).json();
   assert.equal(p.doc.nodes.length, 402);
 });
+
+// Characters from a drawing ------------------------------------------------------------------------------------
+import { traceLineArt } from './src/core/trace.js';
+import { SHEET_PARTS, autoRig, reach, sheetPrompt } from './src/core/rig.js';
+import { decodePng } from './src/images.js';
+import { DRAWN } from './src/samples.js';
+
+/** A grey image with filled boxes: value 0 = ink, 255 = paper. */
+function canvas(w, h) {
+  const data = new Uint8Array(w * h).fill(255);
+  const fill = (x0, y0, x1, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data[y * w + x] = v; };
+  return { img: { width: w, height: h, data, channels: 1 }, fill };
+}
+
+test('trace: outlines nest (outline, paper inside, ink inside that) and parts are read in rows', () => {
+  const { img, fill } = canvas(200, 120);
+  // Part one: a ring with a dot inside (an eye). Part two, same row: a plain ring. Part three, next row: a bar.
+  fill(10, 10, 60, 60, 0); fill(16, 16, 54, 54, 255); fill(30, 30, 40, 40, 0);
+  fill(100, 12, 150, 58, 0); fill(106, 18, 144, 52, 255);
+  fill(20, 90, 180, 104, 0);
+  fill(170, 5, 172, 7, 0); // a speck: noise
+  const t = traceLineArt(img);
+  assert.deepEqual(t.rows, [2, 1]);
+  assert.deepEqual(t.parts.map((p) => p.shapes.map((s) => (s.ink ? 'I' : 'P')).join('')), ['IPI', 'IP', 'I']);
+  const [ring] = t.parts[0].shapes;
+  const xs = ring.pts.map((p) => p[0]), ys = ring.pts.map((p) => p[1]);
+  assert.ok(Math.min(...xs) <= 10.5 && Math.max(...xs) >= 59.5 && Math.min(...ys) <= 10.5 && Math.max(...ys) >= 59.5, 'outer edge follows the pixels');
+  assert.ok(ring.pts.length <= 12, `a square needs few points, got ${ring.pts.length}`);
+});
+
+test('rig: the sample sheet becomes a rigged character whose ops apply cleanly', () => {
+  const t = traceLineArt(decodePng(readFileSync(new URL('./public/img/sheet-sample.png', import.meta.url))));
+  assert.deepEqual(t.rows, [4, 6, 6, 6]);
+  const r = autoRig(t, { name: 'Bi' });
+  assert.ok(r.ok, r.notes.join(' '));
+  const res = apply(emptyDoc(), r.ops, { post: true });
+  assert.deepEqual(res.issues.map((i) => i.message), []);
+  const names = new Set(res.doc.nodes.map((n) => n.name));
+  for (const p of [...SHEET_PARTS, 'Char', 'HeadRig', 'HipL', 'HipR', 'ShoulderL', 'ElbowL', 'ShoulderR', 'ElbowR']) assert.ok(names.has(p), p);
+  assert.deepEqual(res.doc.anims.map((a) => a.name).sort(), ['Blink', 'Dance', 'Happy', 'Idle', 'Point', 'Surprise', 'Talk', 'Think', 'Walk', 'Wave']);
+  const m = new Machine(res.doc, 'Main');
+  m.set('talk', true); m.set('dance', true); m.fire('wave');
+  for (let i = 0; i < 12; i++) m.advance(0.05);
+  assert.deepEqual(m.status().map((s) => s.state), ['Dancing', 'Blinking', 'Talking', 'Waving', 'Calm']);
+  // Feet on the ground and the head on top: every part inside the board.
+  const b = boxes(res.doc);
+  for (const [n, [x0, y0, x1, y1]] of b) assert.ok(x0 >= 0 && y0 >= 0 && x1 <= res.doc.board.w && y1 <= res.doc.board.h, `${n} leaves the board`);
+  // The drawn sample on the home page is this character.
+  assert.equal(DRAWN[0].ops, r.ops);
+});
+
+test('rig: a sheet without the 22 parts is kept as drawn, with a note', () => {
+  const { img, fill } = canvas(200, 80);
+  fill(10, 10, 60, 60, 0); fill(16, 16, 54, 54, 255);
+  const r = autoRig(traceLineArt(img));
+  assert.equal(r.ok, false);
+  assert.match(r.notes[0], /Found 1 parts/);
+  assert.deepEqual(apply(emptyDoc(), r.ops, { post: true }).issues, []);
+});
+
+test('rig: two-bone reach lands on the target with the elbow low', () => {
+  const S = [0, 0], T = [30, -20];
+  const { upper, lower } = reach(S, 20, 25, T);
+  const rad = (d) => (d * Math.PI) / 180;
+  const E = [20 * Math.cos(rad(upper)), 20 * Math.sin(rad(upper))];
+  const H = [E[0] + 25 * Math.cos(rad(upper + lower)), E[1] + 25 * Math.sin(rad(upper + lower))];
+  assert.ok(Math.hypot(H[0] - T[0], H[1] - T[1]) < 0.01);
+  assert.ok(E[1] > -20 * 0.5, 'elbow below the straight line');
+});
+
+test('draw and import: prompt pages read only; POST /import needs the page and creates a project once', async () => {
+  const t = makeApp();
+  const prompt = await (await t.req('/draw.txt?look=' + encodeURIComponent('cô bé tóc hai bím, áo len đỏ'))).text();
+  assert.match(prompt, /Character: cô bé tóc hai bím, áo len đỏ\./);
+  assert.equal(prompt, sheetPrompt('cô bé tóc hai bím, áo len đỏ'));
+  for (const role of ['NO arms', 'ONE trouser leg', '22 parts']) assert.ok(prompt.includes(role), role);
+  const page = await (await t.req('/draw?look=' + encodeURIComponent('<b>x</b>'))).text();
+  assert.ok(page.includes('&lt;b&gt;x&lt;/b&gt;') && !page.includes('<b>x</b>'), 'look is escaped');
+  assert.equal((await t.req('/import')).status, 200);
+  assert.equal((await t.req('/img/sheet-sample.png')).headers.get('content-type'), 'image/png');
+  for (const f of ['/js/import.js', '/js/core/trace.js', '/js/core/rig.js']) assert.equal((await t.req(f)).status, 200, f);
+
+  const ops = DRAWN[0].ops;
+  const send = (headers) => t.req('/import', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ ops }) });
+  assert.equal((await send({ 'sec-fetch-site': 'cross-site' })).status, 403);
+  const first = await send({ 'sec-fetch-site': 'same-origin', 'idempotency-key': 'k-import-1' });
+  assert.equal(first.status, 201);
+  const { url, project } = await first.json();
+  const again = await (await send({ 'sec-fetch-site': 'same-origin', 'idempotency-key': 'k-import-1' })).json();
+  assert.equal(again.url, url, 'same key, same project');
+  const file = await (await t.req(`${project}/file.txt`)).text();
+  assert.match(file, /- Torso \[group\]/);
+  assert.match(file, /pts=\(\d+ points\)/, 'long outlines are summed up in the parts list');
+  const bad = await t.req('/import', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ ops: 'add:blob,name=X' }) });
+  assert.equal(bad.status, 422);
+  const guide = await (await t.req('/llms.txt')).text();
+  assert.ok(guide.includes(`${origin}/draw?look=`) && guide.includes(`${origin}/import`) && guide.includes(SHEET_PARTS.join(' ')));
+});

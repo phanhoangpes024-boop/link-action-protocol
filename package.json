@@ -34,6 +34,9 @@
     "house:dev": "node --watch-path=house/src --watch-path=house/public house/src/index.js",
     "test:blender": "node blender/build.mjs && blender -b --factory-startup --python-exit-code 1 --python blender/tests/test_engine.py && blender -b --factory-startup --python-exit-code 1 --python blender/tests/test_more.py && blender -b --factory-startup --python-exit-code 1 --python blender/tests/test_server.py",
     "blender:build": "node blender/build.mjs",
+    "krita:build": "node krita/build.mjs",
+    "test:krita": "node --test test/krita.test.js",
+    "test:krita:browser": "node krita/tests/browser.mjs",
     "motion": "node motion/src/index.js",
     "motion:dev": "node --watch-path=motion/src --watch-path=motion/public motion/src/index.js"
   },

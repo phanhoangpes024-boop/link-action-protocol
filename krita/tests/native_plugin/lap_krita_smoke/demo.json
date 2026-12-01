@@ -1,0 +1,4 @@
+{
+  "ops": "layer:sky;gradient:navy/teal;layer:sun;ellipse:440/100/180/180,color=coral;layer:ridge;polygon:0/768|0/590|210/380|470/650|768/440|768/768,color=teal;layer:hills;polygon:0/768|0/650|300/510|550/690|768/580|768/768,color=navy;layer:caption;text:0,at=50/95,size=44,color=cream;text:1,at=52/133,size=18,color=cream",
+  "text": "LAP × KRITA\nTừ ý tưởng đến từng layer"
+}

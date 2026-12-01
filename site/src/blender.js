@@ -80,10 +80,13 @@ const T = {
 
 const HEAD = '<link rel="stylesheet" href="/css/protocol.css"><link rel="stylesheet" href="/css/blog.css"><link rel="stylesheet" href="/css/showcase.css"><link rel="stylesheet" href="/css/landing.css"><link rel="stylesheet" href="/css/blender.css">';
 
+/** ctx.sub is set on blender.linkactionprotocol.com, where the page is the home page. */
 export function blenderPage(ctx) {
   const { lang } = ctx;
   const t = T[lang] ?? T.en;
   const base = ctx.base ?? '';
+  const home = ctx.sub ? '' : '/blender';
+  const showcase = ctx.sub ? 'https://linkactionprotocol.com/showcase/blender' : '/showcase/blender';
   const list = (items) => `<ol class="bl-install">${items.map((x) => `<li>${x}</li>`).join('')}</ol>`;
   const vocab = `<dl class="bl-vocab">
     <dt>${t.ops}</dt><dd>${Object.keys(SPEC.ops).map((k) => `<code>${k}</code>`).join(' ')}</dd>
@@ -99,8 +102,8 @@ export function blenderPage(ctx) {
       <p class="eyebrow">${t.eyebrow}</p>
       <h1>${t.h1}</h1>
       <p class="lead">${t.lead}</p>
-      <p class="hero-actions"><a class="btn-submit" href="${ZIP}" download>${t.download}${arrow}</a><a class="hero-more" href="/showcase/blender">${t.how}</a></p>
-      <p class="muted small">v${SPEC.version}${zipSize ? ` · ${zipSize} ${t.size}` : ''} · <a href="/blender/llms.txt">${t.forAi}</a> · <a href="https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/blender">${t.source}</a></p>
+      <p class="hero-actions"><a class="btn-submit" href="${ZIP}" download>${t.download}${arrow}</a><a class="hero-more" href="${showcase}">${t.how}</a></p>
+      <p class="muted small">v${SPEC.version}${zipSize ? ` · ${zipSize} ${t.size}` : ''} · <a href="${home}/llms.txt">${t.forAi}</a> · <a href="https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/blender">${t.source}</a></p>
     </div>
     <figure class="bl-render"><img src="/images/demo/blender-villa.webp" alt="" width="960" height="540"></figure>
   </section>
@@ -117,8 +120,8 @@ export function blenderPage(ctx) {
   </article></div>
 </div>`;
   const jsonld = [
-    { '@type': 'SoftwareApplication', name: 'LAP for Blender', applicationCategory: 'DesignApplication', operatingSystem: 'Windows, macOS, Linux (Blender 4.2+)', softwareVersion: SPEC.version, downloadUrl: `${base}${ZIP}`, url: pageUrl(base, '/blender', lang), description: t.lead, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, author: { '@id': ids(base).person }, image: `${base}/images/demo/blender-render.webp` },
-    breadcrumb(base, lang, [['LAP', '/'], ['Blender', '/blender']]),
+    { '@type': 'SoftwareApplication', name: 'LAP for Blender', applicationCategory: 'DesignApplication', operatingSystem: 'Windows, macOS, Linux (Blender 4.2+)', softwareVersion: SPEC.version, downloadUrl: `${base}${ZIP}`, url: pageUrl(base, home || '/', lang), description: t.lead, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, author: { '@id': ids(base).person }, image: `${base}/images/demo/blender-render.webp` },
+    breadcrumb(base, lang, [['LAP', '/'], ['Blender', home || '/']]),
   ];
   return layout(ctx, { title: t.title, description: t.lead, active: '/showcase', jsonld, image: '/images/og/demo-blender.jpg', body, head: HEAD });
 }
@@ -139,7 +142,7 @@ export function blenderGoPage(ctx, query) {
     <p class="lead">${t.goLead}</p>
     ${steps.length ? `<h2>${t.goSteps} (${steps.length})</h2><ol class="bl-steps">${steps.map((s) => `<li><code>${e(s)}</code></li>`).join('')}</ol>
     <p class="hero-actions"><a class="btn-submit" href="${e(target)}">${t.goOpen}${arrow}</a></p>` : `<p>${t.goEmpty}</p>`}
-    <p class="muted">${t.goMissing} <a href="/blender">${t.goInstall}</a></p>
+    <p class="muted">${t.goMissing} <a href="${ctx.sub ? '/' : '/blender'}">${t.goInstall}</a></p>
   </div>`;
   return layout(ctx, { title: t.goTitle, body, noindex: true, head: '<link rel="stylesheet" href="/css/landing.css"><link rel="stylesheet" href="/css/blender.css">' });
 }

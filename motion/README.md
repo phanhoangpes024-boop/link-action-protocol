@@ -26,6 +26,15 @@ http://localhost:8797/new?ops=board:name=Ball,size=400/300,bg=sky;add:ellipse,na
 - **Text inputs**: `input:Main,caption,type=text` and `bind:Caption.text,input=caption` (captions, names, scores).
 - **Copy with mirror** builds the other eye or arm, children, keys and constraints included.
 
+## Characters from a drawing
+
+Image models draw well but cannot animate. `/draw?look=...` gives the person a prompt with strict rules: a sheet of 22 parts in black line art, four rows (head, back hair, bangs, torso; upper arms, forearms with hands, legs; open and closed eyes, eyebrows; six mouths). They drop the picture on `/import`, and their browser does the rest with the same core files the server uses:
+
+- `core/trace.js` turns the line art into paths. Every ink blob and every paper region is traced by its outer edge and drawn in nesting order (outline, the paper inside it, the ink inside that), so no path needs holes. Ink is 8-connected, paper 4-connected.
+- `core/rig.js` names the parts by their place on the sheet, puts the legs on hip bones and the arms on shoulder and elbow bones, sets default colours by region, and writes ten animations (Idle, Blink, Talk, Wave, Happy, Walk, Dance, Think, Point, Surprise) and the machine `Main` (talk, walk, dance, think, point, wave, happy, surprise, lookX, lookY).
+
+Only the resulting ops are posted (`POST /import`, same origin, idempotency key), and only when the person clicks Create. A sheet that does not have the 22 parts is kept as drawn, numbered `p01`, `p02`..., for an agent to assemble. The sample Bi (`/p/samplebi2222`) is rigged from `public/img/sheet-sample.png` at start.
+
 ## LAP actions
 
 | Action | Kind | Link |
@@ -70,6 +79,9 @@ Grants are a local bearer key, not the Ed25519-signed grants of PROTOCOL 6.2.
 | Manifest, `llms.txt`, `examples.txt` | `src/discovery.js` |
 | Routes and pages | `src/app.js`, `src/pages.js`, `public/` |
 | One-file runtime with `<lap-motion>`, offline export | `src/bundle.js` |
+| Line art to paths | `src/core/trace.js` |
+| The parts sheet prompt and the automatic rig | `src/core/rig.js` |
+| The import page (tracing and rigging in the browser) | `public/js/import.js` |
 
 The browser runs the same `src/core` files as the server, so a picture an agent sees is the frame a person sees.
 

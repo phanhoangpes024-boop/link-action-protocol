@@ -19,6 +19,14 @@ function png(key, makeSvg) {
 }
 const docKey = (doc) => sha(JSON.stringify(doc));
 
+/** PNG bytes -> RGBA pixels (resvg draws the picture inside an SVG; no extra decoder). */
+export function decodePng(buf) {
+  const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20); // IHDR
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><image width="${w}" height="${h}" href="data:image/png;base64,${buf.toString('base64')}"/></svg>`;
+  const r = new Resvg(svg).render();
+  return { width: r.width, height: r.height, data: r.pixels, channels: 4 };
+}
+
 /** The pose people see first: the first state machine at its start, or the parts as they are. */
 export function startPose(doc) {
   return doc.machines.length ? new Machine(doc, doc.machines[0].name).pose() : null;

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=Krita/PythonPlugin
+X-KDE-Library=lap_krita_smoke
+X-Python-2-Compatible=false
+Name=LAP Krita integration tests (temporary)
+Comment=Runs synthetic-document tests only when LAP_KRITA_SMOKE_OUTPUT is set

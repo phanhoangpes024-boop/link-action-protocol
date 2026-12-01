@@ -1,0 +1,30 @@
+{
+  "name": "LAP Krita",
+  "version": "0.1.0",
+  "updated": "2026-11-30T00:00:00Z",
+  "port": 8796,
+  "limits": {"canvas": 2048, "operations": 100, "layers": 32, "ops_length": 6000, "text_length": 12000},
+  "defaults": {"width": 768, "height": 768, "background": "cream"},
+  "colors": {"navy": "17243b", "teal": "168c94", "coral": "ff765e", "cream": "fff5df", "gold": "ffca69", "white": "ffffff", "black": "111111", "transparent": "00000000"},
+  "blend_modes": {"normal": "normal", "multiply": "multiply", "screen": "screen", "overlay": "overlay"},
+  "operations": {
+    "layer": {"target": "code", "params": {}, "help": "layer:sky  -  select a layer code or add an empty layer"},
+    "rect": {"target": "box", "params": {"color": "color", "radius": "radius"}, "help": "rect:40/40/200/120,color=coral,radius=18  -  x/y/width/height"},
+    "ellipse": {"target": "box", "params": {"color": "color"}, "help": "ellipse:200/100/160/160,color=gold"},
+    "line": {"target": "line", "params": {"color": "color", "width": "width"}, "help": "line:20/20/200/100,color=white,width=8  -  x1/y1/x2/y2"},
+    "polygon": {"target": "points", "params": {"color": "color"}, "help": "polygon:0/600|384/300|768/600,color=teal"},
+    "stroke": {"target": "points", "params": {"color": "color", "width": "width"}, "help": "stroke:20/20|80/40|120/20,color=navy,width=12"},
+    "gradient": {"target": "colors", "params": {}, "help": "gradient:navy/teal  -  vertical gradient over the canvas"},
+    "text": {"target": "index", "params": {"at": "point", "size": "font_size", "color": "color"}, "help": "text:0,at=50/80,size=48,color=white  -  line 0 from fragment #text=..."},
+    "opacity": {"target": "existing", "params": {"value": "percent"}, "help": "opacity:sky,value=40  -  0 to 100 percent"},
+    "visible": {"target": "existing", "params": {"value": "boolean"}, "help": "visible:sky,value=false"},
+    "move": {"target": "existing", "params": {"by": "point"}, "help": "move:sky,by=30/-10  -  relative pixel offset"},
+    "blend": {"target": "existing", "params": {"value": "blend"}, "help": "blend:sky,value=multiply"},
+    "duplicate": {"target": "existing", "params": {"as": "code"}, "help": "duplicate:sky,as=sky2  -  editable copy of a layer"}
+  },
+  "actions": [
+    {"id": "document.inspect", "kind": "read", "risk": "R0", "path": "/document", "summary": "Đọc kích thước và mã layer của tài liệu đã được chia sẻ.", "params": {"id": {"type": "code", "source": "documents"}}, "examples": [{"utterance": "Xem các tài liệu đã chia sẻ", "query": {}}]},
+    {"id": "document.create", "kind": "propose", "risk": "R1", "path": "/create", "summary": "Xem trước rồi tạo một tài liệu Krita mới có nhiều layer.", "params": {"width": {"type": "integer", "minimum": 32, "maximum": 2048}, "height": {"type": "integer", "minimum": 32, "maximum": 2048}, "background": {"type": "code", "source": "colors"}, "ops": {"type": "text"}, "expected_layers": {"type": "integer", "trusted": false}}, "examples": [{"utterance": "Tạo tranh hoàng hôn", "query": {"ops": "layer:sky;gradient:navy/teal;layer:sun;ellipse:440/100/180/180,color=coral;layer:hills;polygon:0/768|0/530|260/350|500/580|768/400|768/768,color=navy"}}]},
+    {"id": "document.edit", "kind": "propose", "risk": "R1", "path": "/edit", "summary": "Xem trước rồi mở bản chỉnh sửa mới, giữ nguyên tài liệu gốc.", "params": {"id": {"type": "code", "source": "documents"}, "ops": {"type": "text"}, "expected_layers": {"type": "integer", "trusted": false}}, "examples": [{"utterance": "Thêm một layer vào bản sao", "query": {"ops": "layer:accent;ellipse:80/80/160/160,color=coral"}}]}
+  ]
+}

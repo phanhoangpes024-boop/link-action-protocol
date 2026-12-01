@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=Krita/PythonPlugin
+X-KDE-Library=lap_krita
+X-Python-2-Compatible=false
+Name=LAP Krita
+Comment=Xem trước phương án từ AI rồi mở kết quả có layer trong Krita

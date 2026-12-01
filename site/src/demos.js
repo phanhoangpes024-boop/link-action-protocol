@@ -5,7 +5,9 @@ const SHOP = 'https://shop.linkactionprotocol.com';
 const CLINIC = 'https://clinic.linkactionprotocol.com';
 const MAZE = 'https://maze.linkactionprotocol.com';
 const HOUSE = 'https://house.linkactionprotocol.com';
-const BLENDER = 'https://linkactionprotocol.com/blender';
+const BLENDER = 'https://blender.linkactionprotocol.com';
+const MOTION = 'https://motion.linkactionprotocol.com';
+const KRITA = 'https://krita.linkactionprotocol.com';
 
 export const DEMOS = [
   {
@@ -70,6 +72,122 @@ export const DEMOS = [
           en: `Read ${BLENDER}/llms.txt and make, in Blender, a smooth gold Suzanne spinning for 6 seconds on a marble stand, with studio light.`,
         },
         expect: { vi: 'Áp dụng xong, bấm Play trong Blender là thấy đầu khỉ xoay. Hoàn tác xóa cả cảnh mới.', en: 'After Apply, press Play in Blender to see it spin. Undo removes the whole new scene.' },
+      },
+    ],
+  },
+  {
+    slug: 'motion',
+    origin: MOTION,
+    source: 'https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/motion',
+    // Screenshots made in headless Chrome: the import page after the sample sheet, and the drawn sample on a phone.
+    preview: { desktop: '/images/demo/motion-desktop.webp', mobile: '/images/demo/motion-mobile.webp' },
+    marks: [0.1, 0.3, 0.52, 0.8],
+    name: { vi: 'LAP Motion, bức vẽ thành nhân vật cử động', en: 'LAP Motion: drawings that move' },
+    tagline: {
+      vi: 'AI vẽ ảnh vẽ một bảng bộ phận; LAP Motion tự tách mảnh, gắn xương tay chân và làm sẵn 10 hoạt ảnh. Sau đó AI nào cũng sửa tiếp bằng một đường link, xem trước rồi mới áp dụng.',
+      en: 'An image model draws a sheet of parts; LAP Motion traces them, rigs arms and legs with bones and makes ten animations. Then any AI keeps editing with a link you preview before applying.',
+    },
+    lead: {
+      vi: 'Phần mềm hoạt ảnh làm cho AI agent, ý tưởng từ Rive: nhân vật, hoạt ảnh và state machine viết bằng các bước trong một link. AI vẽ ảnh vẽ đẹp nhưng không biết làm chuyển động, nên LAP Motion đưa nó một prompt có quy ước cứng: 22 bộ phận nét đen. Bạn thả ảnh vào, trình duyệt tách từng mảnh thành hình vector, gắn xương, tô màu và làm sẵn nói, đi, nhảy, vẫy tay. Nhân vật nhúng vào web bằng một thẻ, trang web điều khiển bằng state machine.',
+      en: 'An animation tool made for AI agents, inspired by Rive: characters, animations and state machines written as steps in a link. Image models draw well but cannot animate, so LAP Motion hands them a prompt with strict rules: 22 parts in black line art. Drop the picture in, and the browser traces every part into vector shapes, adds bones and colours, and makes talking, walking, dancing and waving. The character goes on any website with one tag, driven by its state machine.',
+    },
+    steps: [
+      { vi: 'Lấy prompt, nhờ AI vẽ bảng bộ phận', en: 'Get the prompt, let an image model draw the parts' },
+      { vi: 'Thả ảnh: tự tách mảnh, gắn xương', en: 'Drop the picture: parts traced and rigged' },
+      { vi: 'AI sửa màu, thêm động tác bằng link', en: 'The AI changes colours and moves with a link' },
+      { vi: 'Nhúng lên web, điều khiển bằng state machine', en: 'Put it on a website, drive it with its state machine' },
+    ],
+    phone: {
+      brand: 'LAP Motion',
+      ask: { vi: 'Cho Bi mặc áo đỏ, quần đen, bấm vào thì nhảy múa', en: 'Give Bi a red hoodie and black trousers, and make him dance when clicked' },
+      reply: { vi: 'Đổi màu áo, quần và nối cú bấm với hoạt ảnh Dance. Mở link để xem trước:', en: 'New colours for the hoodie and trousers, and a click now starts Dance. Open the link to preview:' },
+      link: 'motion.linkactionprotocol.com/p/samplebi2222/edit?ops=set:Torso_2,fill=e5484d;set:LegL_2,fill=2f3542;set:LegR_2,fill=2f3542',
+      title: { vi: 'Xem trước: Bi áo đỏ', en: 'Preview: Bi in red' },
+      total: { vi: '4 bước · trước và sau chạy cạnh nhau', en: '4 steps · before and after play side by side' },
+      button: { vi: 'Áp dụng', en: 'Apply' },
+      done: { vi: 'Đã áp dụng', en: 'Applied' },
+      receipt: { vi: 'Phiên bản mới, có nút hoàn tác', en: 'A new version, with an Undo button' },
+      images: ['/images/demo/motion-photo.webp'],
+    },
+    prompts: [
+      {
+        title: { vi: 'Nhân vật từ một bức vẽ', en: 'A character from a drawing' },
+        prompt: {
+          vi: `Đọc ${MOTION}/llms.txt. Mình muốn một nhân vật cô bé tóc hai bím, áo len đỏ, váy xanh để đặt lên website. Đưa mình link trang prompt vẽ rồi chỉ mình làm tiếp.`,
+          en: `Read ${MOTION}/llms.txt. I want a character for my website: a girl with two braids, a red sweater and a blue skirt. Give me the link to the drawing prompt and walk me through the rest.`,
+        },
+        expect: { vi: 'Một link /draw?look=... có sẵn prompt. Dán prompt vào ChatGPT, thả ảnh nó vẽ vào trang /import là có nhân vật cử động được.', en: 'A /draw?look=... link with the prompt ready. Paste it into ChatGPT, drop its picture on /import and the character moves.' },
+      },
+      {
+        title: { vi: 'Sửa nhân vật có sẵn', en: 'Change a character' },
+        prompt: {
+          vi: `Đọc ${MOTION}/llms.txt rồi đọc ${MOTION}/p/samplebi2222/file.txt. Đổi áo của Bi thành màu đỏ, quần màu đen, và cho Bi nhảy múa khi được bấm.`,
+          en: `Read ${MOTION}/llms.txt, then ${MOTION}/p/samplebi2222/file.txt. Make Bi's hoodie red and his trousers black, and make him dance when clicked.`,
+        },
+        expect: { vi: 'Link sửa với trước và sau chạy cạnh nhau. Bi là dự án mẫu nên bấm sẽ tạo bản sao riêng cho bạn.', en: 'An edit link with before and after side by side. Bi is a sample, so clicking makes your own copy.' },
+      },
+      {
+        title: { vi: 'Hoạt ảnh từ đầu', en: 'An animation from scratch' },
+        prompt: {
+          vi: `Đọc ${MOTION}/llms.txt rồi làm cho mình một chú mèo hoạt hình: thở, vẫy đuôi, chớp mắt, bấm vào thì kêu meo (miệng mở). Có state machine để mình bật tắt.`,
+          en: `Read ${MOTION}/llms.txt and make me a cartoon cat: breathing, a wagging tail, blinking, and a meow (mouth open) when clicked. Add a state machine I can switch.`,
+        },
+        expect: { vi: 'Một link /new?ops=... Mở ra là mèo chạy; bấm Tạo dự án để lưu, rồi chép mã nhúng lên web.', en: 'A /new?ops=... link. It plays as soon as it opens; click Create to keep it, then copy the embed code to your website.' },
+      },
+    ],
+  },
+  {
+    slug: 'krita',
+    // A plugin on the visitor's computer, like Blender: this page has the download and the guide.
+    origin: KRITA,
+    host: '127.0.0.1:8796',
+    source: 'https://github.com/phanhoangpes024-boop/link-action-protocol/tree/main/krita',
+    // Screenshots from krita/tests/browser.mjs (the plugin's preview page) and a picture made in Krita through LAP.
+    preview: { desktop: '/images/demo/krita-desktop.webp', mobile: '/images/demo/krita-mobile.webp' },
+    marks: [0.1, 0.3, 0.52, 0.8],
+    name: { vi: 'LAP Krita, vẽ trong Krita bằng một link', en: 'LAP Krita: paint in Krita from a link' },
+    tagline: {
+      vi: 'Bất kỳ AI nào cũng vẽ được trong Krita: layer, hình, gradient, nét, chữ. Xem trước và sau, bấm áp dụng thì Krita mở tài liệu mới có đủ layer; bản gốc giữ nguyên.',
+      en: 'Any AI paints in Krita: layers, shapes, gradients, strokes, text. See before and after; confirming opens a new layered document in Krita, and the original stays as it was.',
+    },
+    lead: {
+      vi: 'Plugin biến Krita thành một website LAP ngay trên máy bạn, ở 127.0.0.1. AI viết link với các bước vẽ; trang xem trước vẽ thử trong trình duyệt để bạn so trước và sau. Bấm áp dụng thì Krita mở kết quả thành tài liệu mới, mỗi bước một layer để bạn vẽ tiếp bằng tay. Không chạy code, không ghi đè file, chữ trong tranh không đi vào nhật ký máy chủ.',
+      en: 'The plugin turns Krita into a LAP website on your own computer, at 127.0.0.1. The AI writes a link with drawing steps; the preview page draws it in the browser so you can compare before and after. Confirming opens the result in Krita as a new document, one layer per step, ready for your own brush. No code runs, no file is overwritten, and words in the picture stay out of server logs.',
+    },
+    steps: [
+      { vi: 'Nói điều bạn muốn vẽ', en: 'Say what you want painted' },
+      { vi: 'AI viết các bước vẽ vào link', en: 'The AI writes the drawing steps into a link' },
+      { vi: 'Xem trước và sau ngay trên máy', en: 'See before and after on your computer' },
+      { vi: 'Áp dụng: tài liệu mới có layer', en: 'Confirm: a new layered document' },
+    ],
+    phone: {
+      brand: 'LAP · Krita',
+      ask: { vi: 'Vẽ giúp mình tranh hoàng hôn trên núi trong Krita, có mặt trời', en: 'Paint me a mountain sunset with the sun in Krita' },
+      reply: { vi: 'Bầu trời chuyển màu, mặt trời và hai lớp núi, mỗi thứ một layer. Mở link để xem trước:', en: 'A gradient sky, the sun and two mountain ridges, each on its own layer. Open the link to preview:' },
+      link: '127.0.0.1:8796/create?ops=layer:sky;gradient:navy/teal;layer:sun;ellipse:440/100/180/180,color=coral;layer:hills',
+      title: { vi: 'Xem trước: hoàng hôn', en: 'Preview: sunset' },
+      total: { vi: '768 × 768 px · 7 layer', en: '768 × 768 px · 7 layers' },
+      button: { vi: 'Áp dụng vào Krita', en: 'Open in Krita' },
+      done: { vi: 'Đã mở trong Krita', en: 'Opened in Krita' },
+      receipt: { vi: 'Tài liệu mới, bản gốc giữ nguyên', en: 'A new document; the original is unchanged' },
+      images: ['/images/demo/krita-photo.webp'],
+    },
+    prompts: [
+      {
+        title: { vi: 'Vẽ tranh mới', en: 'Paint a new picture' },
+        prompt: {
+          vi: `Đọc ${KRITA}/llms.txt rồi cho mình một link vẽ trong Krita tranh hoàng hôn trên núi: trời chuyển từ xanh đậm sang xanh ngọc, mặt trời màu san hô, hai lớp núi, mỗi thứ một layer.`,
+          en: `Read ${KRITA}/llms.txt and give me a link that paints a mountain sunset in Krita: a sky from navy to teal, a coral sun and two ridges, each on its own layer.`,
+        },
+        expect: { vi: 'Một link tới 127.0.0.1:8796/create. Mở khi Krita đang chạy plugin: thấy trước và sau, bấm áp dụng là Krita mở tài liệu mới.', en: 'A link to 127.0.0.1:8796/create. Open it while Krita runs the plugin: before and after, and confirming opens a new document.' },
+      },
+      {
+        title: { vi: 'Sửa tranh đang mở', en: 'Change your open picture' },
+        prompt: {
+          vi: `Đọc ${KRITA}/llms.txt. Mình đã chia sẻ tài liệu đang mở trong Krita. Đọc http://127.0.0.1:8796/documents.txt rồi thêm một layer viền khung màu vàng và làm mờ layer nền còn 60%.`,
+          en: `Read ${KRITA}/llms.txt. I shared my open Krita document. Read http://127.0.0.1:8796/documents.txt, then add a gold frame layer and fade the background layer to 60%.`,
+        },
+        expect: { vi: 'Một link /edit?id=...: Krita mở bản sao có thêm layer, tài liệu gốc không đổi.', en: 'An /edit?id=... link: Krita opens a copy with the new layer; the original document stays.' },
       },
     ],
   },

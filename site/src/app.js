@@ -18,6 +18,7 @@ import { homePage, blogIndexPage, blogPostPage } from './pages.js';
 import { loadPosts, versionFor } from './blog.js';
 import { robotsTxt, sitemapXml, rssXml } from './seo.js';
 import { blenderPage, blenderGoPage, guideText as blenderGuide, LOCAL as BLENDER_LOCAL } from './blender.js';
+import { kritaPage, guideText as kritaGuide, LOCAL as KRITA_LOCAL } from './krita.js';
 import * as view from './render.js';
 import { categoryLabel } from './render.js';
 
@@ -136,6 +137,32 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
     if (p.startsWith('/css/') || p.startsWith('/js/') || /^\/images\/atlas-globe\.(html|js)$/.test(p)) c.header('Cache-Control', 'no-cache');
   });
 
+  // ---------- Desktop plugins on their own subdomains: blender.<site> and krita.<site> ----------
+  // The home page and guide of each live at /; pictures, styles and downloads come from this site; anything else
+  // goes to the main site. /blender and /krita keep working on the main site.
+  const mainHost = (() => { try { return new URL(config.publicBaseUrl).host; } catch { return null; } })();
+  const SUBSITES = {
+    blender: { page: (ctx) => blenderPage(ctx), guide: () => blenderGuide(BLENDER_LOCAL), go: (ctx, q) => blenderGoPage(ctx, q) },
+    krita: { page: (ctx) => kritaPage(ctx), guide: () => kritaGuide(KRITA_LOCAL) },
+  };
+  const subOf = (c) => {
+    const host = new URL(c.req.url).host.toLowerCase();
+    const m = /^([a-z]+)\.(.+)$/.exec(host);
+    return m && SUBSITES[m[1]] && (!mainHost || m[2] === mainHost) ? m[1] : null;
+  };
+  app.use('*', async (c, next) => {
+    const sub = subOf(c);
+    if (!sub) return next();
+    const p = c.req.path, s = SUBSITES[sub];
+    const url = new URL(c.req.url);
+    const ctx = { ...ctxOf(c), base: `${url.protocol}//${url.host}`, sub };
+    if (p === '/') return c.html(s.page(ctx));
+    if (p === '/llms.txt') { c.header('Content-Type', 'text/plain; charset=utf-8'); return c.body(s.guide()); }
+    if (p === '/go' && s.go) return c.html(s.go(ctx, url.searchParams));
+    if (/^\/(css|js|images|downloads|fonts)\//.test(p) || p === '/favicon.svg' || p === '/favicon.ico') return next();
+    return c.redirect(baseOf(c) + p + url.search, 301);
+  });
+
   // ---------- Directory and search (action directory.search, read-only) ----------
   function search({ q, category }) {
     const categoryFilter = category ? ' AND category = ?' : '';
@@ -238,12 +265,14 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
   app.get('/blender', (c) => c.html(blenderPage(ctxOf(c))));
   app.get('/blender/llms.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); c.header('Cache-Control', 'no-cache'); return c.body(blenderGuide(BLENDER_LOCAL)); });
   app.get('/blender/go', (c) => c.html(blenderGoPage(ctxOf(c), new URL(c.req.url).searchParams)));
+  app.get('/krita', (c) => c.html(kritaPage(ctxOf(c))));
+  app.get('/krita/llms.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); c.header('Cache-Control', 'no-cache'); return c.body(kritaGuide(KRITA_LOCAL)); });
   app.get('/robots.txt', (c) => { c.header('Content-Type', 'text/plain; charset=utf-8'); c.header('Cache-Control', 'public, max-age=3600'); return c.body(robotsTxt(baseOf(c))); });
   app.get('/sitemap.xml', (c) => {
     const day = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : undefined);
     const entries = [
       { path: '/' }, ...CHAPTER_PATHS.map((p) => ({ path: p })), { path: '/showcase' }, ...Object.keys(DEMO).map((s) => ({ path: `/showcase/${s}` })),
-      { path: '/directory' }, { path: '/blender' }, { path: '/blog', lastmod: posts()[0]?.updated }, ...posts().map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.updated })),
+      { path: '/directory' }, { path: '/blender' }, { path: '/krita' }, { path: '/blog', lastmod: posts()[0]?.updated }, ...posts().map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.updated })),
       { path: '/submit' },
       ...db.prepare("SELECT slug, checked_at, approved_at FROM sites WHERE status = 'approved' ORDER BY approved_at DESC LIMIT 5000").all().map((s) => ({ path: `/site/${s.slug}`, lastmod: day(s.checked_at ?? s.approved_at) })),
     ];

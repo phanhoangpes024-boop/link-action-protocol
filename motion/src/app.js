@@ -10,17 +10,20 @@ import { fileText } from './core/text.js';
 import { ACTIONS, discovery, opsUrl } from './discovery.js';
 import { animPng, boardPng, machinePng, machineText, runMachine } from './images.js';
 import { bundle, exportHtml } from './bundle.js';
-import { e, embedPage, homePage, messagePage, previewPage, projectPage, receiptPage } from './pages.js';
-import { SAMPLES, SAMPLE_BY_PID } from './samples.js';
+import { drawPage, e, embedPage, homePage, importPage, messagePage, previewPage, projectPage, receiptPage } from './pages.js';
+import { DRAWN, SAMPLES, SAMPLE_BY_PID } from './samples.js';
+import { LOOK_MAX, sheetPrompt } from './core/rig.js';
 import { createStore, isId, newId } from './store.js';
 
 const wantsJson = (c) => c.req.query('lap') === 'json' || /application\/vnd\.lap\+json/.test(c.req.header('accept') ?? '');
 const JS = 'text/javascript; charset=utf-8';
 const STATIC = {
   '/js/core/vocab.js': './core/vocab.js', '/js/core/values.js': './core/values.js', '/js/core/ops.js': './core/ops.js',
-  '/js/core/runtime.js': './core/runtime.js', '/js/core/svg.js': './core/svg.js',
-  '/js/player.js': '../public/js/player.js', '/js/page.js': '../public/js/page.js', '/css/motion.css': '../public/css/motion.css',
+  '/js/core/runtime.js': './core/runtime.js', '/js/core/svg.js': './core/svg.js', '/js/core/trace.js': './core/trace.js', '/js/core/rig.js': './core/rig.js',
+  '/js/player.js': '../public/js/player.js', '/js/page.js': '../public/js/page.js', '/js/import.js': '../public/js/import.js', '/css/motion.css': '../public/css/motion.css',
+  '/img/sheet-sample.png': '../public/img/sheet-sample.png',
 };
+const TYPES = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', png: 'image/png' };
 const FAVICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1f2430"/><circle cx="16" cy="17" r="9" fill="#2bb3a3"/><circle cx="12.5" cy="15.5" r="2.4" fill="#fff"/><circle cx="19.5" cy="15.5" r="2.4" fill="#fff"/><path d="M13 20.5q3 2.4 6 0" stroke="#1f2430" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
 
 /** Per-address limits on costly calls. */
@@ -48,7 +51,7 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
 
   // Samples are read-only projects with fixed ids.
   const startedAt = new Date(now()).toISOString();
-  const samples = Object.fromEntries(SAMPLES.map((s) => [s.pid, { id: s.pid, created: startedAt, updated: startedAt, version: 1, doc: s.doc, snapshots: { 1: s.doc }, history: [], receipts: {}, grants: [], sample: true }]));
+  const samples = Object.fromEntries([...SAMPLES, ...DRAWN].map((s) => [s.pid, { id: s.pid, created: startedAt, updated: startedAt, version: 1, doc: s.doc, snapshots: { 1: s.doc }, history: [], receipts: {}, grants: [], sample: true }]));
   const project = (id) => samples[id] ?? (isId(id) ? store.get(id) : null);
 
   app.use('*', async (c, next) => {
@@ -118,7 +121,7 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   for (const [route, path] of Object.entries(STATIC)) {
     const buf = readFileSync(new URL(path, import.meta.url));
     const etag = '"' + createHash('sha1').update(buf).digest('base64url').slice(0, 16) + '"';
-    const type = route.endsWith('.css') ? 'text/css; charset=utf-8' : JS;
+    const type = TYPES[route.split('.').pop()];
     app.get(route, (c) => {
       const headers = { 'Content-Type': type, 'Cache-Control': 'no-cache', ETag: etag };
       return c.req.header('if-none-match') === etag ? c.body(null, 304, headers) : c.body(buf, 200, headers);
@@ -198,6 +201,28 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
     if (f.idem) createdByKey.set(f.idem, to);
     if (createdByKey.size > 5000) createdByKey.delete(createdByKey.keys().next().value);
     return c.redirect(to, 303);
+  });
+
+  // Characters from a drawing: the prompt for an image model, then the page where the person drops the picture.
+  // Tracing and rigging run in the person's browser (core/trace.js, core/rig.js); the server only sees the ops.
+  const lookOf = (c) => String(c.req.query('look') ?? '').slice(0, LOOK_MAX);
+  app.get('/draw', (c) => c.html(drawPage({ look: lookOf(c), prompt: sheetPrompt(lookOf(c)) })));
+  app.get('/draw.txt', (c) => c.text(sheetPrompt(lookOf(c))));
+  app.get('/import', (c) => c.html(importPage()));
+  app.post('/import', async (c) => {
+    if (!sameOrigin(c)) return c.json({ error: 'forbidden', message: 'Only the import page of LAP Motion creates projects from a picture.' }, 403);
+    const f = await body(c);
+    if (!f || typeof f.ops !== 'string') return c.json({ error: 'bad_request', message: 'Send JSON with ops.' }, 400);
+    const idem = c.req.header('idempotency-key') ?? f.idem;
+    if (idem && createdByKey.has(idem)) return c.json({ url: createdByKey.get(idem) }, 200);
+    if (!allow(`create|${ip(c)}`, 30, 3_600_000)) return c.json({ error: 'rate_limited', message: 'Too many projects; wait a while.' }, 429);
+    const r = apply(emptyDoc(), f.ops, { post: true }); // INV-3: the server checks the ops itself
+    if (r.issues.length || !r.steps.length) return c.json({ error: 'invalid', message: r.issues[0]?.message ?? 'No steps.' }, 422);
+    const { project: p, receipt } = store.create(r.doc, { ops: f.ops, changes: [`Nhân vật từ ảnh: ${r.doc.nodes.length} phần, ${r.doc.anims.length} hoạt ảnh`], idem });
+    const to = `/p/${p.id}/r/${receipt.id}`;
+    if (idem) createdByKey.set(idem, to);
+    if (createdByKey.size > 5000) createdByKey.delete(createdByKey.keys().next().value);
+    return c.json({ url: to, project: `/p/${p.id}` }, 201);
   });
 
   // Projects ------------------------------------------------------------------------------------------------------
