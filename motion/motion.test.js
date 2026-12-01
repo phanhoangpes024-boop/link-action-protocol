@@ -446,9 +446,12 @@ test('trace: outlines nest (outline, paper inside, ink inside that) and parts ar
   fill(100, 12, 150, 58, 0); fill(106, 18, 144, 52, 255);
   fill(20, 90, 180, 104, 0);
   fill(170, 5, 172, 7, 0); // a speck: noise
+  fill(30, 70, 34, 74, 0); // a dot under the eye (lash mark): joins the eye
+  fill(190, 112, 194, 116, 0); // a lone dot far from everything: dropped
   const t = traceLineArt(img);
   assert.deepEqual(t.rows, [2, 1]);
-  assert.deepEqual(t.parts.map((p) => p.shapes.map((s) => (s.ink ? 'I' : 'P')).join('')), ['IPI', 'IP', 'I']);
+  assert.equal(t.merged, 1);
+  assert.deepEqual(t.parts.map((p) => p.shapes.map((s) => (s.ink ? 'I' : 'P')).join('')), ['IPII', 'IP', 'I']);
   const [ring] = t.parts[0].shapes;
   const xs = ring.pts.map((p) => p[0]), ys = ring.pts.map((p) => p[1]);
   assert.ok(Math.min(...xs) <= 10.5 && Math.max(...xs) >= 59.5 && Math.min(...ys) <= 10.5 && Math.max(...ys) >= 59.5, 'outer edge follows the pixels');

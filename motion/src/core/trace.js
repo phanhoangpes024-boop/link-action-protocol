@@ -12,6 +12,7 @@ export const TRACE = {
   minInk: 12, // ink specks smaller than this (px) are noise
   minPaper: 30, // paper pockets smaller than this become ink
   gap: 6, // ink blobs closer than this (px) belong to one part (an eye and its lid line)
+  speck: 0.02, // a part with less ink than this share of the median part is a speck
   epsilon: 0.8, // how far (px) a simplified outline may stray from the traced one
   maxPts: 400,
 };
@@ -220,6 +221,24 @@ export function traceLineArt(img, options = {}) {
     return { box, comps: cs.sort((a, b) => a.id - b.id) };
   });
 
+  // Specks next to a part (lash dots under an eye, sparkles) join that part; lone specks far from everything go.
+  const inkOf = (p) => p.comps.reduce((a, c) => a + (c.ink ? c.area : 0), 0);
+  const sizes = parts.map(inkOf).sort((a, b) => a - b);
+  const median = sizes[Math.floor(sizes.length / 2)] ?? 0;
+  const isSpeck = (p) => inkOf(p) < o.speck * median;
+  const keep = parts.filter((p) => !isSpeck(p));
+  let merged = 0;
+  for (const p of parts.filter(isSpeck)) {
+    const gapTo = (q) => Math.hypot(Math.max(0, q.box[0] - p.box[2], p.box[0] - q.box[2]), Math.max(0, q.box[1] - p.box[3], p.box[1] - q.box[3]));
+    const near = keep.reduce((best, q) => (!best || gapTo(q) < gapTo(best) ? q : best), null);
+    if (!near || gapTo(near) > 0.05 * Math.max(W, H)) continue;
+    near.comps.push(...p.comps);
+    near.comps.sort((a, b) => a.id - b.id);
+    near.box = [Math.min(near.box[0], p.box[0]), Math.min(near.box[1], p.box[1]), Math.max(near.box[2], p.box[2]), Math.max(near.box[3], p.box[3])];
+    merged++;
+  }
+  parts = keep;
+
   // Reading order: rows of parts that overlap vertically, top to bottom, then left to right.
   parts.sort((a, b) => a.box[1] - b.box[1]);
   const rows = [];
@@ -254,7 +273,7 @@ export function traceLineArt(img, options = {}) {
     return { name, row: rowOf.get(p), box: p.box, shapes };
   });
   inkThick.sort((a, b) => a - b);
-  return { width: W, height: H, rows: rows.map((r) => r.parts.length), parts: out, ink_width: inkThick.length ? inkThick[Math.floor(inkThick.length / 2)] : 0 };
+  return { width: W, height: H, rows: rows.map((r) => r.parts.length), merged, parts: out, ink_width: inkThick.length ? inkThick[Math.floor(inkThick.length / 2)] : 0 };
 }
 
 export const INK = '222222';

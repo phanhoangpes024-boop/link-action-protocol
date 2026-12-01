@@ -113,7 +113,18 @@ export function autoRig(t, { name = 'Character' } = {}) {
   // Scale: the whole character about 430 units tall on a 500 high board.
   const legH = (G.LegL.h + G.LegR.h) / 2, hH = G.Head.h, wH = G.Head.w, hT = G.Torso.h, wT = G.Torso.w;
   const s = 430 / (0.78 * legH + 0.95 * hT + 1.05 * hH);
-  const W = Math.round(Math.min(1200, Math.max(400, wH * s * 2.1, wT * s * 2.8))), H = 500;
+  // Arm joints from the drawing: top of the upper arm (shoulder), its bottom (elbow), the forearm's top and its hand.
+  const armGeo = {};
+  for (const side of ['L', 'R']) {
+    const up = R[`UpperArm${side}`], gu = G[`UpperArm${side}`], fo = R[`Forearm${side}`], gf = G[`Forearm${side}`];
+    const ut = band(up, 0, 0.12), ub = band(up, 0.88, 1), ft = band(fo, 0, 0.12), fh = band(fo, 0.7, 0.9);
+    const J0 = [ut.x, gu.y0 + Math.min(0.5 * ut.w, 0.3 * gu.h)], J1 = [ub.x, gu.y1 - Math.min(0.5 * ub.w, 0.3 * gu.h)];
+    const F0 = [ft.x, gf.y0 + Math.min(0.5 * ft.w, 0.3 * gf.h)], F1 = [fh.x, gf.y0 + 0.8 * gf.h];
+    armGeo[side] = { gu, gf, ut, J0, F0, Lu: Math.hypot(J1[0] - J0[0], J1[1] - J0[1]) * s, Lf: Math.hypot(F1[0] - F0[0], F1[1] - F0[1]) * s, hand: 0.25 * gf.h * s };
+  }
+  // Wide enough for the arms held out (Happy, Point) and the head, at most 1200.
+  const armReach = Math.max(...Object.values(armGeo).map((g) => g.Lu + g.Lf + g.hand));
+  const W = Math.round(Math.min(1200, Math.max(400, wH * s * 2.1, wT * s * 2.8, wT * s + 2 * armReach + 40))), H = 500;
   const bx = W / 2, by = H - 24;
   const rel = (x, y) => [x - bx, y - by];
   const A = [`board:name=${title},size=${W}/${H},bg=${PALETTE.bg}`, `add:group,name=Char,at=${P(bx, by)}`];
@@ -166,11 +177,7 @@ export function autoRig(t, { name = 'Character' } = {}) {
   // Arms: shoulder and elbow bones; each piece hangs from its top joint, the forearm over the upper arm.
   const arm = {};
   for (const [side, sign] of [['L', -1], ['R', 1]]) {
-    const up = R[`UpperArm${side}`], gu = G[`UpperArm${side}`], fo = R[`Forearm${side}`], gf = G[`Forearm${side}`];
-    const ut = band(up, 0, 0.12), ub = band(up, 0.88, 1), ft = band(fo, 0, 0.12), fh = band(fo, 0.7, 0.9);
-    const J0 = [ut.x, gu.y0 + Math.min(0.5 * ut.w, 0.3 * gu.h)], J1 = [ub.x, gu.y1 - Math.min(0.5 * ub.w, 0.3 * gu.h)];
-    const F0 = [ft.x, gf.y0 + Math.min(0.5 * ft.w, 0.3 * gf.h)], F1 = [fh.x, gf.y0 + 0.8 * gf.h];
-    const Lu = Math.hypot(J1[0] - J0[0], J1[1] - J0[1]) * s, Lf = Math.hypot(F1[0] - F0[0], F1[1] - F0[1]) * s;
+    const { gu, gf, ut, J0, F0, Lu, Lf } = armGeo[side];
     const shoulder = [bx + sign * (wT / 2 - 0.4 * ut.w) * s, torsoTop + Math.max(0.5 * ut.w * s, 0.1 * hT * s)];
     const rot = 90 - sign * 8, bend = sign * 6;
     A.push(`add:bone,name=Shoulder${side},parent=Char,at=${P(...rel(...shoulder))},rot=${rot},length=${f(Lu)}`);
