@@ -428,7 +428,7 @@ test('agents post the edit link itself, with far more steps than a link holds', 
 
 // Characters from a drawing ------------------------------------------------------------------------------------
 import { traceLineArt } from './src/core/trace.js';
-import { SHEET_PARTS, autoRig, reach, sheetPrompt } from './src/core/rig.js';
+import { RIG_PARTS, SHEET_PARTS, STYLES, autoRig, reach, sheetPrompt } from './src/core/rig.js';
 import { decodePng } from './src/images.js';
 import { DRAWN } from './src/samples.js';
 
@@ -438,6 +438,16 @@ function canvas(w, h) {
   const fill = (x0, y0, x1, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data[y * w + x] = v; };
   return { img: { width: w, height: h, data, channels: 1 }, fill };
 }
+
+test('trace: a coloured sheet keeps its colours; black outlines stay ink, dark brown stays a fill', () => {
+  const W = 120, H = 60, data = new Uint8Array(W * H * 3).fill(255);
+  const fill = (x0, y0, x1, y1, [r, g, b]) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data.set([r, g, b], (y * W + x) * 3); };
+  fill(10, 10, 50, 50, [17, 17, 17]); fill(15, 15, 45, 45, [91, 58, 41]); // a dark brown area inside a black outline
+  fill(70, 10, 110, 50, [17, 17, 17]); fill(75, 15, 105, 45, [230, 75, 75]);
+  const t = traceLineArt({ width: W, height: H, data, channels: 3 });
+  assert.equal(t.colored, true);
+  assert.deepEqual(t.parts.map((p) => p.shapes.map((s) => (s.ink ? 'I' : s.color)).join(' ')), ['I 5b3a29', 'I e64b4b']);
+});
 
 test('trace: outlines nest (outline, paper inside, ink inside that) and parts are read in rows', () => {
   const { img, fill } = canvas(200, 120);
@@ -460,7 +470,8 @@ test('trace: outlines nest (outline, paper inside, ink inside that) and parts ar
 
 test('rig: the sample sheet becomes a rigged character whose ops apply cleanly', () => {
   const t = traceLineArt(decodePng(readFileSync(new URL('./public/img/sheet-sample.png', import.meta.url))));
-  assert.deepEqual(t.rows, [4, 6, 6, 6]);
+  assert.deepEqual(t.rows, [4, 6, 6, 6, 1]);
+  assert.equal(t.colored, true);
   const r = autoRig(t, { name: 'Bi' });
   assert.ok(r.ok, r.notes.join(' '));
   const res = apply(emptyDoc(), r.ops, { post: true });
@@ -474,6 +485,9 @@ test('rig: the sample sheet becomes a rigged character whose ops apply cleanly',
   assert.deepEqual(m.status().map((s) => s.state), ['Dancing', 'Blinking', 'Talking', 'Waving', 'Calm']);
   // Feet on the ground and the head on top: every part inside the board.
   const b = boxes(res.doc);
+  const node = (n) => res.doc.nodes.find((x) => x.name === n);
+  assert.equal(node('Reference').props.visible, false, 'the reference is hidden');
+  assert.equal(node('Torso_2').props.fill, 'ffcf3f', 'colours come from the sheet');
   for (const [n, [x0, y0, x1, y1]] of b) assert.ok(x0 >= 0 && y0 >= 0 && x1 <= res.doc.board.w && y1 <= res.doc.board.h, `${n} leaves the board`);
   // The drawn sample on the home page is this character.
   assert.equal(DRAWN[0].ops, r.ops);
@@ -500,10 +514,13 @@ test('rig: two-bone reach lands on the target with the elbow low', () => {
 
 test('draw and import: prompt pages read only; POST /import needs the page and creates a project once', async () => {
   const t = makeApp();
-  const prompt = await (await t.req('/draw.txt?look=' + encodeURIComponent('cô bé tóc hai bím, áo len đỏ'))).text();
-  assert.match(prompt, /Character: cô bé tóc hai bím, áo len đỏ\./);
-  assert.equal(prompt, sheetPrompt('cô bé tóc hai bím, áo len đỏ'));
-  for (const role of ['NO arms', 'ONE trouser leg', '22 parts']) assert.ok(prompt.includes(role), role);
+  const prompt = await (await t.req('/draw.txt?style=pet&look=' + encodeURIComponent('mèo cam áo xanh'))).text();
+  assert.match(prompt, /Character: mèo cam áo xanh\./);
+  assert.equal(prompt, sheetPrompt('mèo cam áo xanh', 'pet'));
+  for (const role of ['NO arms', 'ONE trouser leg', '23 parts', 'Flat colours', 'Row 5', STYLES.pet.rules]) assert.ok(prompt.includes(role), role);
+  assert.ok((await (await t.req('/draw.txt?style=nope')).text()).includes(STYLES.mascot.rules), 'unknown styles fall back');
+  const drawn = await (await t.req('/draw?style=chibi')).text();
+  for (const k of Object.keys(STYLES)) assert.ok(drawn.includes(`href="/draw?style=${k}"`), k);
   const page = await (await t.req('/draw?look=' + encodeURIComponent('<b>x</b>'))).text();
   assert.ok(page.includes('&lt;b&gt;x&lt;/b&gt;') && !page.includes('<b>x</b>'), 'look is escaped');
   assert.equal((await t.req('/import')).status, 200);
@@ -524,5 +541,5 @@ test('draw and import: prompt pages read only; POST /import needs the page and c
   const bad = await t.req('/import', { method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ ops: 'add:blob,name=X' }) });
   assert.equal(bad.status, 422);
   const guide = await (await t.req('/llms.txt')).text();
-  assert.ok(guide.includes(`${origin}/draw?look=`) && guide.includes(`${origin}/import`) && guide.includes(SHEET_PARTS.join(' ')));
+  assert.ok(guide.includes(`${origin}/draw?style=`) && guide.includes(`${origin}/import`) && guide.includes(RIG_PARTS.join(' ')) && guide.includes('Reference'));
 });

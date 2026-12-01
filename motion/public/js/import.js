@@ -27,17 +27,6 @@ async function pixelsOf(blob) {
   return { canvas: c, img: g.getImageData(0, 0, c.width, c.height) };
 }
 
-/** Share of clearly coloured pixels: the sheet should be black lines on white. */
-function colourShare({ data }) {
-  let n = 0, coloured = 0;
-  for (let i = 0; i < data.length; i += 16) {
-    const mx = Math.max(data[i], data[i + 1], data[i + 2]), mn = Math.min(data[i], data[i + 1], data[i + 2]);
-    n++;
-    if (mx - mn > 60) coloured++;
-  }
-  return coloured / n;
-}
-
 function drawSheet(source, t, ok) {
   const c = $('sheet');
   const k = Math.min(1, 900 / source.width);
@@ -87,12 +76,14 @@ async function load(blob) {
     const { r, res } = rig();
     const ms = Math.round(performance.now() - t0);
     const list = [...r.notes];
-    if (colourShare(img) > 0.04) list.unshift('Ảnh có nhiều màu. Phần mềm cần nét đen trên nền trắng; vùng màu đậm sẽ bị coi là nét. Nhờ AI vẽ lại theo prompt.');
+    if (!traced.colored && r.ok) list.push('Ảnh chỉ có nét đen nên phần mềm tô màu mặc định; vẽ theo prompt mới (tô màu phẳng) để giữ màu của bạn.');
     if (res.issues.length) list.push(...res.issues.slice(0, 3).map((i) => i.message));
     notes(list);
     drawSheet(canvas, traced, r.ok);
     $('result').hidden = false;
     show(res.doc);
+    $('ref-row').hidden = !res.doc.nodes.some((n) => n.name === 'Reference');
+    $('ref').setAttribute('aria-pressed', 'false');
     $('create').hidden = Boolean(res.issues.length);
     say(r.ok
       ? `Xong trong ${ms} ms: ${traced.parts.length} mảnh, ${res.doc.nodes.length} phần, ${res.doc.anims.length} hoạt ảnh. Thử nhân vật bên phải rồi bấm Tạo dự án.`
@@ -103,6 +94,16 @@ async function load(blob) {
     busy = false;
   }
 }
+
+// Show the whole character as drawn over the rig, to compare proportions.
+$('ref').addEventListener('click', () => {
+  const doc = player?.doc;
+  const ref = doc?.nodes.find((n) => n.name === 'Reference');
+  if (!ref) return;
+  ref.props.visible = !ref.props.visible;
+  $('ref').setAttribute('aria-pressed', String(ref.props.visible));
+  show(doc);
+});
 
 $('file').addEventListener('change', () => { const f = $('file').files[0]; if (f) load(f); });
 const drop = $('drop');

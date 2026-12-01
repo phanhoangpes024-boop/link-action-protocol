@@ -152,6 +152,10 @@ form.inline { display: inline; }
 .draw-grid img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #fff; }
 .draw-grid figcaption { font-size: .84rem; color: var(--muted); margin-top: 6px; }
 .rows { padding-left: 22px; }
+.styles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 18px 0 8px; }
+.style { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); text-decoration: none; }
+.style span { font-size: .84rem; color: var(--muted); }
+.style.on { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal) inset; background: var(--soft); }
 .drop { margin: 20px 0 10px; padding: 34px 20px; text-align: center; border: 2px dashed #c9c2b4; border-radius: 18px; background: #fff; cursor: pointer; }
 .drop.over, .drop:focus-visible { border-color: var(--teal); background: var(--soft); outline: none; }
 .drop p { margin: 4px 0; }
@@ -169,6 +173,7 @@ form.inline { display: inline; }
 }
 @media (max-width: 900px) {
   .drawn-in, .draw-grid, .import-grid { grid-template-columns: 1fr; }
+  .styles { grid-template-columns: 1fr 1fr; }
   .drawn-fig img + img { position: static; width: 60%; margin: 12px auto 0; display: block; }
   .hero-in, .pair, .project-grid { grid-template-columns: 1fr; }
   .steps, .samples, .why { grid-template-columns: 1fr; }

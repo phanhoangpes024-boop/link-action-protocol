@@ -8,7 +8,10 @@
 // Pure functions over pixels, so the same code runs on canvas pixels in the browser and on decoded pixels in Node.
 
 export const TRACE = {
-  threshold: 150, // darker than this is ink (0..255)
+  threshold: 150, // line art: darker than this is ink (0..255)
+  inkDark: 72, // coloured sheets: ink is darker than this
+  inkChroma: 40, // ... and greyer than this (dark brown hair stays a fill); anything darker than 35 is ink
+  colouredShare: 0.04, // more clearly coloured pixels than this share: a coloured sheet
   minInk: 12, // ink specks smaller than this (px) are noise
   minPaper: 30, // paper pockets smaller than this become ink
   gap: 6, // ink blobs closer than this (px) belong to one part (an eye and its lid line)
@@ -17,17 +20,20 @@ export const TRACE = {
   maxPts: 400,
 };
 
-/** RGBA, RGB, grey or grey+alpha pixels -> grey levels, transparent counted as paper. */
-function grey({ width: W, height: H, data, channels }) {
+/** RGBA, RGB, grey or grey+alpha pixels -> RGB on white (transparent counts as paper), brightness and colourfulness. */
+function pixels({ width: W, height: H, data, channels }) {
   const n = W * H, ch = channels ?? Math.round(data.length / n);
-  const out = new Uint8Array(n);
+  const rgb = new Uint8Array(n * 3), lum = new Uint8Array(n), chroma = new Uint8Array(n);
   for (let i = 0, j = 0; i < n; i++, j += ch) {
-    let v = ch >= 3 ? 0.299 * data[j] + 0.587 * data[j + 1] + 0.114 * data[j + 2] : data[j];
-    if (ch === 2 || ch === 4) { const a = data[j + ch - 1] / 255; v = v * a + 255 * (1 - a); }
-    out[i] = v;
+    let r = data[j], g = ch >= 3 ? data[j + 1] : r, b = ch >= 3 ? data[j + 2] : r;
+    if (ch === 2 || ch === 4) { const a = data[j + ch - 1] / 255; r = r * a + 255 * (1 - a); g = g * a + 255 * (1 - a); b = b * a + 255 * (1 - a); }
+    rgb[i * 3] = r; rgb[i * 3 + 1] = g; rgb[i * 3 + 2] = b;
+    lum[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+    chroma[i] = Math.max(r, g, b) - Math.min(r, g, b);
   }
-  return out;
+  return { rgb, lum, chroma };
 }
+const hex = (r, g, b) => (Math.min(r, g, b) >= 235 ? 'ffffff' : [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''));
 
 /** Connected components of a 0/1 mask. A component's parent is the one around it (the pixel above its first). */
 function label(mask, W, H) {
@@ -169,9 +175,12 @@ export function traceLineArt(img, options = {}) {
   const W = img.width, H = img.height;
   // Bigger pictures have wider gaps between an eye and its lid line.
   if (options.gap === undefined) o.gap = Math.max(TRACE.gap, Math.round(Math.max(W, H) * 0.004));
-  const g = grey(img);
+  const px = pixels(img);
+  let coloredPx = 0;
+  for (let i = 0; i < px.lum.length; i += 7) if (px.chroma[i] > 60 && px.lum[i] < 245) coloredPx++;
+  const colored = coloredPx / Math.ceil(px.lum.length / 7) > o.colouredShare;
   const mask = new Uint8Array(W * H);
-  for (let i = 0; i < mask.length; i++) mask[i] = g[i] < o.threshold ? 1 : 0;
+  for (let i = 0; i < mask.length; i++) mask[i] = (colored ? px.lum[i] < 35 || (px.lum[i] < o.inkDark && px.chroma[i] < o.inkChroma) : px.lum[i] < o.threshold) ? 1 : 0;
 
   let { lab, comps } = label(mask, W, H);
   let changed = false;
@@ -196,6 +205,16 @@ export function traceLineArt(img, options = {}) {
   }
 
   const depth = depthMap(lab, W, H);
+  // The colour of each region: the average away from its edges (anti-aliasing), or of all its pixels if it is thin.
+  const sum = new Float64Array(comps.length * 8);
+  for (let i = 0; i < depth.length; i++) {
+    const k = lab[i] * 8, deep = depth[i] >= 2.5 ? 0 : 4;
+    sum[k + deep] += px.rgb[i * 3]; sum[k + deep + 1] += px.rgb[i * 3 + 1]; sum[k + deep + 2] += px.rgb[i * 3 + 2]; sum[k + deep + 3]++;
+  }
+  const colorOf = (id) => {
+    const k = id * 8 + (sum[id * 8 + 3] >= 4 ? 0 : 4), n = sum[k + 3] || 1;
+    return hex(sum[k] / n, sum[k + 1] / n, sum[k + 2] / n);
+  };
   const at = new Map();
   for (let i = 0; i < depth.length; i++) {
     const id = lab[i];
@@ -264,6 +283,7 @@ export function traceLineArt(img, options = {}) {
       return {
         name: `${name}_${++k}`,
         ink: c.ink,
+        color: colorOf(c.id),
         area: c.area,
         at: [ax + 0.5, ay + 0.5],
         thick: Math.round(r * 2),
@@ -273,7 +293,7 @@ export function traceLineArt(img, options = {}) {
     return { name, row: rowOf.get(p), box: p.box, shapes };
   });
   inkThick.sort((a, b) => a - b);
-  return { width: W, height: H, rows: rows.map((r) => r.parts.length), merged, parts: out, ink_width: inkThick.length ? inkThick[Math.floor(inkThick.length / 2)] : 0 };
+  return { width: W, height: H, colored, rows: rows.map((r) => r.parts.length), merged, parts: out, ink_width: inkThick.length ? inkThick[Math.floor(inkThick.length / 2)] : 0 };
 }
 
 export const INK = '222222';

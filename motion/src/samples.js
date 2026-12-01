@@ -176,7 +176,7 @@ import { decodePng } from './images.js';
 export const SHEET_SAMPLE = '/img/sheet-sample.png';
 const sheet = traceLineArt(decodePng(readFileSync(new URL('../public/img/sheet-sample.png', import.meta.url))));
 export const DRAWN = [
-  { id: 'bi', title: 'Bi, vẽ bằng AI', note: 'GPT vẽ bảng 22 bộ phận nét đen; LAP Motion tự tách, gắn xương tay chân, tô màu và làm sẵn 10 hoạt ảnh: nói, đi, nhảy, vẫy tay, suy nghĩ, chỉ tay...', ops: autoRig(sheet, { name: 'Bi' }).ops, sheet: SHEET_SAMPLE },
+  { id: 'bi', title: 'Bi, vẽ bằng AI', note: 'GPT vẽ bảng 22 bộ phận; LAP Motion tự tách, gắn xương tay chân, tô màu và làm sẵn 10 hoạt ảnh: nói, đi, nhảy, vẫy tay, suy nghĩ, chỉ tay...', ops: autoRig(sheet, { name: 'Bi' }).ops, sheet: SHEET_SAMPLE },
 ];
 for (const s of DRAWN) {
   const r = apply(emptyDoc(), s.ops, { post: true });

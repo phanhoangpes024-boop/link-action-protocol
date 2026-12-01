@@ -1,7 +1,8 @@
-// Characters from a drawing. An image model gets sheetPrompt() and draws a parts sheet: line art, 22 parts in four
-// rows. trace.js turns the picture into paths; autoRig() names the parts by their place on the sheet, puts them on
-// bones with default colours, and writes the animations and the state machine a talking character needs. The agent
-// then reads the project like any other and changes colours, poses and motion with ordinary ops.
+// Characters from a drawing. An image model gets sheetPrompt() and draws a parts sheet: 22 parts in four rows, black
+// outlines with flat colours (or plain line art), and the whole character in a fifth row for reference. trace.js
+// turns the picture into paths; autoRig() names the parts by their place on the sheet, puts them on bones with the
+// sheet's colours, and writes the animations and the state machine a talking character needs. The agent then reads
+// the project like any other and changes colours, poses and motion with ordinary ops.
 // Shared by the browser (the import page) and the server (tests, samples), like the rest of core.
 import { INK, partOps, traceOps } from './trace.js';
 
@@ -10,31 +11,62 @@ export const SHEET_ROWS = [
   ['UpperArmL', 'UpperArmR', 'ForearmL', 'ForearmR', 'LegL', 'LegR'],
   ['EyeL', 'EyeR', 'ShutL', 'ShutR', 'BrowL', 'BrowR'],
   ['MouthRest', 'MouthA', 'MouthE', 'MouthO', 'MouthSmile', 'MouthM'],
+  ['Reference'],
 ];
+/** The parts that go on the rig; Reference (the whole character as drawn) is kept hidden for comparing. */
+export const RIG_PARTS = SHEET_ROWS.slice(0, 4).flat();
 export const SHEET_PARTS = SHEET_ROWS.flat();
 export const MOUTHS = SHEET_ROWS[3];
 export const LOOK_MAX = 300;
-export const LOOK_DEFAULT = 'a cheerful chibi boy in a hoodie, big round head';
 
-/** The prompt for the image model. look: what the character looks like, in any language. */
-export function sheetPrompt(look) {
-  const who = String(look ?? '').replace(/\s+/g, ' ').trim().slice(0, LOOK_MAX) || LOOK_DEFAULT;
-  return `Create a coloring-book style parts sheet for a 2D cutout puppet that will be rigged with bones.
+/** Character styles that cut into parts well: round shapes, short limbs, clothes that hug the body. */
+export const STYLES = {
+  mascot: {
+    vi: 'Mascot tròn', about: 'Đầu to, thân tròn, tay chân ngắn mập, bàn tay tròn như găng. Ghép mảnh gần như không lộ khớp.',
+    look: 'a cheerful kid in a yellow hoodie and blue trousers',
+    rules: 'Style: a cute round mascot, like a sticker: big round head, small round body, short stubby arms and legs, round mitten hands, simple round eyes with one highlight and no eyelashes, hair that stays on the head, clothes that hug the body (no wide sleeves, no skirts, no capes).',
+  },
+  pet: {
+    vi: 'Thú cưng', about: 'Mèo, gấu, thỏ, khủng long đứng hai chân. Ít mảnh, khớp nằm gọn trong thân tròn.',
+    look: 'an orange cat in a green t-shirt',
+    rules: 'Style: a cute standing animal mascot (cat, bear, bunny, dog, dinosaur...): big round head, round body, short stubby limbs, round paws for hands and feet, simple round eyes. The back hair slot holds the ears; the front hair slot is a small tuft of fur on the forehead.',
+  },
+  chibi: {
+    vi: 'Chibi', about: 'Kiểu anime đầu to, tóc gọn trên vai, áo ôm người, tay áo ngắn.',
+    look: 'a girl with a short bob, a red sweater and blue jeans',
+    rules: 'Style: chibi anime: big head, small body, short limbs, hair that stays above the shoulders, simple eyes, clothes that hug the body with short or tight sleeves (no wide sleeves, no long skirts, no capes).',
+  },
+  paper: {
+    vi: 'Búp bê giấy', about: 'Hình khối đơn giản, quần ống đứng, áo tay ngắn, như cắt từ giấy màu.',
+    look: 'a boy in a striped shirt and shorts',
+    rules: 'Style: a flat paper-doll cutout: simple bold geometric shapes, straight trousers or shorts, short sleeves, simple oval eyes.',
+  },
+};
+export const STYLE_DEFAULT = 'mascot';
+export const styleOf = (style) => (STYLES[style] ? style : STYLE_DEFAULT);
+
+/** The prompt for the image model. look: what the character looks like, in any language; style: a STYLES key. */
+export function sheetPrompt(look, style) {
+  const st = STYLES[styleOf(style)];
+  const who = String(look ?? '').replace(/\s+/g, ' ').trim().slice(0, LOOK_MAX) || st.look;
+  return `Create a parts sheet for a 2D cutout puppet that will be rigged with bones.
 Character: ${who}.
+${st.rules}
 
 Hard rules:
-- Landscape canvas. Pure white background. Solid black lines only: no color, no gray, no shading, no hatching, no texture.
-- Thick lines of the same width everywhere, like a children's coloring book.
-- Every shape is fully closed: no gaps in any line.
-- Front view. Every part at the same scale, as if cut from one character.
+- Landscape canvas. Pure white background.
+- Clean black outlines of the same thickness around every shape. Every shape is fully closed: no gaps in any line.
+- Flat colours inside the outlines: one solid mid-tone colour per area, no gradients, no shading, no texture, no glow. Do not fill areas with black or near-black; for dark hair or clothes use a clearly coloured dark tone (dark brown, dark blue).
+- Front view. Every part at the same scale, as if cut from one character, with the same colours everywhere.
 - Draw each part COMPLETE and SEPARATE, including areas that are hidden when assembled.
 - Wide empty space between parts. No part touches another part or the edge. No labels, no text, no numbers.
 - Arms and legs are drawn straight and upright, the joint end at the top, both ends rounded so they overlap cleanly at the joints.
-- Draw exactly these 22 parts in 4 rows, left to right:
-  Row 1 (4 parts): the head with ears and a short neck but NO face (no eyes, no mouth, no eyebrows); the back hair; the front hair (bangs); the torso (the clothed body from neck to hips, with NO arms, NO sleeves and NO legs).
+- Draw exactly these 23 parts in 5 rows, left to right:
+  Row 1 (4 parts): the head with ears and a short neck but NO face (no eyes, no mouth, no eyebrows); the back hair (for an animal: its ears); the front hair (bangs; for an animal: a small tuft of fur); the torso (the clothed body from neck to hips, with NO arms, NO sleeves and NO legs).
   Row 2 (6 parts): left upper arm (the sleeve from shoulder to elbow, no cuff); right upper arm; left forearm with its hand (wrist cuff, open hand at the bottom); right forearm with its hand; left leg (ONE trouser leg with its shoe, not a pair of trousers); right leg.
   Row 3 (6 parts): left eye open; right eye open; left eye closed (a curved line); right eye closed; left eyebrow; right eyebrow.
-  Row 4 (6 parts): mouths: closed smile; open "A"; "E" showing the teeth; round "O"; big laughing smile; small pressed "M".`;
+  Row 4 (6 parts): mouths: closed smile; open "A"; "E" showing the teeth; round "O"; big laughing smile; small pressed "M".
+  Row 5 (1 part): the whole character assembled from these parts, standing, front view, arms relaxed at the sides, smiling (a reference for the proportions).`;
 }
 
 export const PALETTE = { skin: 'ffd8b5', hair: '5b3a29', top: 'ffcf3f', topShade: 'f2b300', pants: '4a78c2', shoes: 'e64b4b', mouth: '9e2f3a', blush: 'ff9aa8', bg: 'e3f1ff' };
@@ -54,14 +86,18 @@ function band(p, from, to) {
 }
 const centroid = (s) => { let x = 0, y = 0; for (const p of s.pts) { x += p[0]; y += p[1]; } return [x / s.pts.length, y / s.pts.length]; };
 
-/** Default paint for each paper region of a part, from the part's role and the region's size and place. */
-function fillsFor(role, p) {
+/**
+ * Paint for each region of a part: the sheet's own colour when it was drawn in colour, otherwise a default from the
+ * part's role and the region's size and place.
+ */
+function fillsFor(role, p, colored) {
+  if (colored) return (s) => (s.ink ? INK : s.color ?? 'ffffff');
   const g = geo(p);
   const paper = p.shapes.filter((s) => !s.ink);
   const big = paper.reduce((m, s) => (s.area > (m?.area ?? 0) ? s : m), null);
   const pick = new Map();
   const C = PALETTE;
-  if (role === 'Head') paper.forEach((s) => pick.set(s, C.skin));
+  if (role === 'Head' || role === 'Reference') paper.forEach((s) => pick.set(s, C.skin));
   else if (role === 'HairBack' || role === 'Bangs') paper.forEach((s) => pick.set(s, C.hair));
   else if (role === 'Torso' || role.startsWith('UpperArm')) paper.forEach((s) => pick.set(s, s === big ? C.top : s.area < 0.03 * big.area ? 'ffffff' : C.topShade));
   else if (role.startsWith('Forearm')) {
@@ -100,13 +136,15 @@ export function autoRig(t, { name = 'Character' } = {}) {
   const notes = [];
   const title = String(name).replace(/[,;"\n]/g, ' ').trim().slice(0, 40) || 'Character';
   const rowsText = t.rows.join(', ');
-  if (t.parts.length !== SHEET_PARTS.length) {
-    notes.push(`Found ${t.parts.length} parts (rows of ${rowsText}); a rig needs ${SHEET_PARTS.length} parts in rows of 4, 6, 6 and 6. The parts are kept as drawn, numbered in reading order; an agent can still assemble them with ops.`);
+  const n = t.parts.length, withRef = n === SHEET_PARTS.length;
+  if (n !== RIG_PARTS.length && !withRef) {
+    notes.push(`Found ${n} parts (rows of ${rowsText}); a rig needs ${SHEET_PARTS.length} parts in rows of 4, 6, 6, 6 and 1 (or ${RIG_PARTS.length} without the reference). The parts are kept as drawn, numbered in reading order; an agent can still assemble them with ops.`);
     const scale = Math.min(1, 900 / t.width);
     return { ok: false, ops: traceOps(t, { scale, name: title }), notes, size: [Math.round(t.width * scale), Math.round(t.height * scale)] };
   }
-  if (t.rows.join() !== '4,6,6,6') notes.push(`The rows held ${rowsText} parts instead of 4, 6, 6, 6; the parts were taken in reading order. Check that each part landed in the right place.`);
-  const R = Object.fromEntries(SHEET_PARTS.map((role, i) => [role, t.parts[i]]));
+  const want = withRef ? '4,6,6,6,1' : '4,6,6,6';
+  if (t.rows.join() !== want) notes.push(`The rows held ${rowsText} parts instead of ${want.replaceAll(',', ', ')}; the parts were taken in reading order. Check that each part landed in the right place.`);
+  const R = Object.fromEntries((withRef ? SHEET_PARTS : RIG_PARTS).map((role, i) => [role, t.parts[i]]));
   const G = Object.fromEntries(Object.entries(R).map(([k, p]) => [k, geo(p)]));
   for (const k of ['UpperArmL', 'UpperArmR', 'ForearmL', 'ForearmR', 'LegL', 'LegR']) if (G[k].h < G[k].w * 1.15) notes.push(`${k} is not drawn upright; it may sit at an angle.`);
 
@@ -129,7 +167,7 @@ export function autoRig(t, { name = 'Character' } = {}) {
   const rel = (x, y) => [x - bx, y - by];
   const A = [`board:name=${title},size=${W}/${H},bg=${PALETTE.bg}`, `add:group,name=Char,at=${P(bx, by)}`];
   const rest = { 'Char.y': by };
-  const piece = (role, opts) => A.push(...partOps(R[role], { name: role, fills: fillsFor(role, R[role]), ...opts }));
+  const piece = (role, opts) => A.push(...partOps(R[role], { name: role, fills: fillsFor(role, R[role], t.colored), ...opts }));
 
   // Legs: a bone from the hip straight down; the leg hangs from its top joint.
   const legTop = [];
@@ -192,6 +230,13 @@ export function autoRig(t, { name = 'Character' } = {}) {
   // The left hand to the chin, for Think.
   const chin = [bx + fx + 0.06 * wH * s, headRig[1] + headTop + 0.97 * hH * s];
   const think = reach(arm.L.shoulder, arm.L.Lu, arm.L.Lf, chin);
+
+  // The whole character as drawn, at the same height and in front, hidden: set:Reference,visible=1 to compare.
+  if (R.Reference) {
+    const top = headRig[1] + headTop - 0.05 * hH * s;
+    const k = (by - top) / G.Reference.h;
+    A.push(...partOps(R.Reference, { name: 'Reference', at: [bx, by - (G.Reference.h * k) / 2], scale: k, extra: 'visible=0,opacity=0.45', fills: fillsFor('Reference', R.Reference, t.colored) }));
+  }
   const motion = motionOps(rest, { think });
   return { ok: true, ops: [...A, ...motion].join('\n'), notes, size: [W, H] };
 }

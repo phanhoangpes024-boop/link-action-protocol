@@ -1,7 +1,7 @@
 // INV-9: the manifest, the agent guide (home page and /llms.txt) and /examples.txt come from vocab.js and samples.js.
 import { BRAND, COLORS, CONSTRAINTS, EASES, EVENTS, INPUT_TYPES, LIMITS, LOOPS, OPS, PRESETS, PROPS, SHORT, TYPES, TYPE_PROPS } from './core/vocab.js';
 import { DRAWN, SAMPLES } from './samples.js';
-import { SHEET_PARTS } from './core/rig.js';
+import { RIG_PARTS, STYLES, SHEET_PARTS } from './core/rig.js';
 
 export const ACTIONS = { create: 'project.create', edit: 'project.edit', read: 'project.read', run: 'machine.run' };
 
@@ -112,9 +112,9 @@ function guideText(origin, updated) {
     'Events: event:ANIM,at=SECONDS,name=NAME fires while the animation plays; state:...,enter=NAME fires when a state starts; on:...,emit=NAME fires on a pointer event. Runs (.txt) list them; pages that embed the project get them as lapmotion DOM events.',
     '',
     'CHARACTERS FROM A DRAWING (image models draw, you animate)',
-    `Give the person ${origin}/draw?look=WHAT+IT+LOOKS+LIKE (any language). The page holds a prompt for an image model (ChatGPT, Gemini...): a line-art sheet of ${SHEET_PARTS.length} parts in 4 rows. The plain prompt is ${origin}/draw.txt?look=... if you can hand it over yourself.`,
+    `Give the person ${origin}/draw?style=STYLE&look=WHAT+IT+LOOKS+LIKE (any language). Styles that cut into parts well: ${Object.keys(STYLES).join(', ')} (default mascot; round shapes and short limbs look best, wide sleeves, skirts and long hair do not). The page holds a prompt for an image model (ChatGPT, Gemini...): a sheet of ${SHEET_PARTS.length} parts in 5 rows, black outlines with flat colours, the last part the whole character. The plain prompt is ${origin}/draw.txt?style=...&look=... if you can hand it over yourself.`,
     `The person drops the picture on ${origin}/import: their browser traces it into paths, rigs it and they click Create. You get a normal project; read /p/ID/file.txt.`,
-    `Parts: ${SHEET_PARTS.join(' ')}. Each is a group of paths NAME_1, NAME_2... in drawing order (dark outlines, then the regions inside them): recolour a region with set:Torso_2,fill=ff6b6b. Bones: HipL HipR (legs), ShoulderL ElbowL ShoulderR ElbowR (arms), group HeadRig (head), root group Char at the feet. Machine Main: inputs ${'talk walk dance think point (bool), wave happy surprise (trigger), lookX lookY'}; animations Idle Blink Talk Wave Happy Walk Dance Think Point Surprise. Eyes and mouths swap by opacity.`,
+    `Parts: ${RIG_PARTS.join(' ')}, and Reference (the whole character as drawn, hidden, in front at the same height: preview with set:Reference,visible=1 to compare and move parts to match). Colours come from the sheet. Each is a group of paths NAME_1, NAME_2... in drawing order (dark outlines, then the regions inside them): recolour a region with set:Torso_2,fill=ff6b6b. Bones: HipL HipR (legs), ShoulderL ElbowL ShoulderR ElbowR (arms), group HeadRig (head), root group Char at the feet. Machine Main: inputs ${'talk walk dance think point (bool), wave happy surprise (trigger), lookX lookY'}; animations Idle Blink Talk Wave Happy Walk Dance Think Point Surprise. Eyes and mouths swap by opacity.`,
     `A drawn sample: ${origin}/p/${DRAWN[0].pid}/file.txt (its sheet: ${origin}${DRAWN[0].sheet}).`,
     '',
     'USE IT ELSEWHERE',

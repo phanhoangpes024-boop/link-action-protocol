@@ -12,7 +12,7 @@ import { animPng, boardPng, machinePng, machineText, runMachine } from './images
 import { bundle, exportHtml } from './bundle.js';
 import { drawPage, e, embedPage, homePage, importPage, messagePage, previewPage, projectPage, receiptPage } from './pages.js';
 import { DRAWN, SAMPLES, SAMPLE_BY_PID } from './samples.js';
-import { LOOK_MAX, sheetPrompt } from './core/rig.js';
+import { LOOK_MAX, sheetPrompt, styleOf } from './core/rig.js';
 import { createStore, isId, newId } from './store.js';
 
 const wantsJson = (c) => c.req.query('lap') === 'json' || /application\/vnd\.lap\+json/.test(c.req.header('accept') ?? '');
@@ -206,8 +206,9 @@ export function createMotionApp({ origin, dataDir = null, now = () => Date.now()
   // Characters from a drawing: the prompt for an image model, then the page where the person drops the picture.
   // Tracing and rigging run in the person's browser (core/trace.js, core/rig.js); the server only sees the ops.
   const lookOf = (c) => String(c.req.query('look') ?? '').slice(0, LOOK_MAX);
-  app.get('/draw', (c) => c.html(drawPage({ look: lookOf(c), prompt: sheetPrompt(lookOf(c)) })));
-  app.get('/draw.txt', (c) => c.text(sheetPrompt(lookOf(c))));
+  const styleOfQ = (c) => styleOf(c.req.query('style'));
+  app.get('/draw', (c) => c.html(drawPage({ look: lookOf(c), style: styleOfQ(c), prompt: sheetPrompt(lookOf(c), styleOfQ(c)) })));
+  app.get('/draw.txt', (c) => c.text(sheetPrompt(lookOf(c), styleOfQ(c))));
   app.get('/import', (c) => c.html(importPage()));
   app.post('/import', async (c) => {
     if (!sameOrigin(c)) return c.json({ error: 'forbidden', message: 'Only the import page of LAP Motion creates projects from a picture.' }, 403);
