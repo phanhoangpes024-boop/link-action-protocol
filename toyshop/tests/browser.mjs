@@ -59,7 +59,7 @@ try {
   await page.waitForFunction(()=>location.pathname.startsWith('/r/'));await page.waitForSelector('#receipt-id');
   const qr={id:await page.$eval('#receipt-id',el=>el.textContent)};qr.receipt=await(await fetch(origin+'/r/'+qr.id+'?lap=json')).json();assert.equal(qr.receipt.result.payment_status,'simulated_paid');
   await page.screenshot({path:'outputs/receipt-qr.png',fullPage:true});pass('QR: selecting QR, simulation button, persisted simulated-paid receipt');
-  const replay=await fetch(origin+'/orders',{method:'POST',headers:qrResponse.request().headers(),body:qrResponse.request().postData()});
+  const replay=await fetch(origin+'/orders',{method:'POST',headers:{'Content-Type':'application/json',Origin:origin,'Idempotency-Key':qrResponse.request().headers()['idempotency-key']},body:qrResponse.request().postData()});
   assert.equal(replay.status,200);assert.equal((await replay.json()).id,qr.id);pass('Real server idempotency retry returns the same order');
   await page.setViewport({width:390,height:844,isMobile:true,hasTouch:true,deviceScaleFactor:1});
   for(const [url,name] of [['/','home'],['/product?item=robot','product'],['/checkout?item=robot&payment=qr','checkout'],['/r/'+qr.id,'receipt']]){
