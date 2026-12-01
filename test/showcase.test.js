@@ -58,7 +58,8 @@ test('Demo prompts keep personal data out of links: the hold prompt is answered 
 test('Blender and Krita have their own subdomains: the page and guide at /, files from this site, the rest on the main site', async () => {
   for (const [name, port] of [['blender', 8795], ['krita', 8796]]) {
     const host = `https://${name}.hub.example`;
-    const home = await app.request(`${host}/?lang=en`);
+    const plain = `http://${name}.hub.example`; // as the proxy forwards it
+    const home = await app.request(`${plain}/?lang=en`);
     assert.equal(home.status, 200, name);
     const page = await home.text();
     assert.ok(page.includes(`<link rel="canonical" href="${host}/`), `${name}: canonical on its own host`);

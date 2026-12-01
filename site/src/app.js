@@ -155,7 +155,9 @@ export function createApp({ db, config, checker = checkSite, iconFetcher = check
     if (!sub) return next();
     const p = c.req.path, s = SUBSITES[sub];
     const url = new URL(c.req.url);
-    const ctx = { ...ctxOf(c), base: `${url.protocol}//${url.host}`, sub };
+    // Behind the proxy the request arrives over http; the public scheme is the main site's.
+    const scheme = config.publicBaseUrl ? new URL(config.publicBaseUrl).protocol : url.protocol;
+    const ctx = { ...ctxOf(c), base: `${scheme}//${url.host}`, sub };
     if (p === '/') return c.html(s.page(ctx));
     if (p === '/llms.txt') { c.header('Content-Type', 'text/plain; charset=utf-8'); return c.body(s.guide()); }
     if (p === '/go' && s.go) return c.html(s.go(ctx, url.searchParams));
